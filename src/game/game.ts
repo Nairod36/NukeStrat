@@ -10,7 +10,7 @@ import {
 import type { Arc, BuildingType, Difficulty, MapType, MarketRes, NukeType } from './constants';
 import { generateMap, landRegions } from './map';
 import type { GameMap } from './map';
-import { forestBonus, HOLD_TICKS, relaySites } from './strategy';
+import { harvest, HOLD_TICKS, relaySites, RUSH_COST, RUSH_SECONDS, workBonus } from './strategy';
 import type { Reserve } from './strategy';
 import { Player } from './player';
 import { MinHeap, RNG } from './rng';
@@ -431,6 +431,9 @@ export class Game {
       if (!p) continue;
       if (!p.spawned) this.paintSpawn(p, this.randomSpawnTile(this.spawnSpacing(), p.id));
       p.troops = 1000;
+      // Le compte à rebours du placement ne doit jamais écourter la phase d'expansion.
+      const delay = { easy: 30, normal: 24, hard: 18 }[p.difficulty];
+      p.aiBuildNext = this.tick + delay * TPS + 3 * p.aiNext;
     }
     this.phase = 'play';
     this.secondUpdate();
@@ -1916,6 +1919,28 @@ export class Game {
     return 1 - penalty * (1 - mitigation);
   }
 
+  setLogging(pid: number, enabled: boolean): Result {
+    const p = this.player(pid);
+    if (this.phase !== 'play' || !p?.alive) return fail('Exploitation indisponible');
+    p.logging = enabled;
+    return OK;
+  }
+
+  hasWorks(pid: number): boolean {
+    return this.structures.some(s => s.alive && s.owner === pid && (s.progress < 1 || s.upgrade !== null));
+  }
+
+  rushWorks(pid: number): Result {
+    const p = this.player(pid);
+    if (this.phase !== 'play' || !p?.alive) return fail('Chantiers indisponibles');
+    if (p.rushUntil > this.tick) return fail('Travaux déjà accélérés');
+    if (p.wood < RUSH_COST) return fail('Bois insuffisant');
+    if (!this.hasWorks(pid)) return fail('Aucun chantier en cours');
+    p.wood -= RUSH_COST;
+    p.rushUntil = this.tick + RUSH_SECONDS * TPS;
+    return OK;
+  }
+
   canRecover(p: Player): boolean {
     return this.phase === 'play' && p.alive && !p.reserveUsed && p.peakTiles >= 200 && p.tiles * 100 <= p.peakTiles * 65;
   }
@@ -1960,14 +1985,14 @@ export class Game {
     }
     if (this.phase === 'spawn') {
       this.spawnTicks--;
-      if (this.spawnTicks <= 0) this.startPlay();
       this.tick++;
+      if (this.spawnTicks <= 0) this.startPlay();
       return;
     }
     this.tick++;
     for (const s of this.structures) {
       if (!s.alive) continue;
-      const pace = (1 + forestBonus(this.players[s.owner]!.forests) / 100) / TPS;
+      const pace = (1 + workBonus(this.players[s.owner]!, this.tick) / 100) / TPS;
       if (s.progress < 1) {
         s.progress = Math.min(1, s.progress + pace / BUILDINGS[s.type].time);
         if (s.progress >= 1 - 1e-9) {
@@ -2105,7 +2130,9 @@ export class Game {
       // Rendement décroissant : un grand empire rapporte, mais l'argent se gagne surtout par les villes, le pétrole et le commerce.
       p.incomeTerritory = (3 + 0.14 * healthy ** 0.8) * growth;
       p.incomeCities = e.cities * growth;
-      p.incomeForests = 0.4 * Math.sqrt(p.forests) * growth;
+      const timber = harvest(p);
+      p.wood += timber;
+      p.incomeForests = (timber ? 0.2 : 0.4) * Math.sqrt(p.forests) * growth;
       p.incomeOil = e.oil;
       // Le commerce est crédité à chaque livraison : on n'en affiche qu'une moyenne lissée.
       p.incomeTrade = p.incomeTrade * 0.92 + p.tradeAcc * 0.08;

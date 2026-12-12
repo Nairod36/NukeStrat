@@ -4,7 +4,7 @@ import {
 import type { MarketRes } from '../game/constants';
 import type { Game } from '../game/game';
 import { cityIncome, maxLevel, upgradeCost } from '../game/upgrades';
-import { forestBonus } from '../game/strategy';
+import { harvest, workBonus, workSeconds } from '../game/strategy';
 import type { Player } from '../game/player';
 import { fmt } from '../render/renderer';
 import type {
@@ -56,14 +56,16 @@ export function buildRes(g: Game): ResSlice {
   return {
     strategy: {
       active: h.alive && g.phase === 'play',
-      forests: h.forests, bonus: forestBonus(h.forests), recover: g.canRecover(h),
+      logging: h.logging, wood: h.wood, harvest: harvest(h), hasWorks: g.hasWorks(me),
+      rush: Math.max(0, Math.ceil((h.rushUntil - g.tick) / TPS)),
+      forests: h.forests, bonus: workBonus(h, g.tick + 1), recover: g.canRecover(h),
       cities: g.structuresOf(me).filter((s) => s.type === 'city').map((s) => {
         const c = upgradeCost(s);
         const progress = s.progress < 1 ? s.progress : s.upgrade;
         return { id: s.id, tile: s.tile, level: s.level, progress: progress === null ? null : Math.floor(progress * 100),
           income: s.progress < 1 ? 0 : r1(cityIncome(s.level) * g.growthFactor(h)),
           price: s.level < maxLevel(s.type) ? c.credits + ' crédits · ' + c.metal + ' métal' : '',
-          seconds: Math.ceil(c.seconds / (1 + forestBonus(h.forests) / 100)), canUpgrade: g.canUpgrade(me, s.id).ok };
+          seconds: workSeconds(h, g.tick, c.seconds), canUpgrade: g.canUpgrade(me, s.id).ok };
       }),
       relays: g.relays.map((t) => {
         const owner = g.player(g.owner[t]);
@@ -130,7 +132,6 @@ export function buildBoard(g: Game): BoardRow[] {
   const ranked = g.players.filter((p): p is Player => p !== null).sort((a, b) => b.tiles - a.tiles);
   const rows: BoardRow[] = [];
   ranked.forEach((p, i) => {
-    if (i >= 10 && p.id !== me) return;
     const allied = g.areAllied(me, p.id);
     rows.push({
       id: p.id,
@@ -139,6 +140,7 @@ export function buildBoard(g: Game): BoardRow[] {
       color: p.cssColor,
       me: p.id === me,
       dead: !p.alive,
+      placed: p.spawned && p.tiles > 0,
       pct: ((p.tiles / g.map.landTiles) * 100).toFixed(1),
       troops: fmt(g.totalTroops(p.id)),
       ally: allied ? clock((g.allianceEnd(me, p.id) - g.tick) / TPS) : null,

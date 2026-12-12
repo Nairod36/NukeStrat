@@ -54,6 +54,8 @@ export class Renderer implements RendererApi {
   private lastNow = performance.now() / 1000;
   private appliedInsets = '';
   private fitZoom = 1;
+  // Seule la vue globale suit les changements de taille. Une vue manuelle garde son zoom.
+  private globalView = false;
   private maxDim: number;
   private dpr = 1;
   private ctx: SceneCtx;
@@ -184,7 +186,8 @@ export class Renderer implements RendererApi {
     this.canvas.style.height = `${height}px`;
     this.rig.zoom = z;
     this.refreshLimits();
-    this.rig.update();
+    if (this.globalView) this.applyFit();
+    else this.rig.update();
   }
 
   /** Marges de l'interface : relues avant tout calcul de caméra. */
@@ -195,7 +198,8 @@ export class Renderer implements RendererApi {
     this.appliedInsets = key;
     this.rig.insets = { top: m.top, right: m.right, bottom: m.bottom, left: m.left };
     this.refreshLimits();
-    this.rig.update();
+    if (this.globalView) this.applyFit();
+    else this.rig.update();
   }
 
   private refreshLimits(): void {
@@ -206,6 +210,11 @@ export class Renderer implements RendererApi {
   // ───────────── caméra ─────────────
   fit(): void {
     this.syncInsets();
+    this.globalView = true;
+    this.applyFit();
+  }
+
+  private applyFit(): void {
     const s = this.rig.fitState();
     this.rig.target.set(s.x, 0, s.z);
     this.rig.zoom = s.zoom;
@@ -214,6 +223,7 @@ export class Renderer implements RendererApi {
 
   focus(tile: number, zoom?: number): void {
     this.syncInsets();
+    this.globalView = false;
     const g = this.game;
     this.rig.target.set((tile % g.w) + 0.5, 0, ((tile / g.w) | 0) + 0.5);
     if (zoom) this.rig.zoom = Math.min(MAX_ZOOM, Math.max(this.rig.minZoom, Math.max(this.rig.zoom, zoom)));
@@ -222,21 +232,25 @@ export class Renderer implements RendererApi {
 
   pan(dx: number, dy: number): void {
     this.syncInsets();
+    this.globalView = false;
     this.rig.pan(dx, dy);
   }
 
   zoomAt(sx: number, sy: number, factor: number): void {
     this.syncInsets();
+    this.globalView = false;
     this.rig.zoomAt(sx, sy, factor);
   }
 
   zoomBy(factor: number): void {
     this.syncInsets();
+    this.globalView = false;
     this.rig.zoomAt(this.rig.centerX, this.rig.centerY, factor);
   }
 
   rotate(dYaw: number, dPitch: number): void {
     this.syncInsets();
+    this.globalView = false;
     this.rig.rotate(dYaw, dPitch);
   }
 
@@ -244,7 +258,8 @@ export class Renderer implements RendererApi {
     this.syncInsets();
     this.rig.yaw = 0;
     this.rig.pitch = DEFAULT_PITCH;
-    this.rig.update();
+    if (this.globalView) this.applyFit();
+    else this.rig.update();
   }
 
   viewport() {

@@ -15,6 +15,8 @@ npm run sim        # simulation sans affichage (IA contre IA) pour équilibrer
 npm run sim -- 600 42 archipelago large 12   # durée (s), graine, carte (continents | mixed | archipelago), taille (small | medium | large | huge), bots
 ```
 
+La galerie donne un accès direct aux neuf maquettes et le guide est organisé par chapitre. Pour régénérer le panorama et les icônes de la barre d’actions depuis la scène du jeu, exécutez `blender -b art/NukeStrat.blend --python-exit-code 1 --python art/menu.py` avec Blender 4.3.
+
 La taille Grande (640 × 400) est proposée au premier lancement. Les préférences déjà enregistrées sont conservées. Le menu propose trois types de carte (continents, continent et îles, archipel), quatre tailles (de 320×200 à 800×500 tuiles), le nombre d'adversaires, la difficulté, la couleur et la graine, avec un aperçu de la carte qui sera jouée.
 
 ## Version du site
@@ -60,6 +62,9 @@ location = /play {
 
 - **Relais.** Cliquez sur A, B ou C dans le bandeau pour situer les balises. La conquête de leur case donne le contrôle. Tenez au moins deux relais pendant 90 secondes consécutives pour gagner. Si la majorité change ou disparaît, le compteur repart à zéro.
 - **Forêts.** Les cases boisées saines, sans bâtiment ni cratère, rapportent 0,4 × la racine carrée de leur nombre en crédits par seconde, avant l’effet de l’hiver. Chaque groupe de dix accélère les travaux de 2 % dans la limite de 30 %.
+- **Bois** — La coupe facultative se règle dans **Nation → Forêts**. Chaque seconde, elle produit la racine carrée du nombre de forêts productives divisée par cinq, arrondie à l’entier supérieur. En contrepartie, les crédits forestiers sont divisés par deux pendant la récolte. À 180 bois, la coupe se suspend. Dépenser 60 bois pendant un chantier ajoute 50 points de pourcentage à la vitesse de construction et d’amélioration pendant 30 secondes. Le bonus profite aussi aux chantiers lancés ensuite et ne se cumule pas avec lui-même.
+- **Montagnes** — À défense égale, une case de montagne exige 4,5 fois l’effectif nécessaire en plaine. Cela vaut aussi pour les débarquements.
+- **Début de partie** — Les IA se développent avant de construire. Leur premier chantier peut démarrer au plus tôt après 30 secondes en facile, 24 en normal et 18 en difficile, avec un décalage individuel. Le temps de placement est exclu.
 - **Villes.** Depuis le panneau de gestion, lancez plusieurs chantiers et retrouvez une ville sur la carte. Six niveaux apportent chacun, après le premier, 6 crédits par seconde et 1 250 places supplémentaires. Le prix d’une ville supplémentaire augmente de 30 % du tarif initial.
 - **Son.** Le bouton haut-parleur règle le volume général, les alertes, les effets, l’interface et la musique. Le navigateur conserve les réglages et lance la synthèse locale au premier geste. Le son se suspend en arrière-plan.
 - **Réserve de crise.** Après avoir atteint 200 cases, une perte de 35 % du maximum territorial ouvre un choix à usage unique. Récupérez jusqu’à 40 % de la capacité en troupes, ou recevez 1 500 crédits et 80 métal pour reconstruire.
@@ -67,7 +72,7 @@ location = /play {
 - **Impacts** — À proximité de l’eau, une dépression peut devenir navigable et couper une île en deux. Les cuvettes à l’intérieur des terres restent sèches. Les pertes sur une offensive dépendent de la case où se trouve son front. Au centre, la bombe A retire 90 % des troupes engagées, la bombe H peut les éliminer. Les structures détruites perdent leur capacité immédiatement.
 - **Visée** — Les courbes indiquent le départ de chaque projectile. Appuyez sur U ou utilisez le bouton pour changer la parabole. La courbe choisie est visuelle. La bombe A utilise des effets ambrés, la H des effets violets. Les sons diffèrent aussi. Sur écran tactile, touchez une case puis confirmez.
 - **Alerte** — Une sirène prévient le pays visé. Le bandeau donne le temps de vol restant et permet de localiser la cible.
-- **Vue locale** — Le drapeau ou Espace centre la caméra sur votre nation. Une mini-carte permet de changer de région sans modifier le zoom. Les conquêtes et les sillages des débarquements reprennent la couleur du joueur.
+- **Caméra et classement** — Cliquez sur une nation au classement pour la localiser. Le bouton **Moi**, le drapeau ou Espace vous ramènent chez vous. F ou 0 rétablit la vue globale. La mini-carte reste affichée en partie et permet de changer de région sans modifier le zoom. Les conquêtes et les sillages des débarquements reprennent la couleur du joueur.
 
 ## Règles
 
@@ -149,4 +154,4 @@ L’export produit `src/render/assets/buildings.json` avec des sommets indexés 
 
 ## Pistes pour la suite
 
-Reconnexion aux salons, dons de ressources entre alliés, sons et mini-carte.
+Reconnexion aux salons et dons de ressources entre alliés.

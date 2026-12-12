@@ -1,11 +1,9 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { BUILDINGS, BUILDING_TYPES, NUKES, NUKE_TYPES, SILO_CAPACITY } from '../../game/constants';
 import type { BuildingType, NukeType } from '../../game/constants';
-import { buildingIconUrl, nukeIconUrl } from '../../render/icons';
 import { fmt } from '../../render/labels';
-import { Ico } from '../icons';
-import { costStr } from '../snapshot';
 import type { ActionInfo } from '../state';
+import { BuildingArt } from '../BuildingArt';
 import { useCtl, useUi } from './context';
 
 const SHORT: Record<string, string> = {
@@ -16,8 +14,33 @@ const SHORT: Record<string, string> = {
   port: 'Port',
 };
 
+function Emblem({ type }: { type: NukeType }) {
+  const hydrogen = type === 'strategic';
+  const accent = hydrogen ? '#dba1ff' : '#ffc45a';
+  return <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
+    <path d="M20 1 36 10V30L20 39 4 30V10Z" fill="#192635" stroke={accent} strokeWidth="2"/>
+    <path d="M7 12 20 5 33 12M7 28 20 35 33 28" stroke={accent} opacity=".45" fill="none"/>
+    <path d={hydrogen ? 'M14 11V29M26 11V29M14 20H26' : 'M13 29 19 11H21L27 29M15 23H25'}
+      stroke={accent} strokeWidth="4" fill="none"/>
+  </svg>;
+}
+
+function Cost({ credits, metal, uranium }: ActionInfo) {
+  return <span className="cost">
+    <svg viewBox="0 0 12 12" role="img" aria-label="Crédits">
+      <circle cx="6" cy="6" r="5" fill="#ffca64"/><path d="M6 3 8 6 6 9 4 6Z" fill="#ad6b23"/>
+    </svg>{fmt(credits)}
+    {!!metal && <><svg viewBox="0 0 12 12" role="img" aria-label="Métal">
+      <path d="M0 9 2 4H10L12 9Z" fill="#b0c7d9"/><path d="M2 4H10L9 6H2Z" fill="#f3fbff"/>
+    </svg>{fmt(metal)}</>}
+    {!!uranium && <><svg viewBox="0 0 12 12" role="img" aria-label="Uranium">
+      <path d="M6 0 11 3 10 9 6 12 1 9 1 3Z" fill="#9adf83"/><path d="M6 0 5 5 1 3Z" fill="#eaffad"/>
+    </svg>{fmt(uranium)}</>}
+  </span>;
+}
+
 interface BtnProps {
-  icon: string;
+  icon: ReactNode;
   name: string;
   hotkey: string;
   title: string;
@@ -32,27 +55,28 @@ const ActionButton = memo(function ActionButton({ icon, name, hotkey, title, inf
     <button
       className={'act' + (nuke ? ' nuke' : '') + (selected ? ' sel' : '')}
       disabled={info.disabled}
+      aria-pressed={selected}
       title={info.disabled && info.why ? `${title}\n⛔ ${info.why}` : title}
       onClick={onPick}
     >
       <span className="key">{hotkey}</span>
       <span className="ico">
-        <Ico src={icon} size={28} />
+        {icon}
       </span>
       <span>{name}</span>
-      <span className="cost">{costStr(info.credits, info.metal, info.uranium)}</span>
+      <Cost {...info} />
     </button>
   );
 });
 
-const BuildButton = memo(function BuildButton({ type, color }: { type: BuildingType; color: string }) {
+const BuildButton = memo(function BuildButton({ type }: { type: BuildingType }) {
   const ctl = useCtl();
   const info = useUi((s) => s.actions.build[type]!);
   const selected = useUi((s) => s.mode.kind === 'build' && s.mode.type === type);
   const d = BUILDINGS[type];
   return (
     <ActionButton
-      icon={buildingIconUrl(type, color, 28)}
+      icon={<BuildingArt type={type} />}
       name={SHORT[type] ?? d.name}
       hotkey={d.hotkey}
       title={d.desc}
@@ -70,7 +94,7 @@ const NukeButton = memo(function NukeButton({ type }: { type: NukeType }) {
   const d = NUKES[type];
   return (
     <ActionButton
-      icon={nukeIconUrl(type, 28)}
+      icon={<Emblem type={type} />}
       name={d.name}
       hotkey={d.key.toUpperCase()}
       title={`Rayon de ${d.radius} cases. ${d.desc}`}
@@ -132,7 +156,7 @@ function Ratio() {
   );
 }
 
-export const ActionBar = memo(function ActionBar({ color }: { color: string }) {
+export const ActionBar = memo(function ActionBar() {
   return (
     <div id="bottombar" className="panel">
       <div className="row tools">
@@ -142,7 +166,7 @@ export const ActionBar = memo(function ActionBar({ color }: { color: string }) {
       </div>
       <div className="row" id="actions">
         {BUILDING_TYPES.map((t) => (
-          <BuildButton key={t} type={t} color={color} />
+          <BuildButton key={t} type={t} />
         ))}
         <div className="sep" />
         {NUKE_TYPES.map((n) => (

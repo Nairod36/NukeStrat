@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { MAP_SIZES, MAP_TYPES, PLAYER_COLORS } from '../game/constants';
 import { generateMap } from '../game/map';
 import { ROOM_CAPACITY } from '../net/protocol';
@@ -44,7 +44,8 @@ function Radar() {
   </svg>;
 }
 
-export function Directory({ directory, join, busy }: {
+export function Directory({ directory, join, busy, create, children }: {
+  create: () => void; children: ReactNode;
   directory: ReturnType<typeof useDirectory>; join: (code: string) => void; busy: boolean;
 }) {
   const { status, rooms, refresh } = directory;
@@ -58,12 +59,15 @@ export function Directory({ directory, join, busy }: {
     </div>
     {!rooms.length ? <div className="empty-rooms" role="status">
       <Radar/>
-      {status === 'online' ? <><strong>Aucun salon public pour le moment</strong>
-        <p>Créez un salon public pour accueillir les premiers joueurs.</p></> :
-        status === 'loading' ? <strong>Recherche de salons…</strong> :
-        <><strong>{status === 'incompatible' ? 'Serveur de salons à mettre à jour' : 'Serveur de salons indisponible'}</strong>
-          <p>Le mode solo reste disponible.</p>
-          <button onClick={refresh} disabled={busy}>Réessayer</button></>}
+      <div>
+        {status === 'online' ? <><strong>Aucun salon ouvert</strong>
+          <p>Invitez vos amis ou ouvrez le premier salon.</p>
+          <button className="first-room" onClick={create} disabled={busy}><Icon name="plus" size={16}/> Créer un salon public</button></> :
+          status === 'loading' ? <strong>Recherche de salons…</strong> :
+          <><strong>{status === 'incompatible' ? 'Serveur de salons à mettre à jour' : 'Serveur de salons indisponible'}</strong>
+            <p>Le mode solo reste disponible.</p>
+            <button onClick={refresh} disabled={busy}>Réessayer</button></>}
+      </div>
     </div> : <ul className="room-list">
       {rooms.map((r) => {
         const full = r.players >= ROOM_CAPACITY;
@@ -81,6 +85,7 @@ export function Directory({ directory, join, busy }: {
         </li>;
       })}
     </ul>}
+    {children}
   </section>;
 }
 

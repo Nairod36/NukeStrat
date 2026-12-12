@@ -2,6 +2,9 @@ import type { Difficulty } from './constants';
 
 export class Player {
   forests = 0;
+  logging = false;
+  wood = 0;
+  rushUntil = 0;
   incomeForests = 0;
   peakTiles = 0;
   reserveUsed = false;

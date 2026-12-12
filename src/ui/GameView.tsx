@@ -9,11 +9,10 @@ import { MarketPanel } from './hud/MarketPanel';
 import { EndScreen, HelpOverlay, PauseMenu } from './hud/Overlays';
 import { OperationMarkers } from './hud/Operations';
 import { ResourcePanel } from './hud/ResourcePanel';
+import { MiniMap } from './hud/MiniMap';
 import { RightColumn } from './hud/RightColumn';
 import { TopBar } from './hud/TopBar';
 import { Incoming, ModeBox, SpawnBox } from './hud/TopBox';
-
-const css = (c: [number, number, number]) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
 
 /**
  * La partie : un canvas plein écran (monté une fois, possédé par le moteur de rendu) et le HUD par-dessus.
@@ -58,11 +57,12 @@ export function GameView({ opts, dev, session }: Launch) {
               <ModeBox />
               <SpawnBox />
             </div>
-            <RightColumn />
+            <RightColumn closeDrawer={closeDrawer} />
+            <MiniMap />
             <LogPanel />
             <ZoomBox />
             <MarketPanel />
-            <ActionBar color={css(ctl.game.human.color)} />
+            <ActionBar />
             <CtxMenu />
           </div>
           <Tooltip />

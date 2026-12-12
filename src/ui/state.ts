@@ -6,6 +6,7 @@ export type Mode = { kind: 'fleet'; id?: number } | { kind: 'none' } | { kind: '
 
 export interface ResSlice {
   strategy: {
+    logging: boolean; wood: number; harvest: number; rush: number; hasWorks: boolean;
     active: boolean; forests: number; bonus: number; recover: boolean;
     cities: { id: number; tile: number; level: number; progress: number | null;
       income: number; price: string; seconds: number; canUpgrade: boolean }[];
@@ -54,6 +55,7 @@ export interface BoardRow {
   color: string;
   me: boolean;
   dead: boolean;
+  placed: boolean;
   pct: string;
   troops: string;
   /** Allié : durée restante affichée. */

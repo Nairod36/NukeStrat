@@ -1,10 +1,33 @@
 import { TPS } from './constants';
+import type { Player } from './player';
 import type { GameMap } from './map';
 
 export const HOLD_TICKS = 90 * TPS;
 /** Bonus de chantier par groupe de dix cases boisées saines, plafonné à 30 %. */
 export function forestBonus(woods: number): number {
   return Math.min(30, 2 * Math.floor(woods / 10));
+}
+
+export const WOOD_CAP = 180;
+export const RUSH_COST = 60;
+export const RUSH_SECONDS = 30;
+export const RUSH_BONUS = 50;
+
+/** Coupe sélective. À réserve pleine, l'intégralité des crédits est à nouveau versée. */
+export function harvest(p: Player): number {
+  return p.logging ? Math.min(WOOD_CAP - p.wood, Math.ceil(Math.sqrt(p.forests) / 5)) : 0;
+}
+
+export function workBonus(p: Player, tick: number): number {
+  return forestBonus(p.forests) + (p.rushUntil >= tick && p.rushUntil > 0 ? RUSH_BONUS : 0);
+}
+
+/** Durée d'un nouveau chantier, y compris si l'accélération expire en cours de travaux. */
+export function workSeconds(p: Player, tick: number, seconds: number): number {
+  const base = 1 + forestBonus(p.forests) / 100;
+  const boosted = base + RUSH_BONUS / 100;
+  const first = Math.min(Math.max(0, p.rushUntil - tick) / TPS, seconds / boosted);
+  return Math.ceil(first + Math.max(0, seconds - first * boosted) / base - 1e-9);
 }
 
 export type Reserve = 'people' | 'funds';

@@ -5,7 +5,7 @@ import type { Command, Message } from '../net/protocol';
 import { BENEFIT, CITY_RANKS, cityCapacity, cityIncome, maxLevel, upgradeCost } from '../game/upgrades';
 import { flushSync } from 'react-dom';
 import {
-  ARCS, BOAT_MIN_TROOPS, BOAT_SPEED, Terrain, samRadius, ALLIANCE_SECONDS, BATTERY_RANGE, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
+  ARCS, BOAT_MIN_TROOPS, BOAT_SPEED, Terrain, samRadius, ALLIANCE_SECONDS, BATTERY_RANGE, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_COST, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
 } from '../game/constants';
 import type { Arc, BuildingType, MarketRes, NukeType } from '../game/constants';
 import { Game } from '../game/game';
@@ -194,8 +194,16 @@ export class GameController {
   }
 
   focusHome(): void {
-    const h = this.game.human;
-    if (h.labelTile >= 0) this.renderer.focus(h.labelTile, Math.max(this.renderer.zoom, 8));
+    this.focusNation(this.game.human.id);
+  }
+
+  focusNation(id: number): void {
+    const g = this.game;
+    const p = g.player(id);
+    if (!p?.alive || !p.spawned || !p.tiles) return;
+    // Le centre d'une nation peut avoir changé de propriétaire depuis la dernière seconde.
+    const tile = g.owner[p.labelTile] === id ? p.labelTile : g.owner.indexOf(id);
+    if (tile >= 0) this.renderer.focus(tile, Math.max(this.renderer.zoom, 8));
   }
 
   /** Rendu et HUD immédiats, sans avancer la simulation (captures, sortie de pause). */
@@ -392,12 +400,16 @@ export class GameController {
     const rect = (id: string) => document.getElementById(id)?.getBoundingClientRect();
     const res = rect('res');
     const right = rect('rightcol');
+    // La mini-carte garde sa place pendant le placement pour éviter un saut au départ.
+    const mini = rect('mini-map');
+    const mapInset = mini && window.innerWidth >= 640 && window.innerHeight > 550
+      ? Math.round(window.innerWidth - mini.left + 8) : 0;
     const bottom = rect('bottombar');
     // Ouvrir une visée ou un aperçu de traversée ne doit pas décaler la case sous le pointeur.
     const top = document.querySelector('#topcenter .objectives')?.getBoundingClientRect() ?? rect('topcenter');
     const next = {
       top: Math.round(Math.max(56, top ? top.bottom + 6 : 0)),
-      right: wide && right && right.width > 0 ? Math.round(window.innerWidth - right.left + 8) : 0,
+      right: wide && right && right.width > 0 ? Math.round(window.innerWidth - right.left + 8) : mapInset,
       bottom: Math.round(bottom && bottom.height > 0 ? window.innerHeight - bottom.top + 8 : 108),
       left: wide && res && res.width > 0 ? Math.round(res.right + 8) : 0,
     };
@@ -990,8 +1002,10 @@ export class GameController {
     const relay = g.relays.indexOf(tile);
     if (relay >= 0) rows.push({ emo: '◇', text: 'Relais ' + 'ABC'[relay] });
     if (g.scars[tile] > 80) rows.push({ emo: '◉', text: 'Cratère' });
+    if (g.map.terrain[tile] === Terrain.Mountains)
+      rows.push({ text: 'Coût de conquête × ' + TERRAIN_COST[Terrain.Mountains].toLocaleString('fr-FR') + ' par rapport à la plaine' });
     if (g.map.terrain[tile] === Terrain.Forest && g.rad[tile] <= 0.3 && !g.scars[tile] && g.surfStruct[tile] < 0)
-      rows.push({ text: 'Forêt productive · revenus et chantiers accélérés' });
+      rows.push({ text: 'Forêt productive · crédits, bois et chantiers accélérés' });
     const sr = g.map.surfRes[tile];
     if (sr === Res.Metal) rows.push({ emo: '⚙', text: 'Gisement de métal' });
     else if (sr === Res.Uranium) rows.push({ emo: '☢', text: "Gisement d'uranium" });
