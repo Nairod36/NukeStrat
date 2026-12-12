@@ -14,6 +14,16 @@ export class Player {
   incomeCredits = 0;
   incomeMetal = 0;
   incomeUranium = 0;
+  /** Détail de incomeCredits (crédits / s) : territoire, villes, pétrole, commerce maritime (moyenne lissée). */
+  incomeTerritory = 0;
+  incomeCities = 0;
+  incomeOil = 0;
+  incomeTrade = 0;
+  /** Recettes de commerce encaissées depuis la dernière seconde (livraisons, cargaisons saisies). */
+  tradeAcc = 0;
+  /** Cumul des recettes de commerce et des gains ou pertes au marché. */
+  tradeTotal = 0;
+  marketTotal = 0;
 
   tiles = 0;
   tileList: number[] = [];
@@ -29,11 +39,22 @@ export class Player {
   eliminatedBy = -1;
   eliminatedAt = -1;
 
+  /** Tick jusqu'auquel le joueur est marqué comme traître (alliance rompue). */
+  traitorUntil = 0;
+  /** Joueur à qui l'on en veut (alliance rompue, trahison) et jusqu'à quand. */
+  grudge = -1;
+  grudgeUntil = 0;
+  /** Par joueur : tick avant lequel on ne lui propose plus d'alliance. */
+  diploCooldown = new Map<number, number>();
+
   // État IA
+  aiDiploNext = 0;
+  aiProposeNext = 0;
+  aiNavalNext = 0;
   aiNext = 0;
   aiBuildNext = 0;
   aiNukeNext = 0;
-  aiTunnelNext = 0;
+  aiMarketNext = 0;
 
   constructor(
     public id: number,

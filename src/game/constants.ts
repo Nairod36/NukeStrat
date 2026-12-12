@@ -19,16 +19,15 @@ export enum Res {
   None = 0,
   Metal = 1,
   Uranium = 2,
+  Oil = 3,
 }
 
-export type Layer = 'surface' | 'underground';
-export type BuildingType = 'city' | 'mine' | 'bastion' | 'amd' | 'silo' | 'bunker' | 'deepmine' | 'usilo';
+export type BuildingType = 'city' | 'mine' | 'bastion' | 'amd' | 'silo' | 'shelter' | 'battery' | 'oilwell' | 'port';
 
 export interface BuildingDef {
   type: BuildingType;
   name: string;
   icon: string;
-  layer: Layer;
   credits: number;
   metal: number;
   /** Augmentation du coût par exemplaire déjà possédé. */
@@ -44,45 +43,53 @@ export interface BuildingDef {
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   city: {
-    type: 'city', name: 'Ville', icon: '🏙️', layer: 'surface', credits: 1500, metal: 40, escalation: 0.6, time: 8,
+    type: 'city', name: 'Ville', icon: '🏙️', credits: 1500, metal: 40, escalation: 0.6, time: 8,
     key: 'Digit1', hotkey: '1', desc: '+2500 troupes max, +12 crédits/s. Cible prioritaire des bombes.',
   },
   mine: {
-    type: 'mine', name: 'Mine', icon: '⛏️', layer: 'surface', credits: 800, metal: 0, escalation: 0.35, time: 6,
-    key: 'Digit2', hotkey: '2', desc: 'Extrait métal / uranium des gisements de surface (rayon 2).', radius: 2,
+    type: 'mine', name: 'Mine', icon: '⛏️', credits: 800, metal: 0, escalation: 0.35, time: 6,
+    key: 'Digit2', hotkey: '2', desc: 'Extrait métal / uranium des gisements proches (rayon 2).', radius: 2,
   },
   bastion: {
-    type: 'bastion', name: 'Bastion', icon: '🏰', layer: 'surface', credits: 600, metal: 60, escalation: 0.25, time: 6,
-    key: 'Digit3', hotkey: '3', desc: 'Conquête ×2.2 plus coûteuse pour l\'ennemi dans un rayon de 7.', radius: 7,
+    type: 'bastion', name: 'Bastion', icon: '🏰', credits: 600, metal: 60, escalation: 0.25, time: 6,
+    key: 'Digit5', hotkey: '5', desc: 'Conquête ×2.2 plus coûteuse pour l\'ennemi dans un rayon de 7.', radius: 7,
   },
   amd: {
-    type: 'amd', name: 'Défense antimissile', icon: '🛡️', layer: 'surface', credits: 2500, metal: 150, escalation: 0.4, time: 10,
-    key: 'Digit4', hotkey: '4', desc: 'Tente d\'intercepter les missiles ennemis passant à portée (rayon 24). Recharge 8 s.', radius: 24,
+    type: 'amd', name: 'Défense antimissile', icon: '🛡️', credits: 2500, metal: 150, escalation: 0.4, time: 10,
+    key: 'Digit7', hotkey: '7', desc: 'Tente d\'intercepter les missiles ennemis passant à portée (rayon 24). Recharge 8 s.', radius: 24,
   },
   silo: {
-    type: 'silo', name: 'Silo de surface', icon: '🚀', layer: 'surface', credits: 3500, metal: 200, escalation: 0.5, time: 15,
-    key: 'Digit5', hotkey: '5', desc: 'Permet de lancer des bombes. Vulnérable aux frappes.',
+    type: 'silo', name: 'Silo nucléaire', icon: '🚀', credits: 3500, metal: 200, escalation: 0.5, time: 15,
+    key: 'Digit9', hotkey: '9', desc: 'Lance les bombes A et H. Recharge 10 s entre deux tirs. Détruit par une frappe proche.',
   },
-  bunker: {
-    type: 'bunker', name: 'Bunker', icon: '🛖', layer: 'underground', credits: 2000, metal: 120, escalation: 0.4, time: 12,
-    key: 'Digit6', hotkey: '6',
-    desc: 'Abrite la population (rayon 10) : le territoire résiste aux bombes. Réduit pertes et hiver nucléaire. Point de départ des tunnels.',
+  shelter: {
+    type: 'shelter', name: 'Abri antiatomique', icon: '🛖', credits: 2000, metal: 120, escalation: 0.4, time: 12,
+    key: 'Digit8', hotkey: '8',
+    desc: 'Protège la population (rayon 10) : le territoire couvert résiste aux bombes et perd 2× moins de troupes. +500 troupes max, atténue l\'hiver nucléaire.',
     radius: 10,
   },
-  deepmine: {
-    type: 'deepmine', name: 'Mine profonde', icon: '⚒️', layer: 'underground', credits: 2200, metal: 80, escalation: 0.35, time: 10,
-    key: 'Digit7', hotkey: '7', desc: 'Exploite les filons profonds (rayon 3). Insensible aux bombes classiques.', radius: 3,
+  battery: {
+    type: 'battery', name: 'Batterie côtière', icon: '🎯', credits: 1800, metal: 100, escalation: 0.3, time: 8,
+    key: 'Digit6', hotkey: '6',
+    desc: 'À bâtir près de la mer. Canonne les navires ennemis à portée (rayon 16) toutes les 2 s et peut les couler.',
+    radius: 16,
   },
-  usilo: {
-    type: 'usilo', name: 'Silo enterré', icon: '⚛️', layer: 'underground', credits: 7000, metal: 450, escalation: 0.5, time: 25,
-    key: 'Digit8', hotkey: '8', desc: 'Silo durci : seule une bombe anti-bunker peut le détruire.',
+  oilwell: {
+    type: 'oilwell', name: 'Puits de pétrole', icon: '🛢️', credits: 1200, metal: 60, escalation: 0.3, time: 8,
+    key: 'Digit3', hotkey: '3',
+    desc: 'À bâtir sur un gisement de pétrole (rayon 2). Rapporte des crédits en continu, même pendant l\'hiver nucléaire.',
+    radius: 2,
+  },
+  port: {
+    type: 'port', name: 'Port de commerce', icon: '⚓', credits: 1400, metal: 80, escalation: 0.5, time: 10,
+    key: 'Digit4', hotkey: '4',
+    desc: 'À bâtir au bord de la mer. Envoie des cargos vers les autres ports : chaque livraison paie selon la distance. Réduit la taxe du marché mondial.',
   },
 };
 
-export const SURFACE_BUILDINGS: BuildingType[] = ['city', 'mine', 'bastion', 'amd', 'silo'];
-export const UNDERGROUND_BUILDINGS: BuildingType[] = ['bunker', 'deepmine', 'usilo'];
+export const BUILDING_TYPES: BuildingType[] = ['city', 'mine', 'oilwell', 'port', 'bastion', 'battery', 'amd', 'shelter', 'silo'];
 
-export type NukeType = 'tactical' | 'strategic' | 'buster';
+export type NukeType = 'tactical' | 'strategic';
 
 export interface NukeDef {
   type: NukeType;
@@ -97,7 +104,6 @@ export interface NukeDef {
   winter: number; // contribution à l'hiver nucléaire
   shock: number; // part des troupes tuées en plus (avant abris)
   intercept: number; // probabilité d'interception par une défense
-  buster: boolean;
   key: string;
   desc: string;
 }
@@ -105,39 +111,97 @@ export interface NukeDef {
 export const NUKES: Record<NukeType, NukeDef> = {
   tactical: {
     type: 'tactical', name: 'Bombe A', icon: '💣', credits: 5000, metal: 0, uranium: 25, radius: 9, speed: 30,
-    radiation: 0.8, winter: 1, shock: 0.03, intercept: 0.45, buster: false, key: 'a',
-    desc: 'Rayon 9. Rase la surface et irradie la zone.',
+    radiation: 0.8, winter: 1, shock: 0.03, intercept: 0.45, key: 'a',
+    desc: 'Rayon 9. Rase la zone et l\'irradie.',
   },
   strategic: {
     type: 'strategic', name: 'Bombe H', icon: '☢️', credits: 14000, metal: 50, uranium: 100, radius: 20, speed: 22,
-    radiation: 1, winter: 4, shock: 0.1, intercept: 0.3, buster: false, key: 'z',
+    radiation: 1, winter: 4, shock: 0.1, intercept: 0.3, key: 'z',
     desc: 'Rayon 20. Dévastatrice, fort impact sur l\'hiver nucléaire.',
-  },
-  buster: {
-    type: 'buster', name: 'Anti-bunker', icon: '🎯', credits: 6000, metal: 150, uranium: 40, radius: 5, speed: 34,
-    radiation: 0.5, winter: 0.5, shock: 0.02, intercept: 0.4, buster: true, key: 'e',
-    desc: 'Rayon 5. Pénètre le sol : détruit bunkers, mines profondes et silos enterrés.',
   },
 };
 
-export const NUKE_TYPES: NukeType[] = ['tactical', 'strategic', 'buster'];
+export const NUKE_TYPES: NukeType[] = ['tactical', 'strategic'];
 
 // Paramètres divers
 export const SILO_COOLDOWN = 10 * TPS;
+/** Durée (ticks) pendant laquelle la trappe du silo reste ouverte après un tir. */
+export const SILO_HATCH_TICKS = 2 * TPS;
 export const AMD_RELOAD = 8 * TPS;
 export const AMD_RANGE = 24;
-export const BUNKER_SHELTER_RADIUS = 10;
-export const BUNKER_DETECT_RADIUS = 14;
+export const SHELTER_RADIUS = 10;
+/** Un abri ne tombe que si l'explosion le frappe à moins de cette fraction du rayon. */
+export const SHELTER_HARDNESS = 0.35;
 export const BASTION_RADIUS = 7;
-export const BUNKER_DEFENSE_RADIUS = 6;
-export const TUNNEL_MAX = 80;
-export const TUNNEL_SPEED = 3; // tuiles / seconde
-export const TUNNEL_COST_CREDITS = 25; // par tuile
-export const TUNNEL_COST_METAL = 4; // par tuile
-export const MAX_TUNNELS = 3;
+export const BATTERY_RANGE = 16;
+export const BATTERY_RELOAD = 2 * TPS;
+/** Distance maximale entre une batterie et l'eau. */
+export const BATTERY_COAST_DIST = 3;
 export const SPAWN_RADIUS = 3;
+/** Taille minimale d'une masse terrestre pour y démarrer. */
+export const SPAWN_MIN_LANDMASS = 220;
+
+// Diplomatie
+export const ALLIANCE_SECONDS = 300;
+/** Durée de vie d'une demande d'alliance sans réponse. */
+export const ALLIANCE_REQUEST_SECONDS = 30;
+/** Une alliance se prolonge (nouvelle demande) dans cette dernière fenêtre. */
+export const ALLIANCE_RENEW_SECONDS = 60;
+/** Durée pendant laquelle celui qui rompt une alliance est marqué comme traître. */
+export const TRAITOR_SECONDS = 120;
+export const MAX_ALLIES = 2;
+
+// Débarquements
+export const BOAT_SPEED = 2.5; // tuiles / seconde (lent : on doit pouvoir les voir et les contrer)
+export const MAX_BOATS = 3;
+export const BOAT_MIN_TROOPS = 50;
+/** Surcoût de la première tuile prise à la descente du bateau. */
+export const LANDING_COST_MUL = 1.5;
 export const SPAWN_SECONDS = 20;
-export const VICTORY_SHARE = 0.6;
+
+// Pétrole
+/** Crédits par seconde et par tuile de pétrole dans le rayon du puits. */
+export const OIL_YIELD = 1.6;
+export const OIL_RADIUS = 2;
+
+// Commerce maritime
+/** Distance maximale entre un port et la mer. */
+export const PORT_COAST_DIST = 2;
+/** Taille minimale (tuiles) d'une étendue d'eau pour accueillir un port : pas de port sur un lac. */
+export const PORT_MIN_SEA = 400;
+/** Délai entre deux cargos d'un même port. */
+export const PORT_INTERVAL = 20 * TPS;
+export const CARGO_SPEED = 4; // tuiles / seconde
+/** Valeur d'une cargaison : base + par tuile parcourue (plafonnée). */
+export const CARGO_BASE = 60;
+export const CARGO_PER_TILE = 1.6;
+export const CARGO_MAX_DIST = 400;
+/** Nombre d'obus qu'un cargo encaisse avant de couler. */
+export const CARGO_HP = 3;
+/** Part de la cargaison touchée par le port d'arrivée quand il appartient à une autre nation. */
+export const CARGO_DEST_SHARE = 0.35;
+/** Multiplicateurs de la recette selon le port d'arrivée : le sien, celui d'un allié, celui d'un tiers. */
+export const CARGO_OWN_MUL = 0.6;
+export const CARGO_ALLY_MUL = 1.25;
+/** Part de la cargaison saisie par la batterie qui coule un cargo. */
+export const CARGO_LOOT = 0.5;
+
+// Marché mondial
+export type MarketRes = 'metal' | 'uranium';
+export const MARKET_RES: MarketRes[] = ['metal', 'uranium'];
+export const MARKET: Record<MarketRes, { name: string; base: number; impact: number; lot: number }> = {
+  /** base : prix moyen en crédits ; impact : variation relative du prix par unité échangée ; lot : quantité par clic. */
+  metal: { name: 'Métal', base: 5, impact: 0.0004, lot: 50 },
+  uranium: { name: 'Uranium', base: 70, impact: 0.004, lot: 5 },
+};
+/** Taxe du marché : sans port, puis avec au moins un port en service. */
+export const MARKET_FEE = 0.25;
+export const MARKET_FEE_PORT = 0.1;
+export const MARKET_MAX_QTY = 1000;
+/** Un point d'historique toutes les 5 s, 48 points gardés (4 min). */
+export const MARKET_HISTORY = 48;
+/** Part des réserves d'une nation éliminée qui revient à son vainqueur. */
+export const ELIMINATION_LOOT = 0.5;
 
 export const PLAYER_COLORS: [number, number, number][] = [
   [63, 167, 255], // joueur humain
@@ -161,7 +225,24 @@ export const PLAYER_COLORS: [number, number, number][] = [
 export const BOT_NAMES = [
   'Union Boréale', 'Empire du Sel', 'Ligue d\'Acier', 'Front Austral', 'Concorde Rouge', 'Pacte Cobalt',
   'République Ocre', 'Dominion Vert', 'Khanat Gris', 'Fédération Azur', 'Confrérie du Silo', 'Directoire Ambre',
-  'Hégémonie Polaire', 'Commune d\'Uranie', 'Sultanat Noir', 'Ordre du Bunker',
+  'Hégémonie Polaire', 'Commune d\'Uranie', 'Sultanat Noir', 'Ordre du Rempart',
 ];
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
+
+export type MapType = 'continents' | 'mixed' | 'archipelago';
+
+export type MapSize = 'small' | 'medium' | 'large' | 'huge';
+export const MAP_SIZE_KEYS: MapSize[] = ['small', 'medium', 'large', 'huge'];
+export const MAP_SIZES: Record<MapSize, { w: number; h: number; name: string; desc: string }> = {
+  small: { w: 320, h: 200, name: 'Petite', desc: 'Partie rapide, frontières tout de suite.' },
+  medium: { w: 480, h: 300, name: 'Moyenne', desc: 'L\'équilibre : de la place pour bâtir.' },
+  large: { w: 640, h: 400, name: 'Grande', desc: 'Longue campagne, routes maritimes lointaines.' },
+  huge: { w: 800, h: 500, name: 'Immense', desc: 'Un monde entier. Prévoyez du temps.' },
+};
+
+export const MAP_TYPES: { type: MapType; name: string; icon: string; desc: string }[] = [
+  { type: 'continents', name: 'Continents', icon: '🌍', desc: 'Quelques grandes masses de terre : la guerre se joue aux frontières.' },
+  { type: 'mixed', name: 'Continent et îles', icon: '🗺️', desc: 'Un continent central entouré d\'îles à coloniser par la mer.' },
+  { type: 'archipelago', name: 'Archipel', icon: '🏝️', desc: 'Des dizaines d\'îles : tout passe par les débarquements.' },
+];

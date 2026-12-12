@@ -1,0 +1,203 @@
+import type { ReactNode } from 'react';
+import {
+  ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, BATTERY_RANGE, BOAT_MIN_TROOPS, BUILDINGS, BUILDING_TYPES,
+  CARGO_LOOT, ELIMINATION_LOOT, MARKET_FEE, MARKET_FEE_PORT, MAP_TYPES, MAX_ALLIES, MAX_BOATS, NUKES, NUKE_TYPES, SHELTER_RADIUS,
+  TRAITOR_SECONDS,
+} from '../game/constants';
+import type { BuildingType } from '../game/constants';
+import { buildingIconUrl, miscIconUrl, nukeIconUrl } from '../render/icons';
+import { kbd } from './icons';
+
+const HIco = ({ src }: { src: string }) => <img className="h-ico" src={src} alt="" />;
+
+/** Raccourcis réellement câblés dans controller.ts (onKey et souris). */
+function controls(): [ReactNode, string][] {
+  const builds = BUILDING_TYPES.map((t) => BUILDINGS[t].hotkey);
+  const nukes = NUKE_TYPES.map((n) => NUKES[n].key.toUpperCase());
+  return [
+    [kbd('Clic gauche'), 'Attaquer, ou débarquer sur une côte sans frontière'],
+    [kbd('Clic droit'), 'Menu d’actions : construire, bombarder, alliance'],
+    [kbd('Glisser'), 'Déplacer la carte (ou deux doigts au pavé tactile)'],
+    [[...kbd('Clic droit'), ' + ', ...kbd('glisser')], 'Faire pivoter la caméra (lacet et inclinaison)'],
+    [[...kbd('Alt'), ' + ', ...kbd('glisser')], 'Idem, sans clic droit'],
+    [[...kbd('Q'), ' ', ...kbd('E'), ' ', ...kbd('←'), ' ', ...kbd('→')], 'Pivoter la caméra'],
+    [[...kbd('N')], 'Nord en haut (bouton boussole sous le zoom)'],
+    [[...kbd('Molette'), ' ', ...kbd('+'), ' ', ...kbd('−')], 'Zoomer / dézoomer (pincement au pavé tactile)'],
+    [[...kbd(builds[0]!), ' – ', ...kbd(builds[builds.length - 1]!)], 'Choisir un bâtiment'],
+    [kbd(...nukes), 'Choisir une bombe'],
+    [[...kbd('↑'), ' ', ...kbd('↓')], 'Troupes envoyées ± 10 %'],
+    [kbd('M'), 'Marché mondial : acheter ou vendre métal et uranium'],
+    [kbd('Espace'), 'Centrer sur votre nation'],
+    [[...kbd('F'), ' ', ...kbd('0')], 'Vue d’ensemble (boutons ⤢ + − sous le HUD)'],
+    [kbd('P'), 'Pause'],
+    [kbd('H'), 'Aide'],
+    [kbd('Échap'), 'Annuler l’action en cours, sinon menu'],
+  ];
+}
+
+export function KeysList({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className={'keys-list' + (compact ? ' compact' : '')}>
+      {controls().map(([k, v], i) => (
+        <div className="row" key={i} style={{ display: 'contents' }}>
+          <div className="k">{k}</div>
+          <div className="v">{v}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BuildingRow({ t }: { t: BuildingType }) {
+  const d = BUILDINGS[t];
+  return (
+    <li>
+      <HIco src={buildingIconUrl(t, undefined, 40)} />
+      <div>
+        <b>{d.name}</b> {kbd(d.hotkey)}
+        <br />
+        <span>{d.desc}</span>
+      </div>
+    </li>
+  );
+}
+
+export function HelpBody() {
+  const min = (s: number) => Math.round(s / 60);
+  return (
+    <div className="help">
+      <article className="h-card">
+        <h3>🗺️ Conquérir</h3>
+        <p>
+          Choisissez votre point de départ, puis <b>cliquez</b> sur une terre neutre ou un voisin pour l’attaquer avec la part de troupes réglée en
+          bas. Les troupes repoussent avec le territoire et les villes.
+        </p>
+        <p>
+          <b>Victoire</b> : être la <b>dernière nation en vie</b>. Il faut éliminer tous les ennemis, par les armes ou par les bombes ; le
+          territoire ne suffit pas. Éliminer une nation vous fait <b>piller {Math.round(ELIMINATION_LOOT * 100)} % de ses réserves</b>.
+        </p>
+      </article>
+      <article className="h-card">
+        <h3>
+          <HIco src={miscIconUrl('alliance', 40)} /> Alliances
+        </h3>
+        <p>
+          <b>Clic droit</b> sur le territoire d’un joueur → <b>Proposer une alliance</b>. Il a {ALLIANCE_REQUEST_SECONDS} s pour répondre ; les
+          demandes reçues s’affichent avec Accepter / Refuser.
+        </p>
+        <p>
+          Une alliance dure <b>{min(ALLIANCE_SECONDS)} min</b>, se prolonge dans la dernière minute
+          {ALLIANCE_RENEW_SECONDS === 60 ? '' : ` (${ALLIANCE_RENEW_SECONDS} s)`}, et vous en avez <b>{MAX_ALLIES} au plus</b>. On ne peut ni
+          attaquer ni bombarder un allié, et les cargos d’un allié rapportent plus.
+        </p>
+        <p>
+          La <b>rompre</b> fait de vous un traître pendant {min(TRAITOR_SECONDS)} min : plus personne ne s’allie avec vous, et la victime s’en
+          souvient.
+        </p>
+      </article>
+      <article className="h-card">
+        <h3>
+          <HIco src={miscIconUrl('boat', 40)} /> Débarquements
+        </h3>
+        <p>
+          Cliquez une <b>côte</b> que vous ne touchez pas par la terre : un bateau part de votre rivage avec la part de troupes choisie (
+          {BOAT_MIN_TROOPS} soldats au moins, {MAX_BOATS} bateaux en mer au plus).
+        </p>
+        <p>
+          Débarquer coûte plus cher qu’une attaque terrestre, et les bateaux sont lents : ils peuvent être <b>coulés</b> par une bombe ou par une{' '}
+          <b>batterie côtière</b> ennemie. Sur les cartes à îles, tout passe par là.
+        </p>
+      </article>
+      <article className="h-card">
+        <h3>🧭 Cartes</h3>
+        <ul className="h-plain">
+          {MAP_TYPES.map((m) => (
+            <li key={m.type}>
+              {m.icon} <b>{m.name}</b> — {m.desc}
+            </li>
+          ))}
+        </ul>
+        <p>
+          La caméra est libre : <b>clic droit + glisser</b> (ou <b>Alt + glisser</b>, ou <b>Q / E</b>) pour la faire pivoter, <b>molette</b> pour
+          zoomer, la <b>boussole</b> remet le nord en haut.
+        </p>
+      </article>
+      <article className="h-card wide">
+        <h3>🏗️ Bâtiments</h3>
+        <ul className="h-list">
+          {BUILDING_TYPES.map((t) => (
+            <BuildingRow key={t} t={t} />
+          ))}
+        </ul>
+        <p>
+          Les mines se posent sur les gisements de métal et d’uranium (l’uranium est indispensable aux bombes), les <b>puits de pétrole</b> sur un
+          gisement de pétrole : ils rapportent des crédits en continu.
+        </p>
+      </article>
+      <article className="h-card">
+        <h3>
+          <HIco src={miscIconUrl('cargo', 40)} /> Ports et cargos
+        </h3>
+        <p>
+          Un <b>port de commerce</b> se bâtit sur une côte de pleine mer (pas sur un lac). Il envoie des <b>cargos</b> vers les autres ports : plus
+          la route est longue, plus la livraison rapporte, et davantage encore avec un <b>allié</b>.
+        </p>
+        <p>
+          Les <b>batteries côtières</b> ({BATTERY_RANGE} tuiles de portée) coulent les cargos ennemis et en <b>pillent {Math.round(CARGO_LOOT * 100)} %</b>{' '}
+          de la cargaison. Protégez vos routes avec les vôtres.
+        </p>
+      </article>
+      <article className="h-card">
+        <h3>
+          <HIco src={miscIconUrl('market', 40)} /> Marché mondial
+        </h3>
+        <p>
+          Touche {kbd('M')} ou bouton <b>📈 Marché</b> : achetez ou vendez du <b>métal</b> et de l’<b>uranium</b> contre des crédits. Les cours
+          montent quand on achète, baissent quand on vend, et reviennent peu à peu vers leur valeur moyenne.
+        </p>
+        <p>
+          Chaque échange est taxé de {Math.round(MARKET_FEE * 100)} % ; un <b>port</b> en service ramène la taxe à {Math.round(MARKET_FEE_PORT * 100)} %.
+          Le prix exact est affiché avant de cliquer. Survolez vos crédits pour le <b>détail de vos revenus</b>.
+        </p>
+      </article>
+      <article className="h-card">
+        <h3>🛖 Abri et 🎯 batterie</h3>
+        <p>
+          L’<b>abri antiatomique</b> protège la population dans un rayon de {SHELTER_RADIUS} tuiles : le territoire couvert résiste aux bombes,
+          perd moins de troupes et subit moins l’hiver nucléaire. Seul un impact en plein cœur le détruit.
+        </p>
+        <p>
+          La <b>batterie côtière</b> se bâtit près de la mer et canonne les navires ennemis à {BATTERY_RANGE} tuiles de portée.
+        </p>
+      </article>
+      <article className="h-card">
+        <h3>☢️ Nucléaire</h3>
+        <p>
+          Un <b>silo</b> permet de lancer des bombes ; les <b>défenses antimissiles</b> peuvent les intercepter.
+        </p>
+        <ul className="h-list">
+          {NUKE_TYPES.map((n) => {
+            const d = NUKES[n];
+            return (
+              <li key={n}>
+                <HIco src={nukeIconUrl(n, 40)} />
+                <div>
+                  <b>{d.name}</b> {kbd(d.key.toUpperCase())}
+                  <br />
+                  <span>{d.desc}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <p>
+          Chaque explosion nourrit l’<b>hiver nucléaire</b>, qui ralentit l’économie de tous… sauf de ceux qui sont à l’abri.
+        </p>
+      </article>
+      <article className="h-card wide">
+        <h3>⌨️ Contrôles</h3>
+        <KeysList />
+      </article>
+    </div>
+  );
+}
