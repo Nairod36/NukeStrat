@@ -85,6 +85,10 @@ export function HelpBody() {
           Un nouveau clic sur la même nation ou les terres neutres renforce et réoriente le front.
         </p>
         <p>
+          En cas d’attaque, le compteur rouge reste au point d’entrée. Cliquez dessus ou sur <b>Contrer</b> dans Votre nation pour vous défendre.
+          Le curseur fixe le maximum à engager. Le surplus reste disponible.
+        </p>
+        <p>
           La perte d’un bâtiment terminé réduit aussi les effectifs en mission. Les villes et les abris augmentent votre capacité de recrutement.
         </p>
         <p>

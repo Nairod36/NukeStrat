@@ -51,6 +51,9 @@ export class MinHeap<T> {
     pri[i] = p;
     val[i] = v;
   }
+  peek(): T | undefined {
+    return this.val[0];
+  }
   pop(): T | undefined {
     const pri = this.pri;
     const val = this.val;

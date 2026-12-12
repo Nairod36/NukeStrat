@@ -44,7 +44,7 @@ export interface Attack {
   target: number; // 0 = neutre
   troops: number;
   focus?: number;
-  /** Point de ralliement fixe si l'ordre n'a pas de cible précise (débarquement, IA). */
+  /** Première case du front, fixe pour le défenseur même après un renfort. */
   origin?: number;
   /** Dernière case conquise, ou point visé avant le premier tick. */
   front?: number;
@@ -609,20 +609,36 @@ export class Game {
     if (existing) a.heap = new MinHeap();
     if (focus !== undefined) a.focus = a.front = focus;
     this.seedAttack(a);
+    a.origin ??= a.heap.peek()?.tile;
     if (!existing && a.heap.size === 0) return fail(target === 0 ? 'Aucune terre neutre adjacente' : 'Aucune frontière commune');
     p.troops -= troops;
 
     // Contre-attaque : les troupes des deux offensives opposées s'annulent.
     const opp = this.attacks.find((o) => o.attacker === target && o.target === pid);
-    if (opp) {
-      const m = Math.min(opp.troops, troops);
-      opp.troops -= m;
-      troops -= m;
-      if (opp.troops <= 0) this.attacks = this.attacks.filter((o) => o !== opp);
-    }
+    if (opp) troops -= this.interceptTroops(opp, troops);
     if (troops <= 0) return OK;
     a.troops += troops;
     if (!existing) this.attacks.push(a);
+    return OK;
+  }
+
+  private interceptTroops(attack: Attack, troops: number): number {
+    const used = Math.min(attack.troops, troops);
+    attack.troops -= used;
+    if (attack.troops <= 0) this.attacks = this.attacks.filter((a) => a !== attack);
+    return used;
+  }
+
+  /** Contrer uniquement l'offensive indiquée, sans lancer une invasion avec le surplus. */
+  counter(pid: number, id: number, ratio: number): Result {
+    const p = this.player(pid);
+    if (this.phase !== 'play' || !p?.alive) return fail('Action indisponible');
+    const attack = this.attacks.find((a) => a.id === id && a.target === pid);
+    if (!attack || attack.troops <= 0) return fail('Cette attaque n’est plus en cours');
+    if (!Number.isFinite(ratio) || ratio < 0.05 || ratio > 1) return fail('Proportion invalide');
+    const troops = Math.floor(p.troops * ratio);
+    if (troops < 10) return fail('Pas assez de troupes');
+    p.troops -= this.interceptTroops(attack, troops);
     return OK;
   }
 
@@ -675,7 +691,6 @@ export class Game {
         a.troops -= cost;
         if (def) def.troops = Math.max(0, def.troops - (def.troops / Math.max(1, def.tiles)) * 0.7);
         this.setOwner(t, a.attacker);
-        a.origin ??= t;
         a.front = t;
         a.acc -= 1;
         if (!att.alive) break;

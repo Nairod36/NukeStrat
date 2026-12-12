@@ -195,3 +195,69 @@ test('la retraite garde son point de clic pendant que le front avance et après 
   assert.ok(g.retreat(1, op.id).ok);
   assert.equal(buildRes(g).attacks.length, 0);
 });
+
+test('le repère défensif ne suit ni le front ni les renforts adverses', () => {
+  const g = plain();
+  const center = g.human.spawnTile;
+  for (let y = -25; y <= 25; y++) {
+    for (let x = -25; x <= 25; x++) g.setOwner(center + y * g.w + x, 1);
+  }
+  g.setOwner(center, 2);
+  g.secondUpdate();
+  g.players[2]!.troops = 30000;
+  assert.ok(g.attack(2, 1, 0.5).ok);
+  const first = buildRes(g).attacks[0];
+  assert.equal(first.kind, 'incoming');
+  assert.equal(g.owner[first.markerTile], 1);
+  const positions = new Set<number>();
+  for (let i = 0; i < 20; i++) {
+    if (i === 5) assert.ok(g.attack(2, 1, 0.2, center + 24).ok);
+    if (i === 10) assert.ok(g.attack(1, 0, 0.1).ok);
+    g.update();
+    const op = buildRes(g).attacks[0];
+    assert.equal(op.id, first.id);
+    assert.equal(op.markerTile, first.markerTile);
+    assert.equal(op.tile, g.attacks[0].front);
+    positions.add(op.tile);
+  }
+  assert.ok(positions.size > 1);
+  assert.notEqual(buildRes(g).attacks[0].troops, first.troops);
+});
+
+test('contrer réduit seulement l’attaque reçue et laisse le surplus disponible', () => {
+  const g = plain();
+  g.setOwner(g.human.spawnTile, 2);
+  assert.ok(g.attack(2, 1, 0.8).ok);
+  const { id } = g.attacks[0];
+  const cmd = { kind: 'counter', id, ratio: 0.05 } as const;
+  assert.ok(validCommand(cmd, g));
+  for (const ratio of [undefined, -1, 0, NaN, Infinity, 1.5]) {
+    assert.equal(validCommand({ ...cmd, ratio }, g), false);
+  }
+  for (const bad of [undefined, 0, 1.5, '1']) assert.equal(validCommand({ ...cmd, id: bad }, g), false);
+  assert.ok(!execute(g, 2, cmd).ok);
+  assert.equal(g.players[2]!.troops, 200);
+  assert.ok(execute(g, 1, cmd).ok);
+  assert.equal(g.human.troops, 11400);
+  assert.equal(g.attacks[0].troops, 200);
+  assert.ok(execute(g, 1, { ...cmd, ratio: 1 }).ok);
+  assert.equal(g.human.troops, 11200);
+  assert.equal(g.attacks.length, 0);
+  assert.ok(g.attack(2, 1, 1).ok);
+  assert.ok(!execute(g, 1, cmd).ok);
+  assert.equal(g.attacks[0].troops, 200);
+  assert.equal(g.human.troops, 11200);
+});
+
+test('le même contre est rejoué par les deux clients', () => {
+  const a = game(), b = game(2);
+  for (const g of [a, b]) {
+    g.setOwner(g.players[1]!.spawnTile, 2);
+    assert.ok(g.attack(2, 1, 0.8).ok);
+    const id = g.attacks[0].id;
+    advance(g, { kind: 'frame', tick: 1, orders: [{ pid: 1, cmd: { kind: 'counter', id, ratio: 0.8 } }], left: [] });
+    assert.equal(g.attacks.length, 0);
+    assert.ok(g.players[1]!.troops < 210);
+  }
+  assert.equal(fingerprint(a), fingerprint(b));
+});
