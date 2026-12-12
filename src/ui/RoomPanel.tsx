@@ -61,7 +61,8 @@ export function Directory({ directory, join, busy }: {
       {status === 'online' ? <><strong>Aucun salon public pour le moment</strong>
         <p>Créez un salon public pour accueillir les premiers joueurs.</p></> :
         status === 'loading' ? <strong>Recherche de salons…</strong> :
-        <><strong>Serveur de salons indisponible</strong><p>Le mode solo reste disponible.</p>
+        <><strong>{status === 'incompatible' ? 'Serveur de salons à mettre à jour' : 'Serveur de salons indisponible'}</strong>
+          <p>Le mode solo reste disponible.</p>
           <button onClick={refresh} disabled={busy}>Réessayer</button></>}
     </div> : <ul className="room-list">
       {rooms.map((r) => {
