@@ -47,13 +47,17 @@ export function Operations({ closeDrawer }: { closeDrawer: () => void }) {
   </div>;
 }
 
-/** Les effectifs suivent le HUD. La projection suit la caméra, même en pause. */
+/** Le repère reste sur la cible de l'ordre tant que la caméra ne bouge pas. */
 export function OperationMarkers() {
   const ctl = useCtl();
   const ops = useUi((s) => s.res.attacks);
   const active = useUi((s) => s.mode.kind === 'none' && s.res.strategy.active);
   const layer = useRef<HTMLDivElement>(null);
+  const slots = useRef(new Map<number, { x: number; base: number; y: number }>());
   useLayoutEffect(() => {
+    for (const id of slots.current.keys()) {
+      if (!ops.some((op) => op.id === id)) slots.current.delete(id);
+    }
     const root = layer.current;
     if (!root) return;
     let frame: number;
@@ -61,15 +65,18 @@ export function OperationMarkers() {
       const placed: { x: number; y: number }[] = [];
       ops.forEach((op, i) => {
         const marker = root.children[i] as HTMLElement;
-        // Laisser le temps de cliquer même si le front avance sous le pointeur.
-        if (marker.matches(':hover') && marker.style.transform) return;
-        const point = ctl.renderer.tileToScreen(op.tile);
+        const point = ctl.renderer.tileToScreen(op.markerTile);
         marker.hidden = !point;
         if (!point) return;
-        const x = Math.round(point.x);
-        let y = Math.round(point.y);
-        while (placed.some((p) => Math.abs(p.x - x) < 98 && Math.abs(p.y - y) < 36)) y -= 36;
+        const x = Math.max(54, Math.min(window.innerWidth - 54, Math.round(point.x)));
+        const base = Math.max(ctl.renderer.insets.top + 54, Math.round(point.y));
+        // Conserver le décalage même si une autre opération se termine durant le clic.
+        const previous = slots.current.get(op.id);
+        let y = previous?.x === x && previous.base === base ? previous.y : base;
+        const step = base < window.innerHeight / 2 ? 46 : -46;
+        while (placed.some((p) => Math.abs(p.x - x) < 110 && Math.abs(p.y - y) < 46)) y += step;
         placed.push({ x, y });
+        slots.current.set(op.id, { x, base, y });
         marker.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
       });
       frame = requestAnimationFrame(place);

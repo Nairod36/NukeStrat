@@ -28,14 +28,14 @@ export class RNG {
   }
 }
 
-/** Tas binaire min (priorité, valeur entière). */
-export class MinHeap {
+/** Tas binaire min ordonné par priorité croissante. */
+export class MinHeap<T> {
   private pri: number[] = [];
-  private val: number[] = [];
+  private val: T[] = [];
   get size(): number {
     return this.val.length;
   }
-  push(p: number, v: number): void {
+  push(p: number, v: T): void {
     const pri = this.pri;
     const val = this.val;
     let i = val.length;
@@ -51,11 +51,11 @@ export class MinHeap {
     pri[i] = p;
     val[i] = v;
   }
-  pop(): number {
+  pop(): T | undefined {
     const pri = this.pri;
     const val = this.val;
     const n = val.length;
-    if (n === 0) return -1;
+    if (n === 0) return undefined;
     const top = val[0];
     const lp = pri.pop()!;
     const lv = val.pop()!;
