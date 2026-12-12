@@ -1,12 +1,12 @@
 import { BUILDING_TYPES, MARKET_MAX_QTY, MARKET_RES, NUKE_TYPES, validSalvo } from '../game/constants';
 import type { BuildingType, Difficulty, MapSize, MapType, MarketRes, NukeType } from '../game/constants';
 import type { Game, GameOptions, Result } from '../game/game';
-import { POLICIES } from '../game/strategy';
-import type { Policy, Reserve } from '../game/strategy';
+import type { Reserve } from '../game/strategy';
 
 export type Command =
   | { kind: 'spawn'; tile: number }
   | { kind: 'attack' | 'boat'; tile: number; ratio: number }
+  | { kind: 'redirect'; id: number; tile: number }
   | { kind: 'counter'; id: number; ratio: number }
   | { kind: 'build'; tile: number; type: BuildingType }
   | { kind: 'launch'; tile: number; type: NukeType; count?: number }
@@ -14,7 +14,6 @@ export type Command =
   | { kind: 'trade'; res: MarketRes; qty: number }
   | { kind: 'request' | 'break'; other: number }
   | { kind: 'respond'; other: number; accept: boolean }
-  | { kind: 'policy'; policy: Policy }
   | { kind: 'recover'; choice: Reserve };
 
 export type Order = { pid: number; cmd: Command };
@@ -38,6 +37,7 @@ export function validCommand(data: unknown, g: Game): data is Command {
   if ('other' in c && (!Number.isInteger(c.other) || !g.player(c.other))) return false;
   switch (c.kind) {
     case 'spawn': return 'tile' in c;
+    case 'redirect': return 'tile' in c && Number.isSafeInteger(c.id) && c.id > 0;
     case 'attack': case 'boat': case 'counter':
       return (c.kind === 'counter' ? Number.isSafeInteger(c.id) && c.id > 0 : 'tile' in c)
         && Number.isFinite(c.ratio) && c.ratio >= 0.05 && c.ratio <= 1;
@@ -47,7 +47,6 @@ export function validCommand(data: unknown, g: Game): data is Command {
     case 'trade': return MARKET_RES.includes(c.res) && Number.isInteger(c.qty) && Math.abs(c.qty) <= MARKET_MAX_QTY;
     case 'request': case 'break': return 'other' in c;
     case 'respond': return 'other' in c && typeof c.accept === 'boolean';
-    case 'policy': return typeof c.policy === 'string' && Object.hasOwn(POLICIES, c.policy);
     case 'recover': return c.choice === 'funds' || c.choice === 'people';
     default: return false;
   }
@@ -58,6 +57,7 @@ export function execute(g: Game, pid: number, c: Command): Result & { credits?: 
   switch (c.kind) {
     case 'spawn': return g.chooseSpawn(pid, c.tile);
     case 'attack': return g.attackTile(pid, c.tile, c.ratio);
+    case 'redirect': return g.redirectBoat(pid, c.id, c.tile);
     case 'boat': return g.sendBoat(pid, c.tile, c.ratio);
     case 'build': return g.build(pid, c.type, c.tile);
     case 'launch': return g.launchNuke(pid, c.type, c.tile, c.count);
@@ -68,7 +68,6 @@ export function execute(g: Game, pid: number, c: Command): Result & { credits?: 
     case 'request': return g.requestAlliance(pid, c.other);
     case 'respond': return g.respondAlliance(pid, c.other, c.accept);
     case 'break': return g.breakAlliance(pid, c.other);
-    case 'policy': return g.changePolicy(pid, c.policy);
     case 'recover': return g.recover(pid, c.choice);
   }
 }
@@ -92,22 +91,28 @@ export function fingerprint(g: Game): number {
   const mix = (n: number) => { hash = Math.imul(hash ^ n, 16777619); };
   for (const owner of g.owner) mix(owner);
   for (const p of g.players) if (p) {
-    for (const n of [p.troops, p.maxTroops, p.credits, p.metal, p.uranium, p.policyUntil]) mix(Math.round(n * 100));
-    mix(Object.keys(POLICIES).indexOf(p.policy));
+    for (const n of [p.troops, p.maxTroops, p.credits, p.metal, p.uranium, p.forests]) mix(Math.round(n * 100));
     mix(Number(p.reserveUsed));
   }
   for (const s of g.structures) {
+    if (s.type === 'amd') mix(s.cooldown);
     if (s.type === 'silo') { mix(s.siloStock); mix(s.cooldown); }
     mix(s.id); mix(s.tile); mix(s.level); mix(Math.round((s.upgrade ?? s.progress) * 100));
   }
   for (const m of g.missiles) {
+    if (m.response) {
+      const r = m.response;
+      mix(r.owner); mix(r.start); mix(r.end); mix(r.x); mix(r.y);
+    }
     mix(m.id); mix(m.owner); mix(NUKE_TYPES.indexOf(m.type)); mix(m.tx); mix(m.ty); mix(Math.round(m.traveled * 100));
   }
   for (const a of g.attacks) {
     mix(a.id); mix(a.attacker); mix(a.target); mix(a.front ?? -1); mix(Math.round(a.troops * 100));
   }
   for (const b of g.boats) {
-    mix(b.id); mix(b.owner); mix(b.target); mix(Math.round(b.pos * 100)); mix(Math.round(b.troops * 100));
+    mix(b.id); mix(b.owner); mix(Number(b.returning)); mix(b.path.length);
+    for (const t of b.path) mix(t);
+    mix(b.target); mix(Math.round(b.pos * 100)); mix(Math.round(b.troops * 100));
   }
   mix(g.heldTicks); mix(g.winner);
   return hash;

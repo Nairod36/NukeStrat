@@ -1,7 +1,8 @@
+import { SeaRoutes } from './routes';
 import { Debris } from './debris';
 import { Landmarks } from './landmarks';
 import * as THREE from 'three';
-import { BATTERY_RANGE, SHELTER_RADIUS, Terrain } from '../game/constants';
+import { BATTERY_RANGE, SHELTER_RADIUS, Terrain, samRadius } from '../game/constants';
 import type { NukeType } from '../game/constants';
 import type { Game } from '../game/game';
 import type { Insets, Preview, RendererApi, SceneCtx } from './api';
@@ -23,6 +24,8 @@ export { fmt } from './labels';
  */
 export class Renderer implements RendererApi {
   preview: Preview = { kind: 'none' };
+  seaPreview: number[] | null = null;
+  private routes: SeaRoutes;
   hoverTile = -1;
   insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -148,6 +151,8 @@ export class Renderer implements RendererApi {
       },
       sunDir: this.uni.uSun.value,
     };
+    this.routes = new SeaRoutes(this.ctx);
+    this.disposables.push(this.routes);
     this.entities = new EntityLayer(this.ctx);
     this.landmarks = new Landmarks(this.ctx);
     this.debris = new Debris(this.ctx);
@@ -270,8 +275,8 @@ export class Renderer implements RendererApi {
   clearImpactTrees(x: number, y: number, radius: number): void {
     this.trees.clear(x + 0.5, y + 0.5, radius);
   }
-  addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType): void {
-    this.entities.addEffect(kind, x, y, r, nuke);
+  addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType, missile?: number): void {
+    this.entities.addEffect(kind, x, y, r, nuke, missile);
     if (kind === 'explosion' && nuke && r > 0) {
       this.debris.scatter(x + 0.5, y + 0.5, r);
       this.uni.uImpact.value.set(x + 0.5, y + 0.5, r, 0);
@@ -293,12 +298,25 @@ export class Renderer implements RendererApi {
     const hx = this.hoverTile >= 0 ? this.hoverTile % g.w : -99;
     const hy = this.hoverTile >= 0 ? (this.hoverTile / g.w) | 0 : -99;
     const near = Math.max(1, 14 / Math.max(this.rig.zoom, 0.1));
-    let n = 0;
+    const aiming = this.preview.kind === 'nuke' || this.preview.kind === 'build' && this.preview.type === 'amd';
+    const zones = [];
     for (const s of g.structures) {
-      if (n >= MAX_ZONES) break;
       if (!s.alive || s.progress < 1) continue;
-      if (s.type === 'shelter' && s.owner === me) z[n++].set(s.x + 0.5, s.y + 0.5, SHELTER_RADIUS, 1);
-      else if (s.type === 'battery' && Math.abs(s.x - hx) <= near && Math.abs(s.y - hy) <= near) z[n++].set(s.x + 0.5, s.y + 0.5, BATTERY_RANGE, 2);
+      const distance = (s.x - hx) ** 2 + (s.y - hy) ** 2;
+      const hover = distance < near * near || this.hoverTile === s.tile;
+      if (s.type === 'amd' && (aiming || hover || g.missiles.some((m) =>
+        m.response?.x === s.x && m.response.y === s.y || (m.tx - s.x) ** 2 + (m.ty - s.y) ** 2 <= samRadius(s.level) ** 2))) {
+        const friendly = s.owner === me || g.areAllied(s.owner, me);
+        zones.push({ s, distance, radius: samRadius(s.level), code: s.cooldown ? 5 : friendly ? 3 : 4 });
+      } else if (s.type === 'battery' && hover) zones.push({ s, distance, radius: BATTERY_RANGE, code: 2 });
+      else if (s.type === 'shelter' && (hover || this.preview.kind === 'build' && this.preview.type === 'shelter' && s.owner === me))
+        zones.push({ s, distance, radius: SHELTER_RADIUS, code: 1 });
+    }
+    if (zones.length > MAX_ZONES) zones.sort((a, b) => a.distance - b.distance);
+    const n = Math.min(zones.length, MAX_ZONES);
+    for (let i = 0; i < n; i++) {
+      const { s, radius, code } = zones[i];
+      z[i].set(s.x + 0.5, s.y + 0.5, radius, code);
     }
     this.uni.uZoneN.value = n;
   }
@@ -356,6 +374,7 @@ export class Renderer implements RendererApi {
       u.uPrevOk.value = pv.ok ? 1 : 0;
     }
     this.updateZones();
+    this.routes.update(this.seaPreview);
 
     // Soleil et ciel suivent le point visé.
     const t = rig.target;
@@ -379,7 +398,8 @@ export class Renderer implements RendererApi {
     }
     this.clearForStructures(now);
     this.trees.update(rig.zoom, t.x, t.z, rig.dist);
-    this.labels.update(rig.zoom, rig.height, cam.projectionMatrix.elements[5], (id) => this.territory.isAlly(id));
+    this.labels.update(rig.zoom, rig.height, cam, (id) => this.territory.isAlly(id),
+      this.preview.kind === 'nuke' ? this.preview.tile : -1);
     this.gl.render(this.scene, cam);
   }
 

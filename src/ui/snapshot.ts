@@ -1,8 +1,10 @@
 import {
-  ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, BUILDING_TYPES, MARKET, MARKET_MAX_QTY, MARKET_RES, NUKE_TYPES, TPS, nukeCost,
+  BOAT_SPEED, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, BUILDING_TYPES, MARKET, MARKET_MAX_QTY, MARKET_RES, NUKE_TYPES, TPS, nukeCost,
 } from '../game/constants';
 import type { MarketRes } from '../game/constants';
 import type { Game } from '../game/game';
+import { cityIncome, maxLevel, upgradeCost } from '../game/upgrades';
+import { forestBonus } from '../game/strategy';
 import type { Player } from '../game/player';
 import { fmt } from '../render/renderer';
 import type {
@@ -43,8 +45,8 @@ export function buildRes(g: Game): ResSlice {
     if (b.owner !== me) continue;
     const pos = g.boatPos(b);
     attacks.push({
-      id: b.id, kind: 'boat', name: g.player(g.owner[b.target])?.name ?? 'Côte neutre',
-      troops: fmt(b.troops), tile: Math.round(pos.y) * g.w + Math.round(pos.x), markerTile: b.target,
+      id: b.id, kind: 'boat', name: b.returning ? 'Retour' : (g.player(g.owner[b.target])?.name ?? 'Côte neutre'), troops: fmt(b.troops),
+      returning: b.returning, eta: Math.ceil((b.path.length - 1 - b.pos) / BOAT_SPEED), tile: Math.round(pos.y) * g.w + Math.round(pos.x), markerTile: b.returning ? b.path[b.path.length - 1] : b.target,
     });
   }
   // Placer les opérations les plus anciennes en premier pour conserver leurs boutons en place.
@@ -54,7 +56,15 @@ export function buildRes(g: Game): ResSlice {
   return {
     strategy: {
       active: h.alive && g.phase === 'play',
-      policy: h.policy, wait: Math.max(0, Math.ceil((h.policyUntil - g.tick) / TPS)), recover: g.canRecover(h),
+      forests: h.forests, bonus: forestBonus(h.forests), recover: g.canRecover(h),
+      cities: g.structuresOf(me).filter((s) => s.type === 'city').map((s) => {
+        const c = upgradeCost(s);
+        const progress = s.progress < 1 ? s.progress : s.upgrade;
+        return { id: s.id, tile: s.tile, level: s.level, progress: progress === null ? null : Math.floor(progress * 100),
+          income: s.progress < 1 ? 0 : r1(cityIncome(s.level) * g.growthFactor(h)),
+          price: s.level < maxLevel(s.type) ? c.credits + ' crédits · ' + c.metal + ' métal' : '',
+          seconds: Math.ceil(c.seconds / (1 + forestBonus(h.forests) / 100)), canUpgrade: g.canUpgrade(me, s.id).ok };
+      }),
       relays: g.relays.map((t) => {
         const owner = g.player(g.owner[t]);
         return { color: owner?.cssColor ?? '#ffe197', name: owner?.name ?? 'Neutre' };
@@ -78,6 +88,7 @@ export function buildRes(g: Game): ResSlice {
     shelter: Math.round(g.shelterFactor(me) * 100),
     growth: Math.round(g.growthFactor(h) * 100),
     income: {
+      forests: r1(h.incomeForests),
       territory: r1(h.incomeTerritory),
       cities: r1(h.incomeCities),
       oil: r1(h.incomeOil),

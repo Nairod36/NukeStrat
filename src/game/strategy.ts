@@ -2,14 +2,11 @@ import { TPS } from './constants';
 import type { GameMap } from './map';
 
 export const HOLD_TICKS = 90 * TPS;
-export const COMMIT_TICKS = 30 * TPS;
-export const POLICIES = {
-  growth: { name: 'Essor', description: 'Revenus locaux +25 %, recrutement −20 %', income: 1.25, regen: 0.8, build: 1 },
-  industry: { name: 'Industrie', description: 'Chantiers +60 %, métal +30 %, revenus locaux −15 %', income: 0.85, regen: 1, build: 1.6 },
-  rally: { name: 'Cohésion', description: 'Recrutement +30 %, chantiers −35 %, revenus locaux −15 %', income: 0.85, regen: 1.3, build: 0.65 },
-  balance: { name: 'Équilibre', description: 'Production et recrutement standard', income: 1, regen: 1, build: 1 },
-};
-export type Policy = keyof typeof POLICIES;
+/** Bonus de chantier par groupe de dix cases boisées saines, plafonné à 30 %. */
+export function forestBonus(woods: number): number {
+  return Math.min(30, 2 * Math.floor(woods / 10));
+}
+
 export type Reserve = 'people' | 'funds';
 
 /** Trois emplacements espacés sur des terres habitables, sans consommer le hasard de la simulation. */

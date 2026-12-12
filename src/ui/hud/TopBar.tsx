@@ -1,3 +1,4 @@
+import { SoundControl } from '../SoundControl';
 import { memo } from 'react';
 import { useCtl, useUi } from './context';
 
@@ -49,6 +50,7 @@ function SysBar() {
       <button type="button" id="btn-market" className={marketOpen ? 'on' : ''} title="Marché mondial (M)" onClick={() => ctl.setMarket(!marketOpen)}>
         📈 Marché
       </button>
+      <SoundControl />
       <button type="button" id="btn-menu" title="Menu (Échap)" onClick={() => ctl.togglePause()}>
         ☰ Menu
       </button>

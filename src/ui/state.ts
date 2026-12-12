@@ -1,13 +1,14 @@
-import type { Policy } from '../game/strategy';
 import type { BuildingType, MarketRes, NukeType } from '../game/constants';
 
 /** Types de l'état d'interface : tout est immuable et sérialisable, sauf les callbacks du menu contextuel. */
 
-export type Mode = { kind: 'none' } | { kind: 'build'; type: BuildingType } | { kind: 'nuke'; type: NukeType };
+export type Mode = { kind: 'fleet'; id?: number } | { kind: 'none' } | { kind: 'build'; type: BuildingType } | { kind: 'nuke'; type: NukeType };
 
 export interface ResSlice {
   strategy: {
-    active: boolean; policy: Policy; wait: number; recover: boolean;
+    active: boolean; forests: number; bonus: number; recover: boolean;
+    cities: { id: number; tile: number; level: number; progress: number | null;
+      income: number; price: string; seconds: number; canUpgrade: boolean }[];
     relays: { color: string; name: string }[]; leader: string; ticks: number;
   };
   troops: string;
@@ -27,10 +28,11 @@ export interface ResSlice {
   shelter: number;
   growth: number;
   /** Ventilation des crédits par seconde (humain). */
-  income: { territory: number; cities: number; oil: number; trade: number; total: number; cargos: number; ports: number; wells: number };
+  income: { forests: number; territory: number; cities: number; oil: number; trade: number; total: number; cargos: number; ports: number; wells: number };
   attacks: {
     id: number; kind: 'attack' | 'expand' | 'boat' | 'incoming';
     name: string; troops: string;
+    returning?: boolean; eta?: number;
     tile: number; // Position actuelle pour le recentrage.
     markerTile: number; // Point fixe de la commande de retraite ou de contre-attaque.
   }[];
@@ -199,6 +201,8 @@ export interface UiState {
   mode: Mode;
   /** Pourquoi l'action en cours est impossible sous le curseur (vide si possible). */
   modeWhy: string;
+  voyageSeconds: number | null;
+  wideMap: boolean;
   ratio: number;
   speed: number;
   overlay: Overlay;

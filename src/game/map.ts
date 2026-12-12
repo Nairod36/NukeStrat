@@ -78,9 +78,9 @@ interface Shape {
 }
 
 const SHAPES: Record<MapType, Shape> = {
-  continents: { scale: 1 / 70, noise: 0.75, blob: 0.55, sea: 0.44, deep: 0.3 },
-  mixed: { scale: 1 / 34, noise: 1, blob: 0.55, sea: 0.3, deep: 0.13 },
-  archipelago: { scale: 1 / 26, noise: 1, blob: 0.55, sea: 0.3, deep: 0.13 },
+  continents: { scale: 1 / 70, noise: 0.68, blob: 0.55, sea: 0.49, deep: 0.35 },
+  mixed: { scale: 1 / 34, noise: 0.78, blob: 0.59, sea: 0.3, deep: 0.16 },
+  archipelago: { scale: 1 / 26, noise: 0.78, blob: 0.59, sea: 0.3, deep: 0.16 },
 };
 
 interface Blob {
@@ -97,7 +97,7 @@ export function generateMap(w: number, h: number, seed: number, type: MapType = 
   const moistN = makeNoise(rng);
   const metalN = makeNoise(rng);
   const uraN = makeNoise(rng);
-  makeNoise(rng); // ancien bruit du sous-sol : tirage conservé pour ne pas décaler les autres
+  const shoreN = makeNoise(rng);
   const oilN = makeNoise(rng);
   const shadeN = makeNoise(rng);
 
@@ -121,7 +121,7 @@ export function generateMap(w: number, h: number, seed: number, type: MapType = 
       for (const bl of blobs) {
         const dx = x - bl.x;
         const dy = y - bl.y;
-        if (dx * dx + dy * dy < (r + bl.r) * (r + bl.r) * 0.72) {
+        if (dx * dx + dy * dy < (r + bl.r) ** 2 * 0.98) {
           ok = false;
           break;
         }
@@ -151,22 +151,26 @@ export function generateMap(w: number, h: number, seed: number, type: MapType = 
     }
     scatter(Math.round(N / 5200) + rng.int(4), 0.1, 0.2);
   } else {
-    scatter(Math.round(N / 2800) + rng.int(4), 0.11, 0.25);
+    scatter(Math.round(N / 3900) + rng.int(4), 0.105, 0.205);
   }
 
   const scale = shape.scale;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const e = elevN.fbm(x * scale, y * scale, 6);
+      // Déformer ensemble les deux rives des détroits pour former des criques sans recoller les îles.
+      const u = x * 9 / minDim, v = y * 9 / minDim;
+      const coastX = islands ? x + (shoreN.fbm(u, v, 3) - 0.5) * minDim * 0.105 : x;
+      const coastY = islands ? y + (shoreN.fbm(u + 13, v - 19, 3) - 0.5) * minDim * 0.105 : y;
       let b = 0;
       for (const bl of blobs) {
-        const dx = x - bl.x;
-        const dy = y - bl.y;
+        const dx = coastX - bl.x;
+        const dy = coastY - bl.y;
         const d = 1 - Math.sqrt(dx * dx + dy * dy) / bl.r;
         if (d <= 0) continue;
         if (islands) {
           // Profil en plateau : le bruit dessine la côte et le relief intérieur.
-          const t = Math.min(1, d * 1.5);
+          const t = Math.min(1, d * 1.63);
           b = Math.max(b, bl.h * t * t * (3 - 2 * t));
         } else {
           b = Math.max(b, d);
@@ -175,7 +179,7 @@ export function generateMap(w: number, h: number, seed: number, type: MapType = 
       const nx = (x / w) * 2 - 1;
       const ny = (y / h) * 2 - 1;
       const edge = Math.pow(Math.max(Math.abs(nx), Math.abs(ny)), 4);
-      elev[y * w + x] = (islands ? e - 0.5 : e) * shape.noise + b * shape.blob - edge * 0.6;
+      elev[y * w + x] = (islands ? e - 0.5 : e) * shape.noise + b * shape.blob - edge * (islands ? 0.43 : 0.6);
     }
   }
 

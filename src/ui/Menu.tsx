@@ -8,6 +8,7 @@ import { HelpBody } from './help';
 import { Horizon } from './Horizon';
 import { Icon } from './MenuIcon';
 import { Directory, MapPreview, WaitingRoom, css, difficulties } from './RoomPanel';
+import { SoundControl } from './SoundControl';
 import { Showcase } from './Showcase';
 import { roomCode, useDirectory, useRoom } from './rooms';
 import {
@@ -115,6 +116,7 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
             onClick={() => { setTab(v); setError(''); }}>
             <Icon name={icon}/>{label}</button>)}
         </nav>
+        <SoundControl />
         <div className={'server-status ' + status} role="status">
           {status === 'online' ? 'En ligne' : status === 'loading' ? 'Connexion…' : 'Hors ligne'}
         </div>

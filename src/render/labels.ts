@@ -85,22 +85,22 @@ export class NameLabels {
   }
 
   /** `pxScale` : pixels CSS par unité de hauteur de sprite (sizeAttenuation faux) = H · P11 / 2. */
-  update(zoom: number, viewH: number, p11: number, allyOf: (id: number) => boolean): void {
+  update(zoom: number, viewH: number, cam: THREE.PerspectiveCamera, allyOf: (id: number) => boolean, aim: number): void {
     const g = this.game;
     const me = g.human.id;
-    const k = 2 / (viewH * p11);
-    for (const p of g.players) {
-      if (!p) continue;
+    const k = 2 / (viewH * cam.projectionMatrix.elements[5]);
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    const projected = new THREE.Vector3();
+    // Donner la priorité au joueur local puis aux plus grands territoires.
+    const players = g.alivePlayers.sort((a, b) => Number(b.id === me) - Number(a.id === me) || b.tiles - a.tiles);
+    for (const l of this.labels.values()) l.sprite.visible = false;
+    for (const p of players) {
+      if (zoom >= 27 || p.labelTile < 0 || !p.tiles) continue;
       let l = this.labels.get(p.id);
-      const show = zoom < 32 && p.alive && p.labelTile >= 0 && p.tiles > 0;
-      if (!show) {
-        if (l) l.sprite.visible = false;
-        continue;
-      }
       const span = Math.sqrt(p.tiles) * zoom;
       const mine = p.id === me;
       const floor = mine ? 11 : 8;
-      let size = Math.min(mine ? 20 : 17, span * 0.15);
+      let size = Math.min(mine ? 16 : 13, span * 0.14);
       if (mine) size = Math.max(size, floor);
       if (size < floor) {
         if (l) l.sprite.visible = false;
@@ -118,7 +118,7 @@ export class NameLabels {
         this.paint(l, p.name, troops, ally);
       }
       // Le nom doit tenir dans le territoire : on rétrécit sinon.
-      const room = span * 1.45;
+      const room = span * 1.22;
       const nameW = size * (l.canvas.width / NAME_PX) * 0.62;
       if (nameW > room) size = Math.max(size * (room / nameW), mine ? floor : 0);
       if (size < floor) {
@@ -129,8 +129,17 @@ export class NameLabels {
       const lx = (p.labelTile % g.w) + 0.5;
       const lz = ((p.labelTile / g.w) | 0) + 0.5;
       l.sprite.position.set(lx, Math.max(0, this.heightAt(lx, lz)) + 0.6, lz);
+      projected.copy(l.sprite.position).project(cam);
+      if (projected.z < -1 || projected.z > 1) continue;
+      const x = projected.x * viewH * cam.aspect / 2;
+      const y = projected.y * viewH / 2 + hPx / 2;
+      const w = hPx * l.aspect;
+      if (placed.some((q) => Math.abs(q.x - x) < (q.w + w) / 2 + 5 && Math.abs(q.y - y) < (q.h + hPx) / 2 + 3)) continue;
+      placed.push({ x, y, w, h: hPx });
       l.sprite.scale.set(hPx * k * l.aspect, hPx * k, 1);
-      l.mat.opacity = (mine ? 0.97 : 0.88) * (1 - THREE.MathUtils.smoothstep(zoom, 18, 32));
+      l.mat.opacity = (mine ? 0.97 : 0.88) * (1 - THREE.MathUtils.smoothstep(zoom, 13, 27));
+      if (aim >= 0 && Math.hypot(lx - aim % g.w, lz - Math.floor(aim / g.w)) * zoom < 75)
+        l.mat.opacity *= 0.18;
       l.sprite.visible = true;
     }
   }

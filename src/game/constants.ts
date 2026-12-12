@@ -47,10 +47,15 @@ export function validSalvo(n: number): boolean {
   return Number.isInteger(n) && n >= 1 && n <= SILO_CAPACITY;
 }
 
+/** Valeurs de jeu en cases de carte et en ticks. */
+export const samRadius = (level: number) => 24 + 6 * (level - 1);
+export const samReload = (level: number) => (9 - level) * TPS;
+export const SAM_FLIGHT = 6;
+
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   city: {
-    type: 'city', name: 'Ville', icon: '🏙️', credits: 1500, metal: 40, escalation: 0.6, time: 8,
-    key: 'Digit1', hotkey: '1', desc: '+2500 troupes max, +12 crédits/s. Cible prioritaire des bombes.',
+    type: 'city', name: 'Ville', icon: '🏙️', credits: 1500, metal: 40, escalation: 0.3, time: 8,
+    key: 'Digit1', hotkey: '1', desc: '+2 500 de capacité et +12 crédits/s. Évolue jusqu’au niveau VI.',
   },
   mine: {
     type: 'mine', name: 'Mine', icon: '⛏️', credits: 800, metal: 0, escalation: 0.35, time: 6,
@@ -61,8 +66,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     key: 'Digit5', hotkey: '5', desc: 'Conquête ×2.2 plus coûteuse pour l\'ennemi dans un rayon de 7.', radius: 7,
   },
   amd: {
-    type: 'amd', name: 'Défense antimissile', icon: '🛡️', credits: 2500, metal: 150, escalation: 0.4, time: 10,
-    key: 'Digit7', hotkey: '7', desc: 'Tente d\'intercepter les missiles ennemis passant à portée (rayon 24). Recharge 8 s.', radius: 24,
+    type: 'amd', name: 'Défense SAM', icon: '🛡️', credits: 2500, metal: 150, escalation: 0.4, time: 10,
+    key: 'Digit7', hotkey: '7', desc: 'Intercepte un projectile par charge. Portée de 24 à 36 cases selon le niveau.', radius: samRadius(1),
   },
   silo: {
     type: 'silo', name: 'Silo nucléaire', icon: '🚀', credits: 3500, metal: 200, escalation: 0.5, time: 15,
@@ -109,7 +114,6 @@ export interface NukeDef {
   radiation: number; // intensité au centre
   winter: number; // contribution à l'hiver nucléaire
   shock: number; // part des troupes tuées en plus (avant abris)
-  intercept: number; // probabilité d'interception par une défense
   key: string;
   desc: string;
 }
@@ -117,12 +121,12 @@ export interface NukeDef {
 export const NUKES: Record<NukeType, NukeDef> = {
   tactical: {
     type: 'tactical', name: 'Bombe A', icon: '💣', credits: 5000, metal: 0, uranium: 25, radius: 13, speed: 30,
-    radiation: 0.8, winter: 1, shock: 0.03, intercept: 0.45, key: 'a',
+    radiation: 0.8, winter: 1, shock: 0.03, key: 'a',
     desc: 'Rase la zone et l\'irradie.',
   },
   strategic: {
     type: 'strategic', name: 'Bombe H', icon: '☢️', credits: 14000, metal: 50, uranium: 100, radius: 28, speed: 22,
-    radiation: 1, winter: 4, shock: 0.1, intercept: 0.3, key: 'z',
+    radiation: 1, winter: 4, shock: 0.1, key: 'z',
     desc: 'Dévastatrice, fort impact sur l\'hiver nucléaire.',
   },
 };
@@ -137,8 +141,6 @@ export const NUKE_TYPES: NukeType[] = ['tactical', 'strategic'];
 // Paramètres divers
 /** Durée (ticks) pendant laquelle la trappe du silo reste ouverte après un tir. */
 export const SILO_HATCH_TICKS = 2 * TPS;
-export const AMD_RELOAD = 8 * TPS;
-export const AMD_RANGE = 24;
 export const SHELTER_RADIUS = 10;
 /** Un abri ne tombe que si l'explosion le frappe à moins de cette fraction du rayon. */
 export const SHELTER_HARDNESS = 0.35;
@@ -162,8 +164,8 @@ export const TRAITOR_SECONDS = 120;
 export const MAX_ALLIES = 2;
 
 // Débarquements
-export const BOAT_SPEED = 2.5; // tuiles / seconde (lent : on doit pouvoir les voir et les contrer)
-export const MAX_BOATS = 3;
+export const BOAT_SPEED = 4; // cases de trajet par seconde
+export const MAX_BOATS = 5;
 export const BOAT_MIN_TROOPS = 50;
 /** Surcoût de la première tuile prise à la descente du bateau. */
 export const LANDING_COST_MUL = 1.5;

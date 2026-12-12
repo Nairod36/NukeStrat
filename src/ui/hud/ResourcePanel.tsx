@@ -32,6 +32,7 @@ const IncomeBreakdown = memo(function IncomeBreakdown({ inc, pinned }: { inc: Re
     <div className={'income-pop panel' + (pinned ? ' pinned' : '')} role="tooltip">
       <div className="income-title">Revenus de crédits</div>
       <IncomeLine icon="🗺️" label="Territoire" value={inc.territory} />
+      <IncomeLine icon="🌲" label="Forêts" value={inc.forests} />
       <IncomeLine icon="🏙️" label="Villes" value={inc.cities} />
       <IncomeLine icon="🛢️" label="Pétrole" value={inc.oil} note={inc.wells ? ` ${inc.wells} puits` : ' aucun puits'} />
       <IncomeLine icon="⚓" label="Commerce" value={inc.trade} note={inc.ports ? ` ${inc.ports} port${inc.ports > 1 ? 's' : ''}` : ' aucun port'} />
@@ -123,7 +124,7 @@ export const ResourcePanel = memo(function ResourcePanel({ closeDrawer }: { clos
       <Credits />
       <Stocks />
       <Territory />
-      <Strategy />
+      <Strategy closeDrawer={closeDrawer} />
     </div>
   );
 });

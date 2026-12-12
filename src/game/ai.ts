@@ -25,11 +25,6 @@ export function botThink(g: Game, p: Player): void {
 
   const pressed = g.attacks.some((a) => a.target === p.id);
   if (g.canRecover(p)) g.recover(p.id, pressed && g.totalTroops(p.id) < p.maxTroops * 0.7 ? 'people' : 'funds');
-  if (g.tick >= p.policyUntil) {
-    const policy = pressed ? 'rally' : p.metal < 80 || g.structuresOf(p.id).some((s) => s.progress < 1) ? 'industry' : 'growth';
-    if (policy !== p.policy) g.changePolicy(p.id, policy);
-  }
-
   // ── Attaques ──
   if (p.troops > p.maxTroops * d.minTroopFrac) {
     const enemies = [...p.neighbors].filter((n) => n !== 0 && g.players[n]?.alive && !g.areAllied(p.id, n));

@@ -10,7 +10,7 @@ import type { BuildingType, NukeType } from '../game/constants';
 import buildings from './assets/buildings.json' with { type: 'json' };
 
 export interface PartDef {
-  tier?: 2 | 3;
+  tier?: number;
   name: string;
   geo: THREE.BufferGeometry;
   /** Teintée par la couleur de la nation. */
@@ -137,7 +137,7 @@ function unpackPart(data: typeof buildings.city.parts[number], terrain: boolean)
   geo.computeBoundingSphere();
   return {
     name, geo, team: name === 'team' || name === 'turretTeam',
-    tier: name === 'level2' ? 2 : name === 'level3' ? 3 : undefined,
+    tier: name.startsWith('level') ? Number(name.slice(5)) : undefined,
     pivot: [pivot[0], pivot[1], pivot[2]],
   };
 }

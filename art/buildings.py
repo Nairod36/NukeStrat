@@ -226,6 +226,23 @@ def city(m):
     m.three.cyl(.37,-.24,top+.15,.214,.06,lemon,8)
     beacon(m.three,.37,-.24,top+.3,.44)
 
+    # La ville se densifie côté parc avant de relier ses tours par une galerie lumineuse.
+    district = m.part("level4")
+    h4 = tower(district,-.67,.29,.24+3*.217+.195,.54,.45,6,sea)
+    district.box(-.67,.29,h4,.38,.32,.045,pine,.06)
+    plaza = m.part("level5")
+    h5 = tower(plaza,.85,.39,.24+2*.217+.195,.42,.36,9,gold)
+    for r in (.19,.13):
+        plaza.cyl(.85,.39,h5,r,.082,ice,8)
+        h5 += .082
+    crown = m.part("level6")
+    for h, shade, thick in [(1.98,iron,.149),(2.07,ice,.113),(2.14,gold,.148)]:
+        crown.link((-.67,.29,h),(.85,.39,h),thick,shade)
+    crown.lathe(-.59,-.48,[(a,.3),(a+.24,.29),(a+.53,.18),(a+.63,.16)],glass,8)
+    for i in range(4):
+        crown.cyl(-.59,-.48,a+.094+i*.134,.316-i*.036,.06,lemon if i==3 else ice,8)
+    beacon(crown,-.59,-.48,a+.63,.6)
+
 def mine(m):
     m.foundation(rock)
     b=m.body
@@ -482,6 +499,13 @@ def amd(m):
     b.cyl(0,-.121,1.102,.457,.294,steel,12,.324)
     b.cyl(0,-.121,1.366,.459,.114,bone,12)
     p=m.part('radar',(0,-.121,1.475))
+    # Deux modules asymétriques bleus et leurs repères lumineux.
+    for side in sides:
+        for i in range(3):
+            x,y = side*.98, -.58+.37*i
+            b.lathe(x,y,[(.48,.174),(.7,.163),(.81,.125)],ink,8)
+            b.cyl(x,y,.76,.158,.073,ice,8)
+            b.cyl(x,y,.84,.126,.041,sea,8)
     # Grande parabole concave en panneaux bleus, jante et nervures.
     center=Vector((0,-.121,2.018))
     axis=Vector((0,.733,.68)).normalized()

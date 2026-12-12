@@ -35,9 +35,10 @@ function Counter({ op, compact = false }: { op: Operation; compact?: boolean }) 
 
 function Retreat({ op, compact = false }: { op: Operation; compact?: boolean }) {
   const ctl = useCtl();
-  const label = 'Retraite · ' + description(op);
+  if (op.returning) return <small>{op.eta} s</small>;
+  const label = (op.kind === 'boat' ? 'Rappel · ' : 'Retraite · ') + description(op);
   return <button type="button" className="retreat" aria-label={label} title={label} onClick={() => ctl.retreat(op.id)}>
-    {compact ? '↶' : 'Retraite'}
+    {compact ? '↶' : op.kind === 'boat' ? 'Rappel' : 'Retraite'}
   </button>;
 }
 
@@ -48,8 +49,8 @@ export function Operations({ closeDrawer }: { closeDrawer: () => void }) {
   return <div className="operations" aria-label="Opérations en cours">
     {ops.map((op) => (
       <div className={'operation ' + op.kind} key={op.id}>
-        <button className="locate" title={'Centrer · ' + description(op)} onClick={() => { ctl.renderer.focus(op.tile, 9); closeDrawer(); }}>
-          <SymbolIcon kind={op.kind} /><span>{op.name}</span><b>{op.troops}</b>
+        <button className="locate" title={'Centrer · ' + description(op)} onClick={() => { ctl.renderer.focus(op.tile, 9); if (op.kind === 'boat' && !op.returning) ctl.selectFleet(op.id); closeDrawer(); }}>
+          <SymbolIcon kind={op.kind} /><span>{op.name}</span>{op.kind === 'boat' && !op.returning && <small>{op.eta}s</small>}<b>{op.troops}</b>
         </button>
         {op.kind === 'incoming' ? <Counter op={op} /> : <Retreat op={op} />}
       </div>
@@ -99,7 +100,7 @@ export function OperationMarkers() {
     {ops.map((op) => (
       <div key={op.id} className={'marker ' + op.kind}>
         {op.kind === 'incoming' ? <Counter op={op} compact /> : <>
-          <span><SymbolIcon kind={op.kind} /> {op.troops}</span>
+          <span><SymbolIcon kind={op.kind} /> {op.troops}{op.kind === 'boat' && !op.returning ? ' · ' + op.eta + 's' : ''}</span>
           <Retreat op={op} compact />
         </>}
       </div>
