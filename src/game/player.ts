@@ -1,9 +1,8 @@
-import type { Policy } from './strategy';
 import type { Difficulty } from './constants';
 
 export class Player {
-  policy: Policy = 'balance';
-  policyUntil = 0;
+  forests = 0;
+  incomeForests = 0;
   peakTiles = 0;
   reserveUsed = false;
   alive = true;

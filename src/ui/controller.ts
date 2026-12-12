@@ -1,10 +1,11 @@
+import { sound } from './audio';
 import type { Session } from './App';
 import { advance, execute, fingerprint } from '../net/protocol';
 import type { Command, Message } from '../net/protocol';
-import { BENEFIT, MAX_LEVEL, upgradeCost } from '../game/upgrades';
+import { BENEFIT, CITY_RANKS, cityCapacity, cityIncome, maxLevel, upgradeCost } from '../game/upgrades';
 import { flushSync } from 'react-dom';
 import {
-  ALLIANCE_SECONDS, BATTERY_RANGE, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
+  BOAT_MIN_TROOPS, BOAT_SPEED, Terrain, samRadius, ALLIANCE_SECONDS, BATTERY_RANGE, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
 } from '../game/constants';
 import type { BuildingType, MarketRes, NukeType } from '../game/constants';
 import { Game } from '../game/game';
@@ -12,6 +13,7 @@ import type { GameOptions, Result } from '../game/game';
 import { buildingIconUrl, miscIconUrl, nukeIconUrl } from '../render/icons';
 import type { RendererApi } from '../render/api';
 import { Renderer, fmt } from '../render/renderer';
+import { bindMapPinch } from './mapPinch';
 import { RESTART_KEY } from './options';
 import type { DevOptions } from './options';
 import {
@@ -93,6 +95,8 @@ export class GameController {
       market: null,
       mode: this.mode,
       modeWhy: '',
+      voyageSeconds: null,
+      wideMap: false,
       ratio: this.ratio,
       speed: this._speed,
       connection: session ? 'Chargement des joueurs…' : '',
@@ -144,6 +148,7 @@ export class GameController {
     for (const fn of this.cleanups) fn();
     this.cleanups = [];
     this.session?.ws.close();
+    sound.scene(false, false);
     this.renderer.dispose();
     const w = window as unknown as { nukestrat?: GameController };
     if (w.nukestrat === this) delete w.nukestrat;
@@ -244,15 +249,25 @@ export class GameController {
     const r = this.renderer;
     let impacts: Set<string> | undefined;
     for (const e of g.events) {
-      if (e.kind === 'explosion') {
+      if (e.kind === 'launch' || e.kind === 'response') {
+        if (e.owner === g.human.id) sound.play(e.kind);
+        else if (e.target === g.human.id) sound.play(e.kind === 'launch' ? 'alert' : 'response');
+      } else if (e.kind === 'arrival' && e.owner === g.human.id) sound.play('arrival');
+      else if (e.kind === 'complete' && e.owner === g.human.id) {
+        sound.play('complete');
+        r.addFloat(e.tile % g.w, Math.floor(e.tile / g.w), 'Niv. ' + e.level, '#8af6d6');
+      } else if (e.kind === 'explosion') {
         // Les dégâts sont individuels, un seul nuage suffit pour les impacts simultanés au même endroit.
         const key = e.x + ',' + e.y + ',' + e.nuke;
         impacts ??= new Set();
         if (impacts.has(key)) continue;
         impacts.add(key);
+        sound.play('impact');
         r.addEffect('explosion', e.x, e.y, e.r, e.nuke);
-      } else if (e.kind === 'intercept') r.addEffect('intercept', e.x, e.y, 0);
-      else if (e.kind === 'shot') r.addShot(e.x1, e.y1, e.x2, e.y2, e.sunk);
+      } else if (e.kind === 'intercept') {
+        sound.play('intercept');
+        r.addEffect('intercept', e.x, e.y, 0, undefined, e.missile);
+      } else if (e.kind === 'shot') r.addShot(e.x1, e.y1, e.x2, e.y2, e.sunk);
       else if (e.kind === 'income') {
         if (e.to === g.human.id) r.addFloat(e.x, e.y, '+' + fmt(e.amount), GOLD);
       } else if (e.kind === 'log') {
@@ -299,6 +314,7 @@ export class GameController {
     const tip = this.currentTip();
     if (!deepEqual(tip, s.tip)) patch.tip = tip;
     this.store.set(patch);
+    sound.scene(this._speed === 0 || g.phase === 'ended', !!patch.top?.onMe || !!patch.res?.attacks.some((a) => a.kind === 'incoming'));
     this.checkEnd();
     this.updateInsets();
   }
@@ -326,6 +342,7 @@ export class GameController {
       end = { win: false, title: '☠ Défaite', text: `Votre nation a été anéantie${killer ? ` par ${killer.name}` : ''} après ${time}.` };
     }
     if (end) {
+      sound.play(end.win ? 'win' : 'loss');
       this.setMode({ kind: 'none' });
       this.set({ end });
     }
@@ -371,7 +388,8 @@ export class GameController {
     const res = rect('res');
     const right = rect('rightcol');
     const bottom = rect('bottombar');
-    const top = rect('topcenter');
+    // Ouvrir une visée ou un aperçu de traversée ne doit pas décaler la case sous le pointeur.
+    const top = document.querySelector('#topcenter .objectives')?.getBoundingClientRect() ?? rect('topcenter');
     const next = {
       top: Math.round(Math.max(56, top ? top.bottom + 6 : 0)),
       right: wide && right && right.width > 0 ? Math.round(window.innerWidth - right.left + 8) : 0,
@@ -463,6 +481,7 @@ export class GameController {
       e.preventDefault();
       this.onWheel(e);
     }, { passive: false });
+    this.cleanups.push(bindMapPinch(c, document.getElementById('hud'), this.renderer));
     this.listen(c, 'mouseleave', () => {
       this.renderer.hoverTile = -1;
       if (this.store.get().tip) this.set({ tip: null });
@@ -538,7 +557,9 @@ export class GameController {
         return;
       }
     }
-    if (k === 'p') this.setSpeed(this._speed === 0 ? 1 : 0);
+    if (k === 'g') this.toggleMap();
+    else if (k === 'b') this.selectFleet();
+    else if (k === 'p') this.setSpeed(this._speed === 0 ? 1 : 0);
     else if (k === 'm') this.setMarket(!this.store.get().marketOpen);
     else if (k === 'h' || k === '?') this.openHelp();
     else if (k === ' ') {
@@ -574,11 +595,18 @@ export class GameController {
   fit(): void {
     this.renderer.fit();
   }
+  toggleMap(): void {
+    flushSync(() => this.set({ wideMap: !this.store.get().wideMap }));
+    this.updateInsets(true);
+    this.renderer.fit();
+  }
+
   resetNorth(): void {
     this.renderer.resetOrientation();
   }
 
   setRatio(r: number): void {
+    this.routeTile = -1;
     this.ratio = Math.max(0.05, Math.min(1, Math.round(r * 20) / 20));
     this.set({ ratio: this.ratio });
   }
@@ -612,6 +640,11 @@ export class GameController {
   order(cmd: Command, success?: string, callback?: (r: ReturnType<typeof execute>) => void): void {
     const done = (r: ReturnType<typeof execute>) => {
       this.report(r, success);
+      if (!r.ok) sound.play('fail');
+      else if (r.naval || cmd.kind === 'boat' || cmd.kind === 'redirect') sound.play('sail');
+      else if (cmd.kind === 'attack' || cmd.kind === 'counter') sound.play('march');
+      else if (cmd.kind === 'trade') sound.play('trade');
+      else if (cmd.kind === 'build' || cmd.kind === 'upgrade') sound.play('build');
       if (r.ok) callback?.(r);
     };
     if (this.session) {
@@ -702,6 +735,12 @@ export class GameController {
     } else location.reload();
   }
 
+  selectFleet(id?: number): void {
+    if (this.game.phase !== 'play' || !this.game.human.alive) return;
+    if (this.mode.kind === 'fleet' && this.mode.id === id) return this.setMode({ kind: 'none' });
+    this.setMode({ kind: 'fleet', id });
+  }
+
   selectBuild(t: BuildingType): void {
     if (this.mode.kind === 'build' && this.mode.type === t) return this.setMode({ kind: 'none' });
     this.setMode({ kind: 'build', type: t });
@@ -721,8 +760,10 @@ export class GameController {
 
   private setMode(m: Mode): void {
     this.mode = m;
+    this.routeTile = -1;
+    this.renderer.seaPreview = null;
     if (m.kind === 'none') this.renderer.preview = { kind: 'none' };
-    this.set({ mode: m, modeWhy: '' });
+    this.set({ mode: m, modeWhy: '', voyageSeconds: null, tip: null });
   }
 
   respondAlliance(other: number, accept: boolean): void {
@@ -747,6 +788,10 @@ export class GameController {
     if (g.phase === 'spawn') return this.order({ kind: 'spawn', tile });
     const m = this.mode;
     const clear = () => { if (!shift && m === this.mode) this.setMode({ kind: 'none' }); };
+    if (m.kind === 'fleet') {
+      if (m.id !== undefined) return this.order({ kind: 'redirect', id: m.id, tile }, 'Nouveau cap', () => this.setMode({ kind: 'none' }));
+      return this.order({ kind: 'boat', tile, ratio: this.ratio }, 'Flotte en route', clear);
+    }
     if (m.kind === 'build') return this.order({ kind: 'build', type: m.type, tile }, BUILDINGS[m.type].name + ' en construction', clear);
     if (m.kind === 'nuke') {
       const count = this.store.get().actions.salvo;
@@ -757,7 +802,20 @@ export class GameController {
       if (g.surfStruct[tile] >= 0) this.openCtx(tile, this.mouse.x, this.mouse.y);
       return;
     }
-    if (!g.isLand(tile)) return;
+    if (!g.isLand(tile)) {
+      let nearest = 16;
+      let id: number | undefined;
+      for (const boat of g.boats) {
+        if (boat.owner !== g.human.id || boat.returning) continue;
+        const pos = g.boatPos(boat);
+        const point = this.renderer.tileToScreen(Math.round(pos.y) * g.w + Math.round(pos.x));
+        if (!point) continue;
+        const d = Math.hypot(point.x - this.mouse.x, point.y - this.mouse.y);
+        if (d < nearest) { nearest = d; id = boat.id; }
+      }
+      if (id !== undefined) this.selectFleet(id);
+      return;
+    }
     const troops = Math.floor(g.human.troops * this.ratio);
     this.order({ kind: 'attack', tile, ratio: this.ratio }, undefined, (r) => {
       if (r.naval) this.toast(this.fleetText(target, troops), true);
@@ -765,7 +823,8 @@ export class GameController {
   }
 
   retreat(id: number): void {
-    this.order({ kind: 'retreat', id }, 'Retraite · les survivants sont de nouveau disponibles');
+    const boat = this.game.boats.some((b) => b.id === id);
+    this.order({ kind: 'retreat', id }, boat ? 'La flotte fait demi-tour' : 'Retraite · les survivants sont de nouveau disponibles');
   }
 
   private fleetText(target: number, troops: number): string {
@@ -856,7 +915,7 @@ export class GameController {
       }
       const site = g.structById.get(g.surfStruct[tile]);
       if (site && o === me) {
-        if (site.level < MAX_LEVEL) {
+        if (site.level < maxLevel(site.type)) {
           const cost = upgradeCost(site);
           add(emo('↑'), 'Améliorer au niveau ' + (site.level + 1), costStr(cost.credits, cost.metal, 0), g.canUpgrade(me, site.id),
             () => this.order({ kind: 'upgrade', id: site.id }, 'Amélioration lancée'));
@@ -892,6 +951,8 @@ export class GameController {
     const relay = g.relays.indexOf(tile);
     if (relay >= 0) rows.push({ emo: '◇', text: 'Relais ' + 'ABC'[relay] });
     if (g.scars[tile] > 80) rows.push({ emo: '◉', text: 'Cratère' });
+    if (g.map.terrain[tile] === Terrain.Forest && g.rad[tile] <= 0.3 && !g.scars[tile] && g.surfStruct[tile] < 0)
+      rows.push({ text: 'Forêt productive · revenus et chantiers accélérés' });
     const sr = g.map.surfRes[tile];
     if (sr === Res.Metal) rows.push({ emo: '⚙', text: 'Gisement de métal' });
     else if (sr === Res.Uranium) rows.push({ emo: '☢', text: "Gisement d'uranium" });
@@ -904,12 +965,16 @@ export class GameController {
         const owner = g.players[s.owner];
         rows.push({ img: buildingIconUrl(s.type, owner?.cssColor, 16), text: `${BUILDINGS[s.type].name} · niv. ${s.level}${s.progress < 1 ? ` (${Math.round(s.progress * 100)} %)` : ''}` });
         if (s.upgrade !== null) rows.push({ emo: '↑', text: 'Amélioration · ' + Math.floor(s.upgrade * 100) + ' %' });
-        else if (s.owner === g.human.id && s.level < MAX_LEVEL && s.progress >= 1) {
+        else if (s.owner === g.human.id && s.level < maxLevel(s.type) && s.progress >= 1) {
           const cost = upgradeCost(s);
           rows.push({ emo: '↑', text: BENEFIT[s.type] + ' · ' + cost.seconds + ' s de base' });
           rows.push({ text: costStr(cost.credits, cost.metal, 0) + ' · Cliquer pour améliorer' });
         }
-        if (s.type === 'silo') {
+        if (s.type === 'city') {
+          rows.push({ text: CITY_RANKS[s.level - 1] + ' · +' + cityIncome(s.level) + ' crédits/s de base · +' + fmt(cityCapacity(s.level)) + ' places' });
+        } else if (s.type === 'amd' && s.progress >= 1) {
+          rows.push({ text: 'Rayon ' + samRadius(s.level) + ' cases · ' + (s.cooldown ? 'recharge ' + Math.ceil(s.cooldown / TPS) + ' s' : 'prêt') });
+        } else if (s.type === 'silo') {
           const next = s.cooldown ? ` · +1 dans ${Math.ceil(s.cooldown / TPS)} s` : '';
           const state = s.progress < 1 ? 'en construction' : `${s.siloStock}/${SILO_CAPACITY} tirs${next}`;
           rows.push({ emo: '🚀', text: `Silo : ${state}` });
@@ -944,7 +1009,7 @@ export class GameController {
 
   private currentTip(): TileInfo | null {
     const tile = this.renderer.hoverTile;
-    if (tile < 0 || this.drag.dragging || this.drag.rotating || this.store.get().ctx || this.overlayOpen()) return null;
+    if (this.mode.kind === 'nuke' || this.mode.kind === 'fleet' || tile < 0 || this.drag.dragging || this.drag.rotating || this.store.get().ctx || this.overlayOpen()) return null;
     return this.tileInfo(tile);
   }
 
@@ -953,18 +1018,48 @@ export class GameController {
     if (!deepEqual(tip, this.store.get().tip)) this.set({ tip });
   }
 
+  private routeTile = -1;
+  private routeTick = -1;
+  private lastRouteCheck = 0;
+
   private updatePreview(): void {
     const g = this.game;
     const m = this.mode;
+    if (m.kind !== 'none' && this.renderer.hoverTile >= 0)
+      this.renderer.hoverTile = this.renderer.screenToTile(this.mouse.x, this.mouse.y);
     const tile = this.renderer.hoverTile;
     const me = g.human.id;
+    if (m.kind === 'fleet' && m.id !== undefined && !g.boats.some((b) => b.id === m.id && !b.returning)) return this.setMode({ kind: 'none' });
     if (m.kind === 'none' || tile < 0) {
-      this.renderer.preview = { kind: 'none' };
-      if (this.store.get().modeWhy) this.set({ modeWhy: '' });
+      this.routeTile = -1;
+      this.renderer.seaPreview = null;
+      // Garder les portées visibles dès la sélection (y compris sur écran tactile).
+      this.renderer.preview = m.kind === 'nuke' ? { kind: 'nuke', tile: -1, radius: NUKES[m.type].radius, ok: false }
+        : m.kind === 'build' ? { kind: 'build', type: m.type, tile: -1, radius: BUILDINGS[m.type].radius ?? 0, ok: false }
+        : { kind: 'none' };
+      if (this.store.get().modeWhy || this.store.get().voyageSeconds) this.set({ modeWhy: '', voyageSeconds: null });
       return;
     }
     let why = '';
-    if (m.kind === 'build') {
+    let voyageSeconds = null;
+    if (m.kind === 'fleet') {
+      this.renderer.preview = { kind: 'none' };
+      // Limiter la recherche de chemin pendant les mouvements rapides du curseur.
+      const now = performance.now();
+      if (this.routeTile === tile && g.tick - this.routeTick < 5) return;
+      if (this.routeTile >= 0 && now - this.lastRouteCheck < 80) return;
+      this.routeTile = tile;
+      this.routeTick = g.tick;
+      this.lastRouteCheck = now;
+      const route = g.canSendBoat(me, tile, m.id);
+      if (route.path && (m.id || Math.floor(g.human.troops * this.ratio) >= BOAT_MIN_TROOPS)) {
+        this.renderer.seaPreview = route.path;
+        voyageSeconds = Math.max(1, Math.ceil((route.path.length - 1) / BOAT_SPEED));
+      } else {
+        this.renderer.seaPreview = null;
+        why = route.reason ?? 'Minimum ' + BOAT_MIN_TROOPS + ' troupes';
+      }
+    } else if (m.kind === 'build') {
       const r = g.canBuild(me, m.type, tile);
       this.renderer.preview = { kind: 'build', tile, radius: BUILDINGS[m.type].radius ?? 0, ok: r.ok, type: m.type };
       why = r.ok ? '' : (r.reason ?? 'Impossible ici');
@@ -973,6 +1068,7 @@ export class GameController {
       this.renderer.preview = { kind: 'nuke', tile, radius: NUKES[m.type].radius, ok: r.ok };
       why = r.ok ? '' : (r.reason ?? 'Impossible');
     }
-    if (why !== this.store.get().modeWhy) this.set({ modeWhy: why });
+    const state = this.store.get();
+    if (why !== state.modeWhy || voyageSeconds !== state.voyageSeconds) this.set({ modeWhy: why, voyageSeconds });
   }
 }

@@ -59,7 +59,6 @@ test('salve indivisible, même prix affiché et débité, commandes invalides re
   assert.ok(validCommand(cmd, g) && execute(g, 1, cmd).ok);
   assert.deepEqual([p.credits, p.metal, p.uranium], [0, 0, 0]);
   assert.equal(new Set(g.missiles.map((m) => m.id)).size, 3);
-  assert.equal(new Set(g.missiles.map((m) => m.tried)).size, 3);
 });
 
 test('salve commune à deux silos, cohérente pour les deux clients', () => {
@@ -86,7 +85,7 @@ for (const [type, r] of [['tactical', 13], ['strategic', 28]] as const) {
     assert.equal(NUKES[type].radius, r);
     const x = 160, y = 100, t = y * g.w + x;
     for (const d of [r - 1, r, r + 1]) g.map.terrain[t + d] = Terrain.Plains;
-    g.missiles.push({ id: 93, type, owner: 2, sx: x, sy: y, tx: x, ty: y, dist: 0, traveled: 0, tried: new Set() });
+    g.missiles.push({ id: 93, type, owner: 2, sx: x, sy: y, tx: x, ty: y, dist: 0, traveled: 0 });
     g.update();
     assert.ok(g.scars[t + r - 1] > 0);
     assert.ok(g.rad[t + r] > 0);

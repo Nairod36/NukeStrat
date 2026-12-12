@@ -70,7 +70,7 @@ def export(obj, tree):
     return dict(name=part,pivot=[round(v,5) or 0 for v in game(pivot)],vertices=vertices,indices=indices)
 
 def level(obj):
-    return {'level2':2,'level3':3}.get(obj['part'],1)
+    return int(obj['part'][5:]) if obj['part'].startswith('level') else 1
 
 data={}
 for root in sorted(bpy.context.scene.objects, key=lambda o:o.name):
@@ -78,9 +78,9 @@ for root in sorted(bpy.context.scene.objects, key=lambda o:o.name):
         continue
     objects=sorted(root.children,key=lambda o:(level(o),o.name))
     parts=[]
-    for tier in (1,2,3):
+    for tier in sorted(set(map(level, objects))):
         # Exclure les extensions encore absentes, les pièces mobiles ne projettent pas d'ombre fixe.
-        tree=occluders([o for o in objects if o['part'] in ('body','team','level2','level3') and level(o)<=tier])
+        tree=occluders([o for o in objects if o['part'] in ('body','team') or 1 < level(o) <= tier])
         parts.extend(export(o,tree) for o in objects if level(o)==tier)
     data[root.name]=dict(size=root['size'],parts=parts)
     print(root.name, sum(len(p['indices'])//3 for p in parts), "triangles")

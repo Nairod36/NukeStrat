@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/game';
 import { BUILDING_TYPES, TPS } from '../src/game/constants';
-import { COMMIT_TICKS, HOLD_TICKS } from '../src/game/strategy';
+import { HOLD_TICKS } from '../src/game/strategy';
 import { upgradeCost } from '../src/game/upgrades';
 import { advance, fingerprint, validCommand } from '../src/net/protocol';
 import type { Frame } from '../src/net/protocol';
@@ -26,7 +26,6 @@ test('deux points de vue, mêmes ordres et même simulation avec les IA', () => 
   for (let tick = 1; tick <= 1250; tick++) {
     const frame: Frame = { kind: 'frame', tick, left: tick === 800 ? [2] : [], orders: [] };
     if (tick === 1) frame.orders.push({ pid: 1, cmd: { kind: 'spawn', tile: a.relays[0] } });
-    if (tick === 220) frame.orders.push({ pid: 2, cmd: { kind: 'policy', policy: 'industry' } });
     if (tick === 250) frame.orders.push({ pid: 2, cmd: { kind: 'trade', res: 'metal', qty: 3 } });
     if (tick % 65 === 0) frame.orders.push({ pid: 1, cmd: { kind: 'attack', tile: a.relays[2], ratio: 0.3 } });
     advance(a, frame); advance(b, frame);
@@ -56,14 +55,10 @@ test('la majorité doit être continue et donne une victoire sans élimination',
   assert.equal(g.alivePlayers.length, 2);
 });
 
-test('engagement et réserve de crise à usage unique', () => {
+test('réserve de crise à usage unique', () => {
   const g = game();
   g.startPlay();
   const p = g.human;
-  assert.ok(g.changePolicy(1, 'industry').ok);
-  assert.ok(!g.changePolicy(1, 'growth').ok);
-  run(g, COMMIT_TICKS);
-  assert.ok(g.changePolicy(1, 'growth').ok);
   assert.ok(!g.recover(1, 'funds').ok);
   p.peakTiles = 200;
   p.tiles = 131;
@@ -101,8 +96,16 @@ test('chantier payé une fois, niveau conservé pendant les travaux et après ca
   run(g, 15 * TPS);
   assert.equal(s.owner, 2);
   assert.equal(s.level, 3);
-  assert.ok(!g.upgrade(2, s.id).ok);
   assert.equal(g.player(2)?.incomeCities, 24);
+  g.players[2]!.credits = g.players[2]!.metal = 25000;
+  for (const level of [4, 5, 6]) {
+    const delay = upgradeCost(s).seconds;
+    assert.ok(g.upgrade(2, s.id).ok);
+    run(g, delay * TPS);
+    assert.equal(s.level, level);
+    assert.equal(g.player(2)?.incomeCities, 6 * (level + 1));
+  }
+  assert.ok(!g.upgrade(2, s.id).ok);
 });
 
 test('impact fictif, perte de ville, effectifs réduits et relief durable', () => {
@@ -116,7 +119,7 @@ test('impact fictif, perte de ville, effectifs réduits et relief durable', () =
   const oldMax = p.maxTroops;
   p.troops = oldMax;
   const x = t % g.w, y = Math.floor(t / g.w);
-  g.missiles.push({ id: 99, type: 'tactical', owner: 2, sx: x, sy: y, tx: x, ty: y, dist: 0, traveled: 1, tried: new Set() });
+  g.missiles.push({ id: 99, type: 'tactical', owner: 2, sx: x, sy: y, tx: x, ty: y, dist: 0, traveled: 1 });
   g.update();
   assert.equal(g.surfStruct[t], -1);
   assert.ok(p.alive && p.troops < oldMax);
@@ -133,11 +136,11 @@ test('impact fictif, perte de ville, effectifs réduits et relief durable', () =
   assert.equal(g.scars[t], 255);
 });
 
-test('chaque bâtiment possède deux extensions 3D distinctes', () => {
+test('chaque bâtiment possède ses extensions 3D distinctes', () => {
   const models = buildStructureModels();
   for (const t of BUILDING_TYPES) {
     const parts = models[t].parts.filter((p) => p.tier);
-    assert.deepEqual(parts.map((p) => p.tier), [2, 3]);
+    assert.deepEqual(parts.map((p) => p.tier), t === 'city' ? [2, 3, 4, 5, 6] : [2, 3]);
     const positions = parts.map((p) => p.geo.getAttribute('position').array);
     assert.ok(positions.every((p) => p.length && p.every(Number.isFinite)));
     assert.notDeepEqual(positions[0], positions[1]);
@@ -147,7 +150,7 @@ test('chaque bâtiment possède deux extensions 3D distinctes', () => {
 test('les commandes réseau hors limites sont rejetées', () => {
   const g = game();
   for (const cmd of [null, {}, { kind: 'spawn' }, { kind: 'spawn', tile: g.N },
-    { kind: 'attack', tile: 2, ratio: 2 }, { kind: 'policy', policy: 'constructor' },
+    { kind: 'attack', tile: 2, ratio: 2 }, { kind: 'policy', policy: 'industry' },
     { kind: 'build', type: 'city', tile: -1 }, { kind: 'trade', qty: 2.5, res: 'metal' }])
     assert.equal(validCommand(cmd, g), false);
 });

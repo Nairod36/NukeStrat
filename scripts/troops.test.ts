@@ -95,6 +95,10 @@ test('les troupes embarquées occupent des places et seules les survivantes revi
   assert.ok(!g.retreat(2, boat.id).ok);
   assert.ok(g.retreat(1, boat.id).ok);
   assert.ok(!g.retreat(1, boat.id).ok);
+  p.regen = 0; // isoler le retour du recrutement passif
+  assert.ok(boat.returning);
+  assert.equal(p.troops, 0);
+  run(g, 5);
   assert.equal(p.troops, left);
   assert.equal(g.boats.length, 0);
   run(g, 300);
@@ -130,7 +134,7 @@ test('un impact sur une ville réduit aussi un front engagé à 100 % et le rapp
   const max = p.maxTroops;
   assert.ok(g.attack(1, 0, 1).ok);
   const x = t % g.w, y = Math.floor(t / g.w);
-  g.missiles.push({ id: 99, type: 'tactical', owner: 2, sx: x, sy: y, tx: x, ty: y, dist: 0, traveled: 1, tried: new Set() });
+  g.missiles.push({ id: 99, type: 'tactical', owner: 2, sx: x, sy: y, tx: x, ty: y, dist: 0, traveled: 1 });
   g.update();
   assert.equal(p.maxTroops, max - 2500);
   assert.ok(g.deployedTroops(1) > 0 && g.deployedTroops(1) < max - 2500);

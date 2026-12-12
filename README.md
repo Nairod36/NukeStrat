@@ -2,7 +2,7 @@
 
 Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoignez un salon public ou privé avec trois autres joueurs. Gagnez par conquête ou en gardant la majorité des relais.
 
-Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs trois niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
+Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
 ## Lancer
 
@@ -53,7 +53,9 @@ location = /play {
 ## Décisions stratégiques
 
 - **Relais.** Cliquez sur A, B ou C dans le bandeau pour situer les balises. La conquête de leur case donne le contrôle. Tenez au moins deux relais pendant 90 secondes consécutives pour gagner. Si la majorité change ou disparaît, le compteur repart à zéro.
-- **Doctrine.** Le choix engage la nation pendant 30 secondes. Essor augmente les revenus locaux de 25 % et réduit le recrutement de 20 %. Industrie accélère les travaux de 60 % et augmente la production de métal de 30 %. Cohésion accélère le recrutement de 30 % et ralentit les travaux de 35 %. Ces deux dernières doctrines réduisent les revenus locaux de 15 %. Équilibre rétablit les valeurs normales.
+- **Forêts.** Les cases boisées saines, sans bâtiment ni cratère, rapportent 0,4 × la racine carrée de leur nombre en crédits par seconde, avant l’effet de l’hiver. Chaque groupe de dix accélère les travaux de 2 % dans la limite de 30 %.
+- **Villes.** Depuis le panneau de gestion, lancez plusieurs chantiers et retrouvez une ville sur la carte. Six niveaux apportent chacun, après le premier, 6 crédits par seconde et 1 250 places supplémentaires. Le prix d’une ville supplémentaire augmente de 30 % du tarif initial.
+- **Son.** Le bouton haut-parleur règle le volume général, les effets, l’interface et la musique. Le navigateur conserve les réglages et lance la synthèse locale au premier geste. Le son se suspend en arrière-plan.
 - **Réserve de crise.** Après avoir atteint 200 cases, une perte de 35 % du maximum territorial ouvre un choix à usage unique. Récupérez jusqu’à 40 % de la capacité en troupes, ou recevez 1 500 crédits et 80 métal pour reconstruire.
 - **Bâtiments.** Chaque palier ajoute des éléments 3D et un bonus que le menu détaille. Les prix et les délais s’affichent au survol. Le bâtiment reste actif pendant les travaux. La capture transfère au nouveau propriétaire les niveaux acquis et le chantier en cours.
 - **Impacts.** Le relief garde une cuvette, un rebord et des cendres. Les cases touchées restent terrestres. Les structures détruites perdent leur capacité immédiatement. La simulation retient la plus grande des pertes de zone et des pertes dues à la disparition des logements pour éviter un double décompte.
@@ -61,7 +63,7 @@ location = /play {
 ## Règles
 
 - **Expansion** : clic gauche sur une terre neutre ou sur un voisin pour l'attaquer avec le pourcentage de troupes choisi. Les troupes envoyées ne défendent plus votre territoire. Deux offensives opposées s'annulent.
-- **Effectifs et retraite** — Le total inclut les troupes disponibles, au front et en mer. Le curseur porte sur les disponibles. Les ordres terrestres se regroupent par cible, avec un seul front pour les terres neutres. Le front progresse par vagues dans la direction choisie. Le bouton de retraite reste fixé sur la case visée ou la plage de débarquement et le compteur indique les survivants. Cliquez sur le nom de l’opération pour la localiser, puis sur **Retraite** ou **↶** pour récupérer immédiatement les survivants. Les cases conquises restent acquises. Le clic droit sur la cible permet aussi de rappeler le front terrestre.
+- **Effectifs et retraite** — Le total inclut les troupes disponibles, au front et en mer. Le curseur porte sur les disponibles. Les ordres terrestres se regroupent par cible, avec un seul front pour les terres neutres. Le front progresse par vagues dans la direction choisie. Le bouton de retraite reste fixé sur la case visée ou la plage de débarquement et le compteur indique les survivants. Cliquez sur le nom de l’opération pour la localiser, puis sur **Retraite** ou **↶** pour rappeler les survivants. En mer, ils restent embarqués jusqu’au retour. Les cases conquises restent acquises. Le clic droit sur la cible permet aussi de rappeler le front terrestre.
 - **Attaque subie** — Le compteur rouge reste au point d’entrée de l’attaque. Cliquez dessus ou sur **Contrer** dans **Votre nation** pour engager au maximum la part choisie avec le curseur. Chaque troupe engagée neutralise une troupe adverse. Le surplus reste disponible. Cliquez sur le nom de l’adversaire dans le panneau pour voir la position actuelle du front.
 - **Pertes** — La destruction ou la capture d’un bâtiment terminé réduit les effectifs de l’ancien propriétaire, y compris en mission, selon la part de capacité perdue. Pour un bâtiment sans capacité, la perte est de 2 % par niveau. Les dégâts de zone touchent les troupes restées en défense après cette réduction. Les chantiers initiaux ne provoquent pas de perte supplémentaire.
 - **Troupes** : se régénèrent plus vite quand vous êtes loin du maximum. Le maximum dépend du territoire sain, des villes et des abris.
@@ -76,11 +78,11 @@ location = /play {
 - **Butin** : éliminer une nation rapporte la moitié de ses réserves.
 - **Silo nucléaire** — Chaque silo terminé offre trois tirs immédiats et récupère un tir toutes les 10 secondes. Le compteur affiche le stock cumulé et le délai avant le prochain tir récupéré.
 - **Salve** — Choisissez ×1, ×2 ou ×3, puis la bombe et la cible. Tous les missiles de la salve partent au même instant vers cette case. Les prix affichés couvrent toute la salve. Les silos les plus proches participent selon leur stock. Pour viser plusieurs cases, choisissez ×1 et maintenez Maj en cliquant sur les cases successives.
-- **Bombes** — Le rayon de la bombe A est de 13 cases et celui de la bombe H de 28 cases. Elles rasent les bâtiments, tuent des troupes et irradient la zone. Les défenses antimissiles peuvent les intercepter en vol.
+- **Bombes** — Le rayon de la bombe A est de 13 cases et celui de la bombe H de 28 cases. Elles rasent les bâtiments, tuent des troupes et irradient la zone. Les SAM neutralisent chacun un projectile par charge. La visée affiche les portées de 24, 30 ou 36 cases, en cyan pour votre camp et orange pour les adversaires. Les pointillés indiquent une recharge (8, 7 ou 6 secondes).
 - **Abri antiatomique** : dans son rayon (10), le territoire résiste aux explosions et la population perd deux fois moins de troupes. Il ne tombe que sous une frappe très proche, ajoute +500 troupes max et atténue l'hiver nucléaire.
 - **Batterie côtière** : à 3 cases de la mer au plus. Elle canonne toutes les 2 s le navire non allié le plus proche à portée (16) et peut le couler.
 - **Alliances** : clic droit sur une nation → « Proposer une alliance ». Les demandes reçues s'acceptent ou se refusent dans le panneau Diplomatie (30 s pour répondre). Une alliance dure 5 min, se prolonge dans la dernière minute, et on ne peut ni attaquer ni bombarder un allié. Deux alliés au plus. Rompre une alliance (ou bombarder un allié) fait de vous un traître pendant 2 min : les IA s'en souviennent.
-- **Débarquements** : cliquer une côte sans frontière terrestre avec vous envoie une flotte (50 soldats au moins, 3 flottes en mer au plus). Les navires sont lents et visibles. Débarquer coûte plus cher qu'attaquer par la terre ; une bombe ou une batterie côtière peuvent couler une flotte.
+- **Navigation.** Le bouton Flotte affiche le trajet et la durée de la traversée. Jusqu’à cinq navires peuvent voyager simultanément, chacun avec au moins 50 troupes. Cliquez sur un bateau ou sa ligne dans les opérations pour lui donner un nouveau cap. Le rappel trace le trajet de retour. Le clic direct sur une terre sans frontière commune reste disponible.
 - **Hiver nucléaire** : chaque explosion réduit la croissance et les revenus de tous. Les nations protégées par des abris en souffrent moins.
 - **Victoire** par contrôle des relais ou en restant la dernière nation en vie. Quand il n'en reste que deux, les alliances sont dissoutes (duel final).
 
@@ -92,6 +94,9 @@ location = /play {
 | Menu d'actions (construire, bombarder, alliance) | clic droit |
 | Déplacer | glisser, pavé tactile à deux doigts (geste horizontal) |
 | Tourner et incliner la caméra | clic droit + glisser, `Alt` + glisser, `Q` / `E` ou `←` / `→` ; `N` remet le nord en haut (comme la boussole) |
+| Carte étendue et retour aux panneaux | `G` |
+| Préparer une traversée | `B` ou Flotte |
+| Couper ou rétablir le son | `V` |
 | Zoomer | molette, pincement au pavé tactile, `+` / `-`, boutons en bas à droite |
 | Constructions | `1`…`9` |
 | Bombes | `A` (A), `Z` (H) |
@@ -103,7 +108,7 @@ location = /play {
 
 ## Maquettes 3D
 
-Le fichier `art/NukeStrat.blend` contient les neuf bâtiments. Chaque collection regroupe le corps principal, les pièces de couleur nationale, les éléments animés et les extensions des niveaux II et III. La collection Studio sert uniquement au rendu F12.
+Le fichier `art/NukeStrat.blend` contient les neuf bâtiments. Chaque collection regroupe le corps principal, les pièces de couleur nationale, les éléments animés et les extensions des niveaux II et III, ainsi que IV à VI pour la ville. La collection Studio sert uniquement au rendu F12.
 
 Conservez les origines des pièces mobiles et les propriétés personnalisées `part` et `size`. Après avoir enregistré vos modifications dans Blender, exportez les maillages depuis la racine du dépôt avec Blender 4.3.
 
@@ -118,7 +123,7 @@ L’export produit `src/render/assets/buildings.json` avec des sommets indexés 
 ## Architecture
 
 - `src/net/protocol.ts` regroupe commandes, relecture et empreinte. `scripts/rooms.ts` gère les salons et l’horloge serveur.
-- `src/game/strategy.ts` et `src/game/upgrades.ts` définissent doctrines, relais et paliers.
+- `src/game/strategy.ts` et `src/game/upgrades.ts` définissent les bonus de forêt, les relais et les paliers.
 
 - `src/game/` : simulation déterministe à 10 ticks/s, avec un générateur aléatoire à graine (multijoueur en lockstep).
   - `map.ts` : génération procédurale (continents par bruit et seuil, îles par blobs espacés) ;

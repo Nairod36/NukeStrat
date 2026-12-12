@@ -62,9 +62,9 @@ export function GameView({ opts, dev, session }: Launch) {
             <ZoomBox />
             <MarketPanel />
             <ActionBar color={css(ctl.game.human.color)} />
+            <CtxMenu />
           </div>
           <Tooltip />
-          <CtxMenu />
           <Toasts />
           <PauseMenu />
           <HelpOverlay />

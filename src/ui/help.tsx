@@ -22,10 +22,13 @@ function controls(): [ReactNode, string][] {
     [[...kbd('Alt'), ' + ', ...kbd('glisser')], 'Idem, sans clic droit'],
     [[...kbd('Q'), ' ', ...kbd('E'), ' ', ...kbd('←'), ' ', ...kbd('→')], 'Pivoter la caméra'],
     [[...kbd('N')], 'Nord en haut (bouton boussole sous le zoom)'],
-    [[...kbd('Molette'), ' ', ...kbd('+'), ' ', ...kbd('−')], 'Zoomer / dézoomer (pincement au pavé tactile)'],
+    [[...kbd('Molette'), ' ', ...kbd('+'), ' ', ...kbd('−')], 'Zoomer ou dézoomer, y compris par pincement à deux doigts'],
     [[...kbd(builds[0]!), ' – ', ...kbd(builds[builds.length - 1]!)], 'Choisir un bâtiment'],
     [kbd(...nukes), 'Choisir une bombe'],
     [[...kbd('↑'), ' ', ...kbd('↓')], 'Troupes envoyées ± 10 %'],
+    [kbd('G'), 'Carte étendue, masquer ou afficher les panneaux latéraux'],
+    [kbd('B'), 'Flotte et aperçu du trajet'],
+    [kbd('V'), 'Couper ou rétablir le son'],
     [kbd('M'), 'Marché mondial : acheter ou vendre métal et uranium'],
     [kbd('Espace'), 'Centrer sur votre nation'],
     [[...kbd('F'), ' ', ...kbd('0')], 'Vue d’ensemble (boutons ⤢ + − sous le HUD)'],
@@ -68,8 +71,8 @@ export function HelpBody() {
     <div className="help">
       <article className="h-card">
         <h3>Développer sa nation</h3>
-        <p>Choisissez une doctrine pour au moins 30 secondes. Essor privilégie les revenus, Industrie les chantiers et Cohésion le recrutement.</p>
-        <p>Cliquez sur un bâtiment pour le faire évoluer jusqu’au niveau III. Son activité continue pendant les travaux. Une nation qui le capture hérite du chantier.</p>
+        <p>Les forêts saines et non bâties produisent des crédits. Toutes les dix cases forestières, vos chantiers accélèrent de 2 %, jusqu’à 30 %. Les cratères ne produisent rien.</p>
+        <p>Ouvrez <b>Villes</b> pour gérer plusieurs chantiers à la fois. Chaque ville évolue jusqu’au niveau VI et gagne 6 crédits/s et 1 250 places par palier. Les autres bâtiments ont trois niveaux. La production continue pendant les travaux. La capture transfère le chantier.</p>
         <p>Après avoir atteint 200 cases, perdre 35 % de votre territoire maximal débloque une réserve à usage unique. Choisissez des renforts ou de quoi reconstruire.</p>
         <p>Rejoignez un salon public depuis l’accueil ou créez un salon privé. Dans la salle d’attente, cliquez sur le code pour le copier ou sur <b>Copier le lien</b> pour inviter directement vos amis. La partie continue dans les menus. Si vous quittez, une IA reprend votre nation.</p>
       </article>
@@ -122,6 +125,9 @@ export function HelpBody() {
         <p>
           Cliquez une <b>côte</b> que vous ne touchez pas par la terre : un bateau part de votre rivage avec la part de troupes choisie (
           {BOAT_MIN_TROOPS} soldats au moins, {MAX_BOATS} bateaux en mer au plus).
+        </p>
+        <p>
+          Choisissez <b>Flotte</b> ou {kbd('B')} pour voir le trajet et la durée avant de partir. Cliquez sur un navire en mer ou sur sa ligne dans les opérations pour changer son cap. Avec <b>Rappel</b>, il revient par la mer. Les survivants redeviennent disponibles à l’arrivée.
         </p>
         <p>
           Débarquer coûte plus cher qu’une attaque terrestre, et les bateaux sont lents : ils peuvent être <b>coulés</b> par une bombe ou par une{' '}
@@ -195,7 +201,7 @@ export function HelpBody() {
         <p>
           Chaque <b>silo</b> dispose de {SILO_CAPACITY} tirs et en récupère un toutes les {SILO_COOLDOWN / TPS} s.
           Choisissez la taille de la <b>salve</b> avant de cliquer sur la cible. Le prix affiché couvre toute la salve.
-          Maintenez <b>Maj</b> pour viser plusieurs cases à la suite. Les défenses antimissiles peuvent intercepter les missiles.
+          Maintenez <b>Maj</b> pour viser plusieurs cases à la suite. Chaque SAM intercepte un projectile par charge. Les trois niveaux couvrent 24, 30 et 36 cases et se rechargent en 8, 7 et 6 secondes. Pendant la visée, les cercles cyan indiquent vos défenses et celles des alliés, les orange celles des adversaires. Les pointillés indiquent une recharge.
         </p>
         <ul className="h-list">
           {NUKE_TYPES.map((n) => {

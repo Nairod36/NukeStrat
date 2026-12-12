@@ -39,6 +39,11 @@ canvas#game {
   height: 100vh;
   display: block;
   cursor: crosshair;
+  touch-action: none;
+}
+#hud {
+  /* Laisser défiler les panneaux sans agrandir toute la page. */
+  touch-action: pan-x pan-y;
 }
 .hidden {
   display: none !important;

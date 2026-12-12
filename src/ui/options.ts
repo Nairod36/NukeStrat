@@ -69,7 +69,7 @@ export interface Settings {
   difficulty: Difficulty;
 }
 
-export const DEFAULTS: Settings = { colorIndex: 0, mapType: 'continents', size: 'medium', bots: DEFAULT_BOTS, difficulty: 'normal' };
+export const DEFAULTS: Settings = { colorIndex: 0, mapType: 'mixed', size: 'medium', bots: DEFAULT_BOTS, difficulty: 'normal' };
 
 export function loadSettings(): Settings {
   try {
@@ -139,7 +139,7 @@ export function urlOptions(): { opts: GameOptions; dev: DevOptions } | null {
       bots: clampBots(Number(q.get('bots') ?? DEFAULT_BOTS), size),
       difficulty: isDifficulty(diff) ? diff : 'normal',
       playerName: (q.get('name') || savedName() || 'Vous').slice(0, 20),
-      mapType: isMapType(map) ? map : 'continents',
+      mapType: isMapType(map) ? map : DEFAULTS.mapType,
       colorIndex: clampColor(Number(q.get('color') ?? 0)),
     },
     dev,

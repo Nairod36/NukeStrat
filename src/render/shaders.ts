@@ -15,12 +15,12 @@ export interface SharedUniforms {
   /** x, z (centre), rayon, genre (0 aucun, 1 construction, 2 frappe). */
   uPrev: { value: THREE.Vector4 };
   uPrevOk: { value: number };
-  /** x, z, rayon, genre (1 abri, 2 batterie). */
+  /** x, z, rayon, genre (1 abri, 2 batterie, 3 SAM ami, 4 adverse, 5 recharge). */
   uZone: { value: THREE.Vector4[] };
   uZoneN: { value: number };
 }
 
-export const MAX_ZONES = 12;
+export const MAX_ZONES = 32;
 
 export function makeSharedUniforms(w: number, h: number): SharedUniforms {
   return {
@@ -104,6 +104,16 @@ vec4 overlay(vec2 p, float pw) {
     vec4 z = uZone[i];
     float d = length(p - z.xy);
     if (d > z.z + pw * 4.0) continue;
+    if (z.w > 2.5) {
+      bool waiting = z.w > 4.5;
+      vec3 ink = waiting ? vec3(.79,.81,.89) : (z.w > 3.5 ? vec3(1.,.39,.24) : vec3(.22,.96,.98));
+      float dash = waiting ? ovDash(p, z.xy, z.z, pw, 11., .41) : 1.;
+      float dist = abs(d - z.z);
+      ovAdd(acc, ink, step(d,z.z) * (waiting ? .016 : .055));
+      ovAdd(acc, vec3(.01,.08,.14), ovLine(dist, pw, 4.) * dash * .63);
+      ovAdd(acc, ink, ovLine(dist, pw, 1.65) * dash * .99);
+      continue;
+    }
     vec3 c = z.w > 1.5 ? vec3(1.0, 0.72, 0.30) : vec3(0.62, 0.86, 1.0);
     float fill = z.w > 1.5 ? 0.09 : 0.06;
     float ln = ovLine(abs(d - z.z), pw, 2.0) * ovDash(p, z.xy, z.z, pw, 14.0, 0.55) * (z.w > 1.5 ? 0.9 : 0.55);
@@ -373,16 +383,16 @@ void main() {
   vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
 
   // Couleur selon la profondeur.
-  float t = 1.0 - exp(-dc * 1.05);
-  vec3 shallow = vec3(0.11, 0.72, 0.71);
-  vec3 deep = vec3(0.018, 0.108, 0.195);
+  float t = 1.0 - exp(-dc * 1.55);
+  vec3 shallow = vec3(0.12, 0.66, 0.72);
+  vec3 deep = vec3(0.026, 0.128, 0.214);
   vec3 base = mix(shallow, deep, t);
   float sunk = clamp(dot(n, uSun), 0.0, 1.0);
   base *= (0.62 + 0.5 * sunk) * (0.92 + 0.16 * vnoise(p * 0.036 + uTime * 0.018));
   float caustic = abs(sin(p.x * 2.4 + uTime) + cos(p.y * 1.6 + uTime * 0.65 + 4.0 * g.y));
   base += vec3(0.08, 0.22, 0.21) * (1.0 - smoothstep(0.0, 0.16, caustic)) * near * exp(-dc * 2.0);
 
-  float alpha = 0.26 + 0.74 * smoothstep(0.0, 0.9, dc);
+  float alpha = 0.52 + 0.48 * smoothstep(0.0, 0.66, dc);
   if (!inside) alpha = 1.0;
 
   // Reflet du ciel (Fresnel) et du soleil.
@@ -405,6 +415,9 @@ void main() {
   float ph = sin(d * 30.0 - uTime * 1.7 + vnoise(p * 1.2) * 6.0) * 0.5 + 0.5;
   float lines = smoothstep(0.62, 1.0, ph) * smoothstep(0.55, 0.12, d) * 0.55;
   float foam = clamp(band * 0.8 + lines, 0.0, 1.0) * (1.0 - 0.5 * smoothstep(80.0, 400.0, dist));
+  // Le liseré des îles reste lisible sur la vue d’ensemble.
+  float edge = 1.0 - smoothstep(0.01, 0.13 + min(0.20, pw * 0.24), d);
+  foam = max(foam, edge * 0.68);
   col = mix(col, vec3(0.96, 0.98, 1.0) * (0.75 + 0.25 * sunk), foam);
   alpha = max(alpha, foam * 0.95);
 

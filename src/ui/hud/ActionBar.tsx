@@ -9,7 +9,7 @@ import type { ActionInfo } from '../state';
 import { useCtl, useUi } from './context';
 
 const SHORT: Record<string, string> = {
-  amd: 'Anti-missile',
+  amd: 'SAM',
   shelter: 'Abri',
   battery: 'Batterie',
   oilwell: 'Pétrole',
@@ -106,6 +106,18 @@ function Salvo() {
   );
 }
 
+function Fleet() {
+  const ctl = useCtl();
+  const selected = useUi((s) => s.mode.kind === 'fleet');
+  const active = useUi((s) => s.res.strategy.active);
+  const count = useUi((s) => s.res.attacks.filter((a) => a.kind === 'boat').length);
+  return <button className="fleet-btn" disabled={!active} aria-pressed={selected} title="Tracer une traversée (B)" onClick={() => ctl.selectFleet()}>
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+      <path d="M3 11l9-3 9 3-3 7H6zM7 10V5h10v5M12 5V2m0 7v9M3 21h18"/>
+    </svg>Flotte {count || ''}<kbd>B</kbd>
+  </button>;
+}
+
 function Ratio() {
   const ctl = useCtl();
   const ratio = useUi((s) => s.ratio);
@@ -124,6 +136,7 @@ export const ActionBar = memo(function ActionBar({ color }: { color: string }) {
   return (
     <div id="bottombar" className="panel">
       <div className="row tools">
+        <Fleet />
         <Ratio />
         <Salvo />
       </div>

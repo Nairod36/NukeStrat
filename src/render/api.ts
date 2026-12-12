@@ -30,6 +30,7 @@ export interface RendererApi {
   readonly game: Game;
   /** Aperçu de construction ou de frappe sous le curseur. */
   preview: Preview;
+  seaPreview: number[] | null;
   /** Tuile survolée (−1 : aucune). */
   hoverTile: number;
   /** Marges de l'écran couvertes par l'interface (pixels CSS) : fit() et focus() cadrent dans le reste. */
@@ -64,7 +65,7 @@ export interface RendererApi {
   focus(tile: number, zoom?: number): void;
 
   clearImpactTrees(x: number, y: number, radius: number): void;
-  addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType): void;
+  addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType, missile?: number): void;
   addShot(x1: number, y1: number, x2: number, y2: number, sunk: boolean): void;
   /** Texte flottant au-dessus d'une tuile (« +320 » à la livraison d'un cargo). */
   addFloat(x: number, y: number, text: string, color?: string): void;
@@ -89,7 +90,7 @@ export interface SceneCtx {
 export interface EntityLayerApi {
   /** Avant chaque image : synchronise structures, navires, cargos et missiles avec `game`, anime les effets. `dt` en secondes. */
   update(interp: number, dt: number): void;
-  addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType): void;
+  addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType, missile?: number): void;
   addShot(x1: number, y1: number, x2: number, y2: number, sunk: boolean): void;
   addFloat(x: number, y: number, text: string, color?: string): void;
   dispose(): void;

@@ -138,8 +138,14 @@ export const LogPanel = memo(function LogPanel() {
 /** Zoom, rotation et vue d'ensemble. La boussole remet le nord en haut. */
 export const ZoomBox = memo(function ZoomBox() {
   const ctl = useCtl();
+  const wideMap = useUi((s) => s.wideMap);
   return (
     <div id="zoombox" aria-label="Caméra">
+      <button id="wide-map" type="button" title="Carte étendue (G)" aria-label="Carte étendue" aria-pressed={wideMap} onClick={() => ctl.toggleMap()}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" width="17" height="17" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16" />
+        </svg>
+      </button>
       <button type="button" title="Zoomer (+)" onClick={() => ctl.zoomIn()}>
         +
       </button>

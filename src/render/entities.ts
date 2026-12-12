@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { AMD_RELOAD, BATTERY_RANGE, BOAT_SPEED, BUILDING_TYPES, CARGO_SPEED, NUKES, SILO_COOLDOWN, SILO_HATCH_TICKS, TPS, Terrain } from '../game/constants';
+import { FlightTrails } from './trails';
+import { maxLevel } from '../game/upgrades';
+import { samReload, BATTERY_RANGE, BOAT_SPEED, BUILDING_TYPES, CARGO_SPEED, NUKES, SILO_COOLDOWN, SILO_HATCH_TICKS, TPS, Terrain } from '../game/constants';
 import type { BuildingType, NukeType } from '../game/constants';
 import type { Structure } from '../game/game';
 import type { EntityLayerApi, SceneCtx } from './api';
@@ -151,11 +153,11 @@ interface PartBatch {
   batch: Batch;
 }
 
-const MIN_PX_STRUCT = 25;
-const MAX_SC_STRUCT = 4.5;
+const MIN_PX_STRUCT = 18;
+const MAX_SC_STRUCT = 3.4;
 /** Étirement vertical des bâtiments : plus hauts qu'un conifère. */
 const VSTRETCH = 1.18;
-const MIN_PX_VESSEL = 22;
+const MIN_PX_VESSEL = 19;
 const MAX_SC_VESSEL = 4.5;
 const MIN_PX_MISSILE = 28;
 const SINK_TIME = 4;
@@ -193,6 +195,7 @@ export class EntityLayer implements EntityLayerApi {
   private cargos = new Map<number, VState>();
   private sinking: (VState & { u: number })[] = [];
   private missiles = new Map<number, MState>();
+  private trails: FlightTrails;
   private launchFlashes = new Set<number>();
   private mark = 0;
   private tgx: number[] = [];
@@ -205,6 +208,7 @@ export class EntityLayer implements EntityLayerApi {
     this.allMats.push(this.mat, this.gaugeMat);
     ctx.scene.add(this.group);
     this.fx = new Effects(ctx);
+    this.trails = new FlightTrails(ctx.scene);
     this.models = buildStructureModels();
     this.sparts = {} as Record<BuildingType, PartBatch[]>;
     for (const t of BUILDING_TYPES) {
@@ -212,8 +216,8 @@ export class EntityLayer implements EntityLayerApi {
       this.sparts[t] = parts.map((def) => ({ def, batch: new Batch(def.geo, this.mat, def.team, this.group, 32) }));
       // Le volume cliquable suit la hauteur du modèle Blender à chaque niveau.
       for (const p of parts) p.geo.computeBoundingBox();
-      this.heights[t] = [1, 2, 3].map((level) => Math.max(...parts
-        .filter((p) => (p.tier ?? 1) <= level)
+      this.heights[t] = Array.from({ length: maxLevel(t) }, (_, index) => Math.max(...parts
+        .filter((p) => (p.tier ?? 1) <= index + 1)
         .map((p) => p.pivot[1] + p.geo.boundingBox!.max.y)));
     }
     this.crane = this.craneGeo.map((geo) => new Batch(geo, this.mat, false, this.group, 16));
@@ -239,24 +243,14 @@ export class EntityLayer implements EntityLayerApi {
 
   // ───────────────────────── API ─────────────────────────
 
-  addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType): void {
+  addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType, missile?: number): void {
     if (kind === 'explosion') {
       this.fx.explosion(x, y, r, nuke);
       return;
     }
-    // Altitude de l'interception : celle du missile suivi le plus proche.
-    const cx = x + 0.5;
-    const cz = y + 0.5;
-    let best: MState | null = null;
-    let bd = 36;
-    for (const m of this.missiles.values()) {
-      const d = (m.x - cx) ** 2 + (m.z - cz) ** 2;
-      if (d < bd) {
-        bd = d;
-        best = m;
-      }
-    }
-    this.fx.intercept(x, y, best ? best.y : Math.max(0, this.ctx.heightAt(cx, cz)) + 12);
+    const st = missile === undefined ? undefined : this.missiles.get(missile);
+    this.fx.intercept(st ? st.x - 0.5 : x, st ? st.z - 0.5 : y,
+      st?.y ?? Math.max(0, this.ctx.heightAt(x + 0.5, y + 0.5)) + 6);
   }
 
   addShot(x1: number, y1: number, x2: number, y2: number, sunk: boolean): void {
@@ -556,7 +550,7 @@ export class EntityLayer implements EntityLayerApi {
         this.updateSilo(s, st, siloState, cx, cz, sc, time, dt, zoom);
       } else if (type === 'amd' && s.cooldown > 0) {
         // Rechargement de la défense : petite jauge.
-        this.gauge(cx, st.y + 2.3 * 1.5 * sc, cz, 1 - s.cooldown / AMD_RELOAD, this.yellow);
+        this.gauge(cx, st.y + 2.3 * 1.5 * sc, cz, 1 - s.cooldown / samReload(s.level), this.yellow);
       }
     }
 
@@ -723,6 +717,7 @@ export class EntityLayer implements EntityLayerApi {
         v.yaw += wrapPi(ty - v.yaw) * (1 - Math.exp(-dt * 4.5));
         v.x = x;
         v.z = z;
+        v.len = path.length;
         v.pos = idx;
         v.seen = mark;
       }
@@ -742,7 +737,7 @@ export class EntityLayer implements EntityLayerApi {
   private drawVessel(v: VState, time: number, sink: number, dt: number, smoking: boolean): void {
     const ctx = this.ctx;
     const def = v.cargo ? this.cargoDef : this.boatDef;
-    const sc = clamp(MIN_PX_VESSEL / (Math.max(0.05, ctx.zoom) * def.size), 1, MAX_SC_VESSEL);
+    const sc = clamp((v.cargo ? MIN_PX_VESSEL : 27) / (Math.max(0.05, ctx.zoom) * def.size), 1, MAX_SC_VESSEL);
     v.sc = sc;
     _sph.center.set(v.x, 0.5, v.z);
     _sph.radius = def.size * sc * 0.6 + 2;
@@ -798,6 +793,7 @@ export class EntityLayer implements EntityLayerApi {
     const mark = this.mark;
     for (const t of ['tactical', 'strategic'] as NukeType[]) for (const b of this.missB[t]) b.begin();
 
+    this.trails.begin(game.missiles.length * 2);
     this.launchFlashes.clear();
     for (const m of game.missiles) {
       const def = NUKES[m.type];
@@ -840,6 +836,30 @@ export class EntityLayer implements EntityLayerApi {
       const bs = this.missB[m.type];
       for (let i = 0; i < bs.length; i++) bs[i].push(_m, mdef.parts[i].team ? col : undefined);
 
+      // Courbe de lumière stable pendant la pause, fumée plus diffuse en arrière.
+      const duration = Math.min(f, 42 / Math.max(1, m.dist));
+      const width = clamp(2.1 / ctx.zoom, 0.12, 1.6);
+      this.trails.add(ctx.camera, width, m.type === 'strategic' ? 0xff5736 : 0xff9827, (t, out) => {
+        this.arc(f - duration * (1 - t), sx, sz, ex, ez, gS, gT, peak, spread, out);
+      });
+      if (m.response) {
+        const r = m.response;
+        const u = clamp((game.tick + interp - r.start) / Math.max(1, r.end - r.start), 0, 1);
+        const ax = r.x + 0.5, az = r.y + 0.5;
+        const ay = Math.max(0, ctx.heightAt(ax, az)) + 1.8;
+        const curve = (v: number, out: THREE.Vector3) => out.set(
+          ax + (x - ax) * v, ay + (y - ay) * v + Math.sin(Math.PI * v) * 4, az + (z - az) * v);
+        this.trails.add(ctx.camera, width * 1.15, 0x19caff, (t, out) => curve(u * t, out));
+        curve(u, _p);
+        curve(u + 0.01, _s);
+        _q.setFromUnitVectors(_z, _s.sub(_p).normalize());
+        const scale = clamp(7.5 / ctx.zoom, 0.65, 3.5);
+        _m.compose(_p, _q, _s.setScalar(scale));
+        const team = this.color(r.owner);
+        for (let i = 0; i < this.missB.tactical.length; i++)
+          this.missB.tactical[i].push(_m, this.missDef.tactical.parts[i].team ? team : undefined);
+        this.fx.fire.put(_p.x, _p.y, _p.z, 3.4 * scale, 0.01, 0.56, 1, 0.85);
+      }
       // Départ : souffle au pied du silo.
       if (!st.born) {
         st.born = true;
@@ -876,11 +896,12 @@ export class EntityLayer implements EntityLayerApi {
           st.trailAcc -= spacing;
           const k = 1 - (st.trailAcc + 0) / Math.max(total, 1e-6);
           const kk = clamp(k, 0, 1);
-          this.fx.smoke.spawn(st.px + dxp * kk, st.py + dyp * kk, st.pz + dzp * kk, (Math.random() - 0.5) * 0.3, 0.15, (Math.random() - 0.5) * 0.3, 3.4, 0.45 * sc, 2.4 * sc, [0.95, 0.93, 0.9], [0.55, 0.55, 0.56], 0.5, 0.4);
+          this.fx.smoke.spawn(st.px + dxp * kk, st.py + dyp * kk, st.pz + dzp * kk, (Math.random() - 0.5) * 0.3, 0.15, (Math.random() - 0.5) * 0.3, 2.1, 0.38 * sc, 1.65 * sc, [0.95, 0.93, 0.9], [0.55, 0.55, 0.56], 0.5, 0.4);
         }
       } else st.trailAcc = 0;
       st.px = tx; st.py = ty; st.pz = tz;
     }
+    this.trails.end();
     // Disparus : conservés un instant (pour situer une interception).
     const now = this.ctx.time;
     for (const [id, st] of this.missiles) {
@@ -920,6 +941,7 @@ export class EntityLayer implements EntityLayerApi {
     this.gaugeGeo.dispose();
     for (const m of this.allMats) m.dispose();
     this.fx.dispose();
+    this.trails.dispose();
     this.ctx.scene.remove(this.group);
     this.sstate.clear();
     this.boats.clear();

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { BUILDINGS, BUILDING_TYPES } from '../game/constants';
-import { BENEFIT } from '../game/upgrades';
+import { BENEFIT, maxLevel } from '../game/upgrades';
 import { animatePart, buildStructureModels, GB } from '../render/models';
 
-const levels = ['I', 'II', 'III'];
+const levels = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
 /** Socle du diorama, couronne graduée et petite ceinture de conifères. */
 function plinth() {
@@ -42,8 +42,9 @@ function harborWater() {
 export function Showcase({ color }: { color: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [index, select] = useState(0);
-  const [level, setLevel] = useState(3);
+  const [selectedLevel, setLevel] = useState(3);
   const type = BUILDING_TYPES[index];
+  const level = Math.min(maxLevel(type), selectedLevel);
   const options = useRef({ type, level, color });
   useEffect(() => { options.current = { type, level, color }; }, [type, level, color]);
   useEffect(() => {
@@ -112,7 +113,13 @@ export function Showcase({ color }: { color: string }) {
       const o = options.current;
       team.color.setStyle(o.color);
       water.visible = o.type === 'port';
-      const center = o.type === 'city' && o.level === 3 ? 1.06 : 0.64;
+      const skyline = o.type === 'city' && o.level >= 3;
+      const center = skyline ? 1.29 : 0.64;
+      const zoom = skyline ? 0.89 : 1;
+      if (camera.zoom !== zoom) {
+        camera.zoom = zoom;
+        camera.updateProjectionMatrix();
+      }
       camera.position.set(0, 5 + center, 8);
       camera.lookAt(0, center, 0);
       for (const piece of pieces) {
@@ -149,7 +156,7 @@ export function Showcase({ color }: { color: string }) {
       <button aria-label="Bâtiment précédent" onClick={() => cycle(-1)}>‹</button>
       <div>
         <h2>{BUILDINGS[type].name}</h2>
-        <div className="tiers">{levels.map((text, i) => <button key={text} aria-pressed={i + 1 === level} onClick={() => setLevel(i + 1)}>NIV. {text}</button>)}</div>
+        <div className="tiers">{levels.slice(0, maxLevel(type)).map((text, i) => <button key={text} aria-pressed={i + 1 === level} onClick={() => setLevel(i + 1)} aria-label={'Niveau ' + text}>{text}</button>)}</div>
         <p>{level === 1 ? BUILDINGS[type].desc : BENEFIT[type] + ' par palier'}</p>
       </div>
       <button aria-label="Bâtiment suivant" onClick={() => cycle(1)}>›</button>
