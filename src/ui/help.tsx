@@ -22,7 +22,7 @@ function controls(): [ReactNode, string][] {
     [[...kbd('Alt'), ' + ', ...kbd('glisser')], 'Idem, sans clic droit'],
     [[...kbd('Q'), ' ', ...kbd('E'), ' ', ...kbd('←'), ' ', ...kbd('→')], 'Pivoter la caméra'],
     [[...kbd('N')], 'Nord en haut (bouton boussole sous le zoom)'],
-    [[...kbd('Molette'), ' ', ...kbd('+'), ' ', ...kbd('−')], 'Zoomer / dézoomer (pincement au pavé tactile)'],
+    [[...kbd('Molette'), ' ', ...kbd('+'), ' ', ...kbd('−')], 'Zoomer ou dézoomer, y compris par pincement à deux doigts'],
     [[...kbd(builds[0]!), ' – ', ...kbd(builds[builds.length - 1]!)], 'Choisir un bâtiment'],
     [kbd(...nukes), 'Choisir une bombe'],
     [[...kbd('↑'), ' ', ...kbd('↓')], 'Troupes envoyées ± 10 %'],

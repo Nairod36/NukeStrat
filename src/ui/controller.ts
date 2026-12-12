@@ -13,6 +13,7 @@ import type { GameOptions, Result } from '../game/game';
 import { buildingIconUrl, miscIconUrl, nukeIconUrl } from '../render/icons';
 import type { RendererApi } from '../render/api';
 import { Renderer, fmt } from '../render/renderer';
+import { bindMapPinch } from './mapPinch';
 import { RESTART_KEY } from './options';
 import type { DevOptions } from './options';
 import {
@@ -481,6 +482,7 @@ export class GameController {
       e.preventDefault();
       this.onWheel(e);
     }, { passive: false });
+    this.cleanups.push(bindMapPinch(c, document.getElementById('hud'), this.renderer));
     this.listen(c, 'mouseleave', () => {
       this.renderer.hoverTile = -1;
       if (this.store.get().tip) this.set({ tip: null });
