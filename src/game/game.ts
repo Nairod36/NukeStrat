@@ -7,8 +7,8 @@ import {
   PLAYER_COLORS, PORT_COAST_DIST, PORT_INTERVAL, PORT_MIN_SEA, Res, SHELTER_HARDNESS, SHELTER_RADIUS, SILO_CAPACITY, SILO_COOLDOWN,
   SPAWN_RADIUS, SPAWN_SECONDS, TERRAIN_COST, TPS, TRAITOR_SECONDS, Terrain, nukeCost, validSalvo,
 } from './constants';
-import type { BuildingType, Difficulty, MapType, MarketRes, NukeType } from './constants';
-import { generateMap } from './map';
+import type { Arc, BuildingType, Difficulty, MapType, MarketRes, NukeType } from './constants';
+import { generateMap, landRegions } from './map';
 import type { GameMap } from './map';
 import { forestBonus, HOLD_TICKS, relaySites } from './strategy';
 import type { Reserve } from './strategy';
@@ -48,7 +48,7 @@ export interface Attack {
   focus?: number;
   /** Première case du front, fixe pour le défenseur même après un renfort. */
   origin?: number;
-  /** Dernière case conquise, ou point visé avant le premier tick. */
+  /** Dernière case conquise, ou case de départ avant le premier tick. */
   front?: number;
   heap: MinHeap<{ tile: number; depth: number }>;
   acc: number;
@@ -64,6 +64,9 @@ export interface Missile {
   ty: number;
   dist: number;
   traveled: number;
+  arc?: Arc;
+  /** Pays visé au départ, même si la frontière se déplace ensuite. */
+  target?: number;
   /** Une seule réponse par projectile, conservée jusqu’au contact visuel. */
   response?: { owner: number; x: number; y: number; start: number; end: number };
   /** Décalage purement visuel des traînées d’une même salve. */
@@ -125,7 +128,9 @@ export type GameEvent =
   | { kind: 'log'; text: string; color?: string; to?: number; important?: boolean }
   | { kind: 'explosion'; x: number; y: number; r: number; nuke: NukeType }
   | { kind: 'intercept'; x: number; y: number; missile: number }
-  | { kind: 'launch' | 'response'; owner: number; target: number }
+  | { kind: 'launch'; owner: number; target: number; nuke: NukeType }
+  | { kind: 'response'; owner: number; target: number }
+  | { kind: 'frontLoss'; tile: number; lost: number; attacker: number; owner: number }
   | { kind: 'arrival'; owner: number }
   | { kind: 'complete'; owner: number; tile: number; level: number }
   /** Obus d'une batterie côtière (coordonnées en tuiles, comme les autres effets : le renderer ajoute 0.5). */
@@ -165,6 +170,7 @@ export class Game {
   /** Empreinte durable du relief. Le bord surélevé et la cuvette restent des terres jouables. */
   scars: Uint8Array;
   scarVersion = 0;
+  private coastChanged = false;
   radTiles = new Set<number>();
   surfStruct: Int32Array;
 
@@ -615,9 +621,10 @@ export class Game {
     const a: Attack = existing ?? { id: this.nextId++, attacker: pid, target, troops: 0, heap: new MinHeap(), acc: 0 };
     // Un renfort repart de la frontière actuelle, sans mélanger deux origines de profondeur.
     if (existing) a.heap = new MinHeap();
-    if (focus !== undefined) a.focus = a.front = focus;
+    if (focus !== undefined) a.focus = focus;
     this.seedAttack(a);
     a.origin ??= a.heap.peek()?.tile;
+    a.front ??= a.origin;
     if (!existing && a.heap.size === 0) return fail(target === 0 ? 'Aucune terre neutre adjacente' : 'Aucune frontière commune');
     p.troops -= troops;
 
@@ -693,7 +700,7 @@ export class Game {
           break;
         }
         const t = next.tile;
-        if (this.owner[t] !== a.target || this.countNeighborsOwned(t, a.attacker) === 0) continue;
+        if (!this.isLand(t) || this.owner[t] !== a.target || this.countNeighborsOwned(t, a.attacker) === 0) continue;
         const cost = this.conquestCost(a.attacker, a.target, t);
         if (cost > a.troops) {
           if (def) def.troops = Math.max(0, def.troops - a.troops * 0.5);
@@ -898,20 +905,18 @@ export class Game {
     return { ready, capacity, reload };
   }
 
-  readySilo(pid: number, tile: number): Structure | null {
-    const tx = tile % this.w;
-    const ty = (tile / this.w) | 0;
-    let best: Structure | null = null;
-    let bd = Infinity;
-    for (const s of this.structures) {
-      if (!this.activeSilo(s, pid) || !s.siloStock) continue;
-      const d = (s.x - tx) ** 2 + (s.y - ty) ** 2;
-      if (d < bd) {
-        bd = d;
-        best = s;
-      }
+  /** Le survol et la commande lisent les mêmes emplacements, sans réserver le stock. */
+  salvoSources(pid: number, tile: number, count: number): Structure[] {
+    const tx = tile % this.w, ty = Math.floor(tile / this.w);
+    const dist = (s: Structure) => (s.x - tx) ** 2 + (s.y - ty) ** 2;
+    const silos = this.structures.filter(s => this.activeSilo(s, pid) && s.siloStock > 0);
+    silos.sort((a, b) => dist(a) - dist(b));
+    const sources: Structure[] = [];
+    for (const s of silos) {
+      for (let i = 0; i < s.siloStock && sources.length < count; i++) sources.push(s);
+      if (sources.length === count) break;
     }
-    return best;
+    return sources;
   }
 
   canLaunch(pid: number, type: NukeType, tile: number, count = 1): Result {
@@ -931,7 +936,7 @@ export class Game {
     return OK;
   }
 
-  launchNuke(pid: number, type: NukeType, tile: number, count = 1): Result {
+  launchNuke(pid: number, type: NukeType, tile: number, count = 1, arc: Arc = 'standard'): Result {
     // Réserver toute la salve en une commande, même quand plusieurs silos y contribuent.
     const r = this.canLaunch(pid, type, tile, count);
     if (!r.ok) return r;
@@ -943,21 +948,23 @@ export class Game {
     p.nukesLaunched += count;
     const tx = tile % this.w;
     const ty = (tile / this.w) | 0;
-    for (let i = 0; i < count; i++) {
-      const silo = this.readySilo(pid, tile)!;
+    const target = this.owner[tile];
+    for (const [i, silo] of this.salvoSources(pid, tile, count).entries()) {
       silo.siloStock--;
       silo.lastLaunch = this.tick;
       if (!silo.cooldown) silo.cooldown = SILO_COOLDOWN;
       this.setPrice('uranium', this.market.uranium.price * 1.04);
       this.missiles.push({
-        id: this.nextId++, owner: pid, type, sx: silo.x, sy: silo.y, tx, ty,
+        id: this.nextId++, owner: pid, type, target, arc, sx: silo.x, sy: silo.y, tx, ty,
         dist: Math.hypot(tx - silo.x, ty - silo.y), traveled: 0, lane: i - (count - 1) / 2,
       });
     }
     const victim = this.players[this.owner[tile]];
-    this.events.push({ kind: 'launch', owner: pid, target: this.owner[tile] });
+    this.events.push({ kind: 'launch', owner: pid, target, nuke: type });
     const bomb = NUKES[type].name;
-    this.log(`🚀 ${p.name} lance ${count === 1 ? 'une ' + bomb : count + ' × ' + bomb}${victim && victim !== p ? ' sur ' + victim.name : ''} !`, {
+    const subject = pid === this.human.id ? 'Vous lancez' : p.name + ' lance';
+    const destination = victim && victim !== p ? ' sur ' + (victim.id === this.human.id ? 'vous' : victim.name) : '';
+    this.log(`🚀 ${subject} ${count === 1 ? 'une ' + bomb : count + ' × ' + bomb}${destination} !`, {
       important: !!victim && victim.id === this.human.id,
       color: '#ffb74d',
     });
@@ -998,6 +1005,16 @@ export class Game {
         remove.push(m);
       }
     }
+    // Une seule reconstruction par tick, même si plusieurs cratères se recouvrent.
+    if (this.coastChanged) {
+      Object.assign(this.map, landRegions(this.w, this.h, this.map.terrain));
+      this.coastLand.length = 0;
+      for (let i = 0; i < this.N; i++) if (this.map.coast[i] === 1) this.coastLand.push(i);
+      this.seaId.fill(-1);
+      this.seaSize.length = 0;
+      this.labelSeas();
+      this.coastChanged = false;
+    }
     if (remove.length) this.missiles = this.missiles.filter((m) => !remove.includes(m));
   }
 
@@ -1015,6 +1032,34 @@ export class Game {
 
   shelterFactor(pid: number): number {
     return Math.min(0.6, this.builtCount(pid, 'shelter') * 0.15);
+  }
+
+  /** Seules les terres basses reliées à une étendue d’eau par le creux du cratère sont submergées. */
+  private floodCrater(center: number, radius: number, high: boolean): void {
+    const map = this.map;
+    const basin = new Set<number>();
+    const edge: number[] = [];
+    this.nearestTiles(center, radius, (i, d2) => {
+      if (!this.isLand(i)) { edge.push(i); return; }
+      if (this.surfStruct[i] >= 0 || this.relays.includes(i)) return;
+      const depth = 1 - d2 / (radius * radius);
+      if (map.elev[i] < 0.06 + (high ? 0.51 : 0.32) * depth) basin.add(i);
+    });
+    const adjacent: number[] = [];
+    while (edge.length && basin.size) {
+      for (const i of this.neighbors4(edge.pop()!, adjacent)) {
+        if (!basin.delete(i)) continue;
+        this.setOwner(i, 0);
+        map.terrain[i] = Terrain.Water;
+        map.elev[i] = -0.07 - this.scars[i] / 1800;
+        map.surfRes[i] = Res.None;
+        this.rad[i] = 0;
+        this.radTiles.delete(i);
+        this.markDirtyAround(i);
+        this.coastChanged = true;
+        edge.push(i);
+      }
+    }
   }
 
   private detonate(m: Missile): void {
@@ -1037,6 +1082,21 @@ export class Game {
       losses.set(s.owner, loss);
       this.destroyStructure(s);
     };
+    // Le point cliqué peut être très loin du front. Seule sa position actuelle compte.
+    for (const a of this.attacks) {
+      const tile = a.front ?? a.origin;
+      if (tile === undefined) continue;
+      const d = Math.hypot(tile % this.w - cx, Math.floor(tile / this.w) - cy) / R;
+      if (d >= 1) continue;
+      const loss = losses.get(a.attacker) ?? { count: 0, before: this.totalTroops(a.attacker) };
+      const fraction = (m.type === 'strategic' ? 1 : 0.9) * Math.min(1, (1 - d) / 0.68);
+      const lost = a.troops * fraction;
+      a.troops -= lost;
+      losses.set(a.attacker, loss);
+      this.events.push({ kind: 'frontLoss', tile, lost: Math.round(lost), attacker: a.attacker, owner: m.owner });
+    }
+    this.attacks = this.attacks.filter(a => a.troops > 0.5);
+
     // Structures soufflées ; un abri antiatomique ne tombe que sous une frappe quasi directe.
     this.nearestTiles(center, R, (i, d2) => {
       const t = Math.sqrt(d2) / R;
@@ -1084,6 +1144,9 @@ export class Game {
       p.troops = Math.max(0, p.troops - kill);
     }
 
+    const high = m.type === 'strategic';
+    this.floodCrater(center, Math.round(R * (high ? 0.57 : 0.46)), high);
+
     // Les navires pris dans l'explosion sont perdus.
     const sunk = this.boats.filter((b) => {
       const t = b.path[Math.min(b.path.length - 1, Math.floor(b.pos))];
@@ -1093,9 +1156,13 @@ export class Game {
       this.boats = this.boats.filter((b) => !sunk.includes(b));
       for (const b of sunk) this.log('⛵ Un de vos navires a été vaporisé', { to: b.owner, color: '#f88' });
     }
+    this.cargos = this.cargos.filter(c => {
+      const t = c.path[Math.min(c.path.length - 1, Math.floor(c.pos))];
+      return (t % this.w - cx) ** 2 + (Math.floor(t / this.w) - cy) ** 2 > R * R;
+    });
     for (const [pid, loss] of losses) {
       const lost = Math.round(loss.before - this.totalTroops(pid));
-      const buildings = loss.count === 1 ? '1 bâtiment détruit' : loss.count + ' bâtiments détruits';
+      const buildings = !loss.count ? 'Front touché' : loss.count === 1 ? '1 bâtiment détruit' : loss.count + ' bâtiments détruits';
       const text = this.players[pid]!.name + ' · ' + buildings + ' · −' + lost + ' troupes';
       this.log(text, { to: pid, important: true, color: '#ffac79' });
       if (pid !== m.owner) this.log(text, { to: m.owner, color: '#ffac79' });
@@ -1108,7 +1175,8 @@ export class Game {
     const victim = this.players[[...hit.keys()].sort((a, b) => hit.get(b)! - hit.get(a)!)[0] ?? 0];
     const mp = this.players[m.owner];
     if (victim && victim.id !== m.owner) {
-      this.log(`💥 La ${def.name} de ${mp?.name} frappe ${victim.name}`, {
+      const source = mp?.id === this.human.id ? 'Votre ' + def.name : 'La ' + def.name + ' de ' + mp?.name;
+      this.log(`💥 ${source} frappe ${victim.id === this.human.id ? 'votre territoire' : victim.name}`, {
         important: victim.id === this.human.id,
         color: '#ff7043',
       });
@@ -1591,6 +1659,11 @@ export class Game {
       return;
     }
     const t = b.target;
+    if (!this.isLand(t)) {
+      p.troops += b.troops;
+      this.log('Côte submergée · troupes rapatriées', { to: p.id, color: '#81efe0' });
+      return;
+    }
     const target = this.owner[t];
     if (target === b.owner) {
       p.troops += b.troops;

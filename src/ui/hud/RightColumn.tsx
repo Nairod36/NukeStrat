@@ -3,6 +3,7 @@ import { ALLIANCE_SECONDS, TRAITOR_SECONDS } from '../../game/constants';
 import { miscIconUrl } from '../../render/icons';
 import { Ico } from '../icons';
 import type { BoardRow, DiploCard } from '../state';
+import { MiniMap } from './MiniMap';
 import { useCtl, useUi } from './context';
 
 const Badges = memo(function Badges({ row }: { row: BoardRow }) {
@@ -150,6 +151,7 @@ export const RightColumn = memo(function RightColumn() {
     <div id="rightcol">
       <Leaderboard />
       <Diplomacy />
+      <MiniMap />
     </div>
   );
 });

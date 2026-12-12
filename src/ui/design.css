@@ -208,3 +208,38 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 #hud:has(#wide-map[aria-pressed=true]) :is(#res, #rightcol, #log, .mobile-tabs) { display: none }
 #zoombox:has(#wide-map[aria-pressed=true]) { opacity: 1 }
 #zoombox #wide-map[aria-pressed=true] { border-color: var(--accent-2); color: var(--accent-2) }
+
+
+.arc-picker, .arc-picker button, .incoming { display: flex; align-items: center; justify-content: center; gap: 10px }
+.arc-picker { --arc: #ffd17a }
+.arc-picker.strategic { --arc: #f0adff }
+.arc-picker button { gap: 6px; min-height: 30px; background: #05131e; color: var(--arc); border: 1px solid currentColor; text-transform: capitalize; pointer-events: auto }
+.arc-picker button:hover { background: #203647 }
+.arc-picker kbd { border: 1px solid #ffffff42; padding: 1px 5px; border-radius: 4px; font-size: 11px }
+.incoming { padding: 7px 11px; max-width: 100%; color: #ffb595; border: 1px solid #ff7959; border-radius: 9px; background: linear-gradient(110deg,#551c20fa,#211724fa); box-shadow: 0 4px 16px #0e090975; font-size: 13px }
+.incoming strong, .incoming span { display: block; text-align: left }
+.incoming strong { text-transform: uppercase; letter-spacing: .045em; font-weight: 700; font-variant-numeric: tabular-nums }
+.incoming span { color: #ffe2d7; font-size: 12px; overflow-wrap: anywhere }
+.incoming button { pointer-events: auto; flex-shrink: 0; color: white; border-color: #ffae83a8; background: #843e34; font-size: 12px }
+@media (prefers-reduced-motion: no-preference) {
+  .incoming svg { animation: incoming-pulse 1.15s ease-in-out infinite alternate }
+  @keyframes incoming-pulse { from { opacity: .6 } to { filter: drop-shadow(0 0 6px #ff8565) } }
+}
+@media (max-width: 580px) {
+  .incoming { gap: 6px; padding: 5px; font-size: 11px }
+  .incoming span { font-size: 10px }
+  .arc-picker button { padding: 3px 6px; font-size: 12px }
+}
+
+.confirm-aim { display: flex; justify-content: center; gap: 8px; padding-top: 5px }
+.confirm-aim button { min-height: 34px }
+.mini-map { align-self: flex-end; width: min(224px, 100%); background: #061827ea; padding: 5px; border-radius: 9px }
+.mini-map canvas { display: block; width: 100%; border-radius: 6px; cursor: crosshair }
+.mini-map .mini-head { display: flex; align-items: center; justify-content: space-between; padding: 1px 3px 4px; font-size: 11px; color: var(--muted) }
+.mini-head button { font-size: 11px; padding: 3px 6px; color: var(--accent-2) }
+@media (min-width: 1100px) and (max-height: 820px) {
+  #rightcol .mini-map { margin-right: 40px; width: 187px }
+}
+@media (min-width: 1100px) {
+  #rightcol:has(#diplo) .mini-map { display: none }
+}

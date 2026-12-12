@@ -5,9 +5,9 @@ import type { Command, Message } from '../net/protocol';
 import { BENEFIT, CITY_RANKS, cityCapacity, cityIncome, maxLevel, upgradeCost } from '../game/upgrades';
 import { flushSync } from 'react-dom';
 import {
-  BOAT_MIN_TROOPS, BOAT_SPEED, Terrain, samRadius, ALLIANCE_SECONDS, BATTERY_RANGE, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
+  ARCS, BOAT_MIN_TROOPS, BOAT_SPEED, Terrain, samRadius, ALLIANCE_SECONDS, BATTERY_RANGE, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
 } from '../game/constants';
-import type { BuildingType, MarketRes, NukeType } from '../game/constants';
+import type { Arc, BuildingType, MarketRes, NukeType } from '../game/constants';
 import { Game } from '../game/game';
 import type { GameOptions, Result } from '../game/game';
 import { buildingIconUrl, miscIconUrl, nukeIconUrl } from '../render/icons';
@@ -68,6 +68,7 @@ export class GameController {
   private defeatShown = false;
   private nextId = 1;
   private ratio = 0.4;
+  private touch = false;
   private mode: Mode = { kind: 'none' };
   private drag = { down: false, dragging: false, rotating: false, button: 0, sx: 0, sy: 0, lx: 0, ly: 0 };
   private rightDown = false;
@@ -95,6 +96,7 @@ export class GameController {
       market: null,
       mode: this.mode,
       modeWhy: '',
+      touchAim: -1,
       voyageSeconds: null,
       wideMap: false,
       ratio: this.ratio,
@@ -193,7 +195,7 @@ export class GameController {
 
   focusHome(): void {
     const h = this.game.human;
-    if (h.labelTile >= 0) this.renderer.focus(h.labelTile, Math.max(this.renderer.zoom, 4));
+    if (h.labelTile >= 0) this.renderer.focus(h.labelTile, Math.max(this.renderer.zoom, 8));
   }
 
   /** Rendu et HUD immédiats, sans avancer la simulation (captures, sortie de pause). */
@@ -250,8 +252,11 @@ export class GameController {
     let impacts: Set<string> | undefined;
     for (const e of g.events) {
       if (e.kind === 'launch' || e.kind === 'response') {
-        if (e.owner === g.human.id) sound.play(e.kind);
+        if (e.owner === g.human.id) sound.play(e.kind === 'launch' && e.nuke === 'strategic' ? 'launchH' : e.kind);
         else if (e.target === g.human.id) sound.play(e.kind === 'launch' ? 'alert' : 'response');
+      } else if (e.kind === 'frontLoss') {
+        if (e.lost && (e.attacker === g.human.id || e.owner === g.human.id))
+          r.addFloat(e.tile % g.w, Math.floor(e.tile / g.w), '−' + fmt(e.lost) + ' au front', '#ffb58c');
       } else if (e.kind === 'arrival' && e.owner === g.human.id) sound.play('arrival');
       else if (e.kind === 'complete' && e.owner === g.human.id) {
         sound.play('complete');
@@ -262,7 +267,7 @@ export class GameController {
         impacts ??= new Set();
         if (impacts.has(key)) continue;
         impacts.add(key);
-        sound.play('impact');
+        sound.play(e.nuke === 'strategic' ? 'impactH' : 'impact');
         r.addEffect('explosion', e.x, e.y, e.r, e.nuke);
       } else if (e.kind === 'intercept') {
         sound.play('intercept');
@@ -413,6 +418,7 @@ export class GameController {
   private bindInput(): void {
     const c = this.canvas;
     this.listen(window, 'resize', () => this.resize());
+    this.listen(c, 'pointerdown', (e: PointerEvent) => { this.touch = e.pointerType === 'touch'; });
     this.listen(c, 'mousedown', (e: MouseEvent) => {
       // Le clic gauche qui ferme le menu contextuel ne fait que le fermer : pas d'attaque sur la tuile dessous.
       this.swallowClick = e.button === 0 && !!this.store.get().ctx;
@@ -545,6 +551,10 @@ export class GameController {
       return;
     }
     if (ov === 'pause') return;
+    if (k === 'u' && !e.altKey && this.mode.kind === 'nuke') {
+      e.preventDefault();
+      return this.cycleArc();
+    }
     for (const t of BUILDING_TYPES) {
       if (BUILDINGS[t].key === e.code) {
         this.selectBuild(t);
@@ -753,9 +763,30 @@ export class GameController {
     this.updatePreview();
   }
 
+  private arc: Arc = 'standard';
+
+  cycleArc(): void {
+    if (this.mode.kind !== 'nuke') return;
+    this.arc = ARCS[(ARCS.indexOf(this.arc) + 1) % ARCS.length];
+    this.mode = { ...this.mode, arc: this.arc };
+    this.set({ mode: this.mode });
+    sound.play('arc');
+    this.updatePreview();
+  }
+
+  confirmTouchAim(): void {
+    const { touchAim: tile, actions } = this.store.get();
+    const m = this.mode;
+    if (m.kind !== 'nuke' || tile < 0) return;
+    this.order({ kind: 'launch', type: m.type, tile, count: actions.salvo, arc: m.arc }, undefined, () => {
+      this.renderer.hoverTile = -1;
+      this.setMode({ kind: 'none' });
+    });
+  }
+
   selectNuke(n: NukeType): void {
     if (this.mode.kind === 'nuke' && this.mode.type === n) return this.setMode({ kind: 'none' });
-    this.setMode({ kind: 'nuke', type: n });
+    this.setMode({ kind: 'nuke', type: n, arc: this.arc });
   }
 
   private setMode(m: Mode): void {
@@ -763,7 +794,7 @@ export class GameController {
     this.routeTile = -1;
     this.renderer.seaPreview = null;
     if (m.kind === 'none') this.renderer.preview = { kind: 'none' };
-    this.set({ mode: m, modeWhy: '', voyageSeconds: null, tip: null });
+    this.set({ mode: m, touchAim: -1, modeWhy: '', voyageSeconds: null, tip: null });
   }
 
   respondAlliance(other: number, accept: boolean): void {
@@ -794,8 +825,16 @@ export class GameController {
     }
     if (m.kind === 'build') return this.order({ kind: 'build', type: m.type, tile }, BUILDINGS[m.type].name + ' en construction', clear);
     if (m.kind === 'nuke') {
+      if (this.touch) {
+        this.set({ touchAim: tile });
+        this.updatePreview();
+        return;
+      }
       const count = this.store.get().actions.salvo;
-      return this.order({ kind: 'launch', type: m.type, tile, count }, undefined, clear);
+      return this.order({ kind: 'launch', type: m.type, tile, count, arc: m.arc }, undefined, () => {
+        if (!shift) this.renderer.hoverTile = -1;
+        clear();
+      });
     }
     const target = g.owner[tile];
     if (target === g.human.id) {
@@ -936,7 +975,7 @@ export class GameController {
         const cost = nuke[n];
         add(img(nukeIconUrl(n, 20)), count > 1 ? d.name + ' ×' + count : d.name,
           costStr(cost.credits, cost.metal, cost.uranium), g.canLaunch(me, n, tile, count),
-          () => this.order({ kind: 'launch', type: n, tile, count }));
+          () => this.order({ kind: 'launch', type: n, tile, count, arc: this.arc }));
       }
     }
     this.set({ ctx: { x: sx, y: sy, info: this.tileInfo(tile), items }, tip: null });
@@ -1027,14 +1066,15 @@ export class GameController {
     const m = this.mode;
     if (m.kind !== 'none' && this.renderer.hoverTile >= 0)
       this.renderer.hoverTile = this.renderer.screenToTile(this.mouse.x, this.mouse.y);
-    const tile = this.renderer.hoverTile;
+    const pinned = this.store.get().touchAim;
+    const tile = m.kind === 'nuke' && pinned >= 0 ? pinned : this.renderer.hoverTile;
     const me = g.human.id;
     if (m.kind === 'fleet' && m.id !== undefined && !g.boats.some((b) => b.id === m.id && !b.returning)) return this.setMode({ kind: 'none' });
     if (m.kind === 'none' || tile < 0) {
       this.routeTile = -1;
       this.renderer.seaPreview = null;
       // Garder les portées visibles dès la sélection (y compris sur écran tactile).
-      this.renderer.preview = m.kind === 'nuke' ? { kind: 'nuke', tile: -1, radius: NUKES[m.type].radius, ok: false }
+      this.renderer.preview = m.kind === 'nuke' ? { ...m, count: this.store.get().actions.salvo, tile: -1, radius: NUKES[m.type].radius, ok: false }
         : m.kind === 'build' ? { kind: 'build', type: m.type, tile: -1, radius: BUILDINGS[m.type].radius ?? 0, ok: false }
         : { kind: 'none' };
       if (this.store.get().modeWhy || this.store.get().voyageSeconds) this.set({ modeWhy: '', voyageSeconds: null });
@@ -1065,7 +1105,7 @@ export class GameController {
       why = r.ok ? '' : (r.reason ?? 'Impossible ici');
     } else {
       const r = g.canLaunch(me, m.type, tile, this.store.get().actions.salvo);
-      this.renderer.preview = { kind: 'nuke', tile, radius: NUKES[m.type].radius, ok: r.ok };
+      this.renderer.preview = { ...m, count: this.store.get().actions.salvo, tile, radius: NUKES[m.type].radius, ok: r.ok };
       why = r.ok ? '' : (r.reason ?? 'Impossible');
     }
     const state = this.store.get();

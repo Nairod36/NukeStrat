@@ -23,12 +23,6 @@ function Info() {
       </span>
       <span>
         🚀 {t.missiles} en vol
-        {t.onMe ? (
-          <>
-            {' · '}
-            <b style={{ color: '#ff7043' }}>{t.onMe} sur vous !</b>
-          </>
-        ) : null}
       </span>
     </div>
   );

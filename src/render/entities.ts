@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { FlightTrails } from './trails';
+import { FlightTrails, flightCurve } from './trails';
 import { maxLevel } from '../game/upgrades';
 import { samReload, BATTERY_RANGE, BOAT_SPEED, BUILDING_TYPES, CARGO_SPEED, NUKES, SILO_COOLDOWN, SILO_HATCH_TICKS, TPS, Terrain } from '../game/constants';
 import type { BuildingType, NukeType } from '../game/constants';
 import type { Structure } from '../game/game';
-import type { EntityLayerApi, SceneCtx } from './api';
+import type { EntityLayerApi, Preview, SceneCtx } from './api';
 import { Effects } from './effects';
 import { siteCrane, animatePart, buildBoat, buildCargo, buildMissile, buildScaffold, buildStructureModels } from './models';
 import type { ModelDef, PartDef } from './models';
@@ -153,13 +153,14 @@ interface PartBatch {
   batch: Batch;
 }
 
-const MIN_PX_STRUCT = 18;
-const MAX_SC_STRUCT = 3.4;
-/** Étirement vertical des bâtiments : plus hauts qu'un conifère. */
-const VSTRETCH = 1.18;
-const MIN_PX_VESSEL = 19;
-const MAX_SC_VESSEL = 4.5;
-const MIN_PX_MISSILE = 28;
+// Même compensation de distance pour les bâtiments et les unités mobiles.
+// Leurs proportions restent stables de la vue du monde au gros plan.
+export function modelScale(zoom: number): number {
+  return clamp(8 / Math.max(0.05, zoom), 1, 3.8);
+}
+const VSTRETCH = 1.09;
+const paint = { tactical: 0xff932d, strategic: 0xe152ff, response: 0x13dfff };
+const lengths = { tactical: 1.23, strategic: 1.62, response: 0.94 };
 const SINK_TIME = 4;
 
 /** Bâtiments, navires, cargos, missiles et effets en 3D. */
@@ -178,8 +179,8 @@ export class EntityLayer implements EntityLayerApi {
   private cargoDef: ModelDef;
   private boatB: Batch[];
   private cargoB: Batch[];
-  private missDef: Record<NukeType, ModelDef>;
-  private missB: Record<NukeType, Batch[]>;
+  private missDef: Record<NukeType | 'response', ModelDef>;
+  private missB: Record<NukeType | 'response', Batch[]>;
   private siloMiss: Batch[];
   private gaugeGeo = new THREE.PlaneGeometry(1, 1);
   private gaugeMat = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide });
@@ -196,6 +197,8 @@ export class EntityLayer implements EntityLayerApi {
   private sinking: (VState & { u: number })[] = [];
   private missiles = new Map<number, MState>();
   private trails: FlightTrails;
+  private guides: FlightTrails;
+  private wakes: FlightTrails;
   private launchFlashes = new Set<number>();
   private mark = 0;
   private tgx: number[] = [];
@@ -209,6 +212,8 @@ export class EntityLayer implements EntityLayerApi {
     ctx.scene.add(this.group);
     this.fx = new Effects(ctx);
     this.trails = new FlightTrails(ctx.scene);
+    this.guides = new FlightTrails(ctx.scene, 'guide');
+    this.wakes = new FlightTrails(ctx.scene, 'wake');
     this.models = buildStructureModels();
     this.sparts = {} as Record<BuildingType, PartBatch[]>;
     for (const t of BUILDING_TYPES) {
@@ -227,9 +232,10 @@ export class EntityLayer implements EntityLayerApi {
     this.cargoDef = buildCargo();
     this.boatB = this.boatDef.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 16));
     this.cargoB = this.cargoDef.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 32));
-    this.missDef = { tactical: buildMissile('tactical'), strategic: buildMissile('strategic') };
+    this.missDef = { tactical: buildMissile('tactical'), strategic: buildMissile('strategic'), response: buildMissile('response') };
     this.missB = {
       tactical: this.missDef.tactical.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 8)),
+      response: this.missDef.response.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 8)),
       strategic: this.missDef.strategic.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 8)),
     };
     this.siloMiss = this.missDef.strategic.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 8));
@@ -296,7 +302,7 @@ export class EntityLayer implements EntityLayerApi {
 
   // ───────────────────────── mise à jour ─────────────────────────
 
-  update(interp: number, dt: number): void {
+  update(interp: number, dt: number, preview: Preview): void {
     const ctx = this.ctx;
     const time = ctx.time;
     dt = clamp(dt, 0, 0.25);
@@ -317,6 +323,7 @@ export class EntityLayer implements EntityLayerApi {
     }
     this.updateStructures(time, dt);
     this.updateVessels(interp, dt, time);
+    this.updateAim(preview);
     this.updateMissiles(interp, dt, time);
 
     this.fx.finish();
@@ -365,7 +372,7 @@ export class EntityLayer implements EntityLayerApi {
   }
 
   private structScale(type: BuildingType): number {
-    return clamp(MIN_PX_STRUCT / (Math.max(0.05, this.ctx.zoom) * this.models[type].size), 1, MAX_SC_STRUCT);
+    return modelScale(this.ctx.zoom) * (type === 'city' ? 1.08 : 1);
   }
 
   // ───────────────────────── structures ─────────────────────────
@@ -502,7 +509,8 @@ export class EntityLayer implements EntityLayerApi {
               oz = -Math.cos(st.aim) * recoil;
               break;
             case 'radar':
-              ry = time * (s.cooldown > 0 ? 0.7 : 2.2) + st.phase;
+              ry = Math.sin(time * 0.62 + st.phase) * 0.83;
+              oy = s.cooldown > 0 ? -0.12 : 0;
               break;
             case 'hatchL':
               rz = st.open * 1.45;
@@ -574,7 +582,7 @@ export class EntityLayer implements EntityLayerApi {
       const rise = clamp(st.open, 0, 1);
       if (rise > 0.05) {
         _q.setFromAxisAngle(_p.set(1, 0, 0), -Math.PI / 2);
-        const k = sc * (s.siloStock === 1 ? 1 : 0.84);
+        const k = sc * 0.66;
         const yy = gy + (-1 + 2.14 * THREE.MathUtils.smoothstep(rise, 0, 1)) * sc;
         for (let i = 0; i < s.siloStock; i++) {
           const x = (i - (s.siloStock - 1) / 2) * 0.39 * sc;
@@ -655,7 +663,9 @@ export class EntityLayer implements EntityLayerApi {
     for (const b of this.boatB) b.begin();
     for (const b of this.cargoB) b.begin();
 
+    this.wakes.begin(game.boats.length);
     this.syncVessels(this.boats, game.boats, false, interp, dt);
+    this.wakes.end();
     this.syncVessels(this.cargos, game.cargos, true, interp, dt);
 
     const sinkNow = this.sinking;
@@ -695,6 +705,17 @@ export class EntityLayer implements EntityLayerApi {
       const cz = (((c / w) | 0)) + 0.5;
       const x = ax + (cx - ax) * f;
       const z = az + (cz - az) * f;
+      if (!cargo && idx > 0.2) {
+        const scale = modelScale(this.ctx.zoom);
+        const length = Math.min(idx, 9 + scale * 2);
+        this.wakes.add(this.ctx.camera, 0.38 * scale, this.color(b.owner).getHex(), (t, out) => {
+          const at = Math.max(0, idx - length * (1 - t));
+          const n = Math.min(path.length - 2, Math.floor(at));
+          const u = path[n], v = path[n + 1], blend = at - n;
+          out.set(0.5 + u % w + (v % w - u % w) * blend, 0.08,
+            0.5 + Math.floor(u / w) + (Math.floor(v / w) - Math.floor(u / w)) * blend);
+        });
+      }
       // Cap : vers quelques pas devant, pour adoucir les angles du chemin.
       const la = Math.min(path.length - 1, idx + 1.2);
       const lk = Math.min(path.length - 2, Math.floor(la));
@@ -737,7 +758,7 @@ export class EntityLayer implements EntityLayerApi {
   private drawVessel(v: VState, time: number, sink: number, dt: number, smoking: boolean): void {
     const ctx = this.ctx;
     const def = v.cargo ? this.cargoDef : this.boatDef;
-    const sc = clamp((v.cargo ? MIN_PX_VESSEL : 27) / (Math.max(0.05, ctx.zoom) * def.size), 1, MAX_SC_VESSEL);
+    const sc = modelScale(ctx.zoom) * (v.cargo ? 0.59 : 0.74);
     v.sc = sc;
     _sph.center.set(v.x, 0.5, v.z);
     _sph.radius = def.size * sc * 0.6 + 2;
@@ -769,7 +790,7 @@ export class EntityLayer implements EntityLayerApi {
       while (v.wakeAcc >= step && n++ < 4) {
         v.wakeAcc -= step;
         const side = (n & 1 ? 1 : -1) * 0.12 * sc;
-        this.fx.foam.spawn(v.x - sx * half * 0.8 + sz * side, 0.09, v.z - sz * half * 0.8 - sx * side, sz * side * 1.5, 0, -sx * side * 1.5, 2.0, 0.45 * sc, 1.7 * sc, [1, 1, 1], [0.7, 0.85, 0.95], 0.5, 0);
+        this.fx.foam.spawn(v.x - sx * half * 0.8 + sz * side, 0.09, v.z - sz * half * 0.8 - sx * side, sz * side * 1.5, 0, -sx * side * 1.5, 2.0, 0.45 * sc, 1.7 * sc, [1, 1, 1], [0.7, 0.85, 0.95], v.cargo ? 0.45 : 0.16, 0);
       }
       if (v.wakeAcc > 3 * step) v.wakeAcc = 0;
     }
@@ -787,11 +808,26 @@ export class EntityLayer implements EntityLayerApi {
 
   // ───────────────────────── missiles ─────────────────────────
 
+  private updateAim(preview: Preview) {
+    const ctx = this.ctx;
+    const game = ctx.game;
+    this.guides.begin(preview.kind === 'nuke' ? preview.count : 0);
+    if (preview.kind !== 'nuke' || preview.tile < 0) return;
+    const { tile, count, type, ok, arc } = preview;
+    const sources = game.salvoSources(game.human.id, tile, count);
+    const tx = tile % game.w + 0.5, tz = Math.floor(tile / game.w) + 0.5;
+    for (const [i, source] of sources.entries()) {
+      const curve = flightCurve(ctx, source.x + 0.5, source.y + 0.5, tx, tz, arc, i - (sources.length - 1) / 2);
+      this.guides.add(ctx.camera, clamp(1.44 / ctx.zoom, 0.035, 2), ok ? paint[type] : 0xff6262, curve, ctx.time);
+    }
+    this.guides.end();
+  }
+
   private updateMissiles(interp: number, dt: number, time: number): void {
     const ctx = this.ctx;
     const game = ctx.game;
     const mark = this.mark;
-    for (const t of ['tactical', 'strategic'] as NukeType[]) for (const b of this.missB[t]) b.begin();
+    for (const t of ['tactical', 'strategic', 'response'] as const) for (const b of this.missB[t]) b.begin();
 
     this.trails.begin(game.missiles.length * 2);
     this.launchFlashes.clear();
@@ -805,21 +841,19 @@ export class EntityLayer implements EntityLayerApi {
       }
       st.seen = mark;
       st.dead = -1;
-      const peak = Math.min(60, 5 + m.dist * 0.2);
+      const heavy = m.type === 'strategic';
       const sx = m.sx + 0.5;
       const sz = m.sy + 0.5;
       const ex = m.tx + 0.5;
       const ez = m.ty + 0.5;
       const gS = Math.max(0, ctx.heightAt(sx, sz));
-      const gT = Math.max(0, ctx.heightAt(ex, ez));
-      // Séparer les traînées à l’écran tout en conservant les mêmes points de départ et d’arrivée.
-      const spread = (m.lane ?? 0) * clamp(18 / Math.max(0.1, ctx.zoom), 1.4, 6);
-      this.arc(f, sx, sz, ex, ez, gS, gT, peak, spread, _p);
+      const path = flightCurve(ctx, sx, sz, ex, ez, m.arc, m.lane);
+      path(f, _p);
       const x = _p.x;
       const y = _p.y;
       const z = _p.z;
       const f2 = f > 0.995 ? f - 0.005 : f + 0.005;
-      this.arc(f2, sx, sz, ex, ez, gS, gT, peak, spread, _s);
+      path(f2, _s);
       _d.copy(_s).sub(_p);
       if (f > 0.995) _d.negate();
       if (_d.lengthSq() < 1e-8) _d.set(0, 1, 0);
@@ -829,7 +863,7 @@ export class EntityLayer implements EntityLayerApi {
       st.z = z;
 
       const mdef = this.missDef[m.type];
-      const sc = clamp(MIN_PX_MISSILE / (Math.max(0.05, ctx.zoom) * mdef.size), 1, 4);
+      const sc = modelScale(ctx.zoom) * lengths[m.type] / mdef.size;
       _q.setFromUnitVectors(_z, _d);
       _m.compose(_p.set(x, y, z), _q, _s.set(sc, sc, sc));
       const col = this.color(m.owner);
@@ -837,11 +871,9 @@ export class EntityLayer implements EntityLayerApi {
       for (let i = 0; i < bs.length; i++) bs[i].push(_m, mdef.parts[i].team ? col : undefined);
 
       // Courbe de lumière stable pendant la pause, fumée plus diffuse en arrière.
-      const duration = Math.min(f, 42 / Math.max(1, m.dist));
-      const width = clamp(2.1 / ctx.zoom, 0.12, 1.6);
-      this.trails.add(ctx.camera, width, m.type === 'strategic' ? 0xff5736 : 0xff9827, (t, out) => {
-        this.arc(f - duration * (1 - t), sx, sz, ex, ez, gS, gT, peak, spread, out);
-      });
+      const duration = Math.min(f, (heavy ? 58 : 40) / Math.max(1, m.dist));
+      const width = clamp((heavy ? 3 : 2.1) / ctx.zoom, heavy ? 0.22 : 0.15, 1.5);
+      this.trails.add(ctx.camera, width, paint[m.type], (t, out) => path(f - duration * (1 - t), out));
       if (m.response) {
         const r = m.response;
         const u = clamp((game.tick + interp - r.start) / Math.max(1, r.end - r.start), 0, 1);
@@ -849,16 +881,16 @@ export class EntityLayer implements EntityLayerApi {
         const ay = Math.max(0, ctx.heightAt(ax, az)) + 1.8;
         const curve = (v: number, out: THREE.Vector3) => out.set(
           ax + (x - ax) * v, ay + (y - ay) * v + Math.sin(Math.PI * v) * 4, az + (z - az) * v);
-        this.trails.add(ctx.camera, width * 1.15, 0x19caff, (t, out) => curve(u * t, out));
+        this.trails.add(ctx.camera, clamp(2 / ctx.zoom, 0.12, 1.3), paint.response, (t, out) => curve(u * t, out));
         curve(u, _p);
         curve(u + 0.01, _s);
         _q.setFromUnitVectors(_z, _s.sub(_p).normalize());
-        const scale = clamp(7.5 / ctx.zoom, 0.65, 3.5);
+        const scale = modelScale(ctx.zoom) * lengths.response / this.missDef.response.size;
         _m.compose(_p, _q, _s.setScalar(scale));
         const team = this.color(r.owner);
-        for (let i = 0; i < this.missB.tactical.length; i++)
-          this.missB.tactical[i].push(_m, this.missDef.tactical.parts[i].team ? team : undefined);
-        this.fx.fire.put(_p.x, _p.y, _p.z, 3.4 * scale, 0.01, 0.56, 1, 0.85);
+        for (let i = 0; i < this.missB.response.length; i++)
+          this.missB.response[i].push(_m, this.missDef.response.parts[i].team ? team : undefined);
+        this.fx.fire.put(_p.x, _p.y, _p.z, 2.3 * scale, 0.01, 0.65, 1, 0.79);
       }
       // Départ : souffle au pied du silo.
       if (!st.born) {
@@ -881,7 +913,7 @@ export class EntityLayer implements EntityLayerApi {
       const tz = z - _d.z * mdef.size * 0.5 * sc;
       const fl = 1 + 0.25 * Math.sin(time * 40 + m.id);
       const intensity = 0.2 + 0.8 * THREE.MathUtils.smoothstep(f, 0, 0.09);
-      this.fx.fire.put(tx, ty, tz, 1.5 * sc * fl, 1, 0.65, 0.22, 0.95 * intensity);
+      this.fx.fire.put(tx, ty, tz, (heavy ? 2.55 : 1.82) * sc * fl, 1, heavy ? 0.13 : 0.56, heavy ? 1 : 0.08, 0.95 * intensity);
       this.fx.fire.put(tx - _d.x * 0.5 * sc, ty - _d.y * 0.5 * sc, tz - _d.z * 0.5 * sc, 0.9 * sc, 1, 0.95, 0.8, 0.9 * intensity);
       const dxp = tx - st.px;
       const dyp = ty - st.py;
@@ -896,7 +928,7 @@ export class EntityLayer implements EntityLayerApi {
           st.trailAcc -= spacing;
           const k = 1 - (st.trailAcc + 0) / Math.max(total, 1e-6);
           const kk = clamp(k, 0, 1);
-          this.fx.smoke.spawn(st.px + dxp * kk, st.py + dyp * kk, st.pz + dzp * kk, (Math.random() - 0.5) * 0.3, 0.15, (Math.random() - 0.5) * 0.3, 2.1, 0.38 * sc, 1.65 * sc, [0.95, 0.93, 0.9], [0.55, 0.55, 0.56], 0.5, 0.4);
+          this.fx.smoke.spawn(st.px + dxp * kk, st.py + dyp * kk, st.pz + dzp * kk, (Math.random() - 0.5) * 0.3, 0.15, (Math.random() - 0.5) * 0.3, heavy ? 2.7 : 1.9, 0.38 * sc, (heavy ? 1.9 : 1.35) * sc, heavy ? [1, 0.74, 0.99] : [1, 0.86, 0.64], [0.55, 0.55, 0.56], 0.41, 0.4);
         }
       } else st.trailAcc = 0;
       st.px = tx; st.py = ty; st.pz = tz;
@@ -909,19 +941,9 @@ export class EntityLayer implements EntityLayerApi {
       if (st.dead < 0) st.dead = now;
       else if (now - st.dead > 1.5 || now < st.dead) this.missiles.delete(id);
     }
-    for (const t of ['tactical', 'strategic'] as NukeType[]) for (const b of this.missB[t]) b.end();
+    for (const t of ['tactical', 'strategic', 'response'] as const) for (const b of this.missB[t]) b.end();
   }
 
-  /** Point de la trajectoire balistique à l'avancement f (écrit dans `out`). */
-  private arc(f: number, sx: number, sz: number, ex: number, ez: number, gS: number, gT: number, peak: number, spread: number, out: THREE.Vector3): void {
-    const x = sx + (ex - sx) * f;
-    const z = sz + (ez - sz) * f;
-    const base = gS + (gT - gS) * f;
-    const a = Math.sin(Math.PI * f);
-    const h = base + peak * Math.pow(Math.max(0, a), 0.8);
-    const ground = Math.max(0, this.ctx.heightAt(x, z)) + 0.8;
-    out.set(x, Math.max(h, ground), z).addScaledVector(_right, a * spread);
-  }
 
   // ───────────────────────── fin ─────────────────────────
 
@@ -934,14 +956,16 @@ export class EntityLayer implements EntityLayerApi {
     for (const geo of this.craneGeo) geo.dispose();
     this.scaffold.dispose();
     this.scaffoldGeo.dispose();
-    for (const b of [...this.boatB, ...this.cargoB, ...this.missB.tactical, ...this.missB.strategic, ...this.siloMiss]) b.dispose();
-    for (const d of [this.boatDef, this.cargoDef, this.missDef.tactical, this.missDef.strategic]) for (const p of d.parts) p.geo.dispose();
+    for (const b of [...this.boatB, ...this.cargoB, ...this.missB.tactical, ...this.missB.strategic, ...this.missB.response, ...this.siloMiss]) b.dispose();
+    for (const d of [this.boatDef, this.cargoDef, this.missDef.tactical, this.missDef.strategic, this.missDef.response]) for (const p of d.parts) p.geo.dispose();
     this.gaugeBg.dispose();
     this.gaugeFg.dispose();
     this.gaugeGeo.dispose();
     for (const m of this.allMats) m.dispose();
     this.fx.dispose();
     this.trails.dispose();
+    this.guides.dispose();
+    this.wakes.dispose();
     this.ctx.scene.remove(this.group);
     this.sstate.clear();
     this.boats.clear();

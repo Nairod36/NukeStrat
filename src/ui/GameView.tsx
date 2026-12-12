@@ -11,7 +11,7 @@ import { OperationMarkers } from './hud/Operations';
 import { ResourcePanel } from './hud/ResourcePanel';
 import { RightColumn } from './hud/RightColumn';
 import { TopBar } from './hud/TopBar';
-import { ModeBox, SpawnBox } from './hud/TopBox';
+import { Incoming, ModeBox, SpawnBox } from './hud/TopBox';
 
 const css = (c: [number, number, number]) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
 
@@ -54,6 +54,7 @@ export function GameView({ opts, dev, session }: Launch) {
             <div id="topcenter">
               <TopBar />
               <Objectives />
+              <Incoming />
               <ModeBox />
               <SpawnBox />
             </div>

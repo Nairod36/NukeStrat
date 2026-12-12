@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { Version } from '../Version';
 import { HelpBody, KeysList } from '../help';
 import { useCtl, useUi } from './context';
 
@@ -24,6 +25,7 @@ export const PauseMenu = memo(function PauseMenu() {
             Menu principal
           </button>
         </div>
+        <Version />
         <h3>Contrôles</h3>
         <KeysList compact />
       </div>

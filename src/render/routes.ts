@@ -77,7 +77,7 @@ export class SeaRoutes {
       hull.visible = true;
       const p = game.boatPos({ path, pos });
       hull.position.set(p.x + 0.5, 0.2, p.y + 0.5);
-      hull.scale.setScalar(Math.max(1.7, 13 / this.ctx.zoom));
+      hull.scale.setScalar(Math.max(0.93, 8.5 / this.ctx.zoom));
     }
   }
 

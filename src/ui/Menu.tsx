@@ -8,6 +8,7 @@ import { HelpBody } from './help';
 import { Horizon } from './Horizon';
 import { Icon } from './MenuIcon';
 import { Directory, MapPreview, WaitingRoom, css, difficulties } from './RoomPanel';
+import { Version } from './Version';
 import { SoundControl } from './SoundControl';
 import { Showcase } from './Showcase';
 import { roomCode, useDirectory, useRoom } from './rooms';
@@ -107,10 +108,12 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
   return <main id="menu" ref={menu}>
     <header className="command-head">
       <div className="menu-width">
-        <h1><svg viewBox="0 0 64 64" aria-hidden="true">
+        <div className="brand"><h1><svg viewBox="0 0 64 64" aria-hidden="true">
           <circle cx="32" cy="32" r="6" />
           {[0, 120, 240].map((a) => <path key={a} transform={`rotate(${a} 32 32)`} d="M37 40.66 L47 58 A30 30 0 0 1 17 58 L27 40.66 A10 10 0 0 0 37 40.66 Z" />)}
         </svg>NUKE<span>STRAT</span></h1>
+          <Version menu={!waiting && !mode} />
+        </div>
         <nav aria-label="Menu principal">{tabs.map(([v, icon, label]) =>
           <button key={v} disabled={waiting && v !== 'home'} aria-pressed={tab === v}
             onClick={() => { setTab(v); setError(''); }}>

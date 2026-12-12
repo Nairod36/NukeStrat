@@ -1,7 +1,7 @@
 /** Synthèse locale. Aucun son ne participe au déroulement de la simulation. */
-type Cue = 'click' | 'fail' | 'build' | 'complete' | 'trade' | 'sail' | 'launch' | 'alert'
+type Cue = 'click' | 'fail' | 'build' | 'complete' | 'trade' | 'sail' | 'launch' | 'launchH' | 'arc' | 'impactH' | 'alert'
   | 'response' | 'intercept' | 'impact' | 'win' | 'loss' | 'march' | 'arrival';
-export const levels = { master: 56, effects: 80, interface: 55, music: 24 };
+export const levels = { master: 56, effects: 80, alerts: 85, interface: 55, music: 24 };
 export type Channel = keyof typeof levels;
 const key = 'nukestrat.audio.v1';
 
@@ -27,7 +27,7 @@ function mixer(c: AudioContext) {
   const noise = c.createBuffer(1, 2 * c.sampleRate, c.sampleRate);
   const samples = noise.getChannelData(0);
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-  return { c, master, effects: bus(), interface: bus(), music: bus(), noise };
+  return { c, master, effects: bus(), alerts: bus(), interface: bus(), music: bus(), noise };
 }
 
 class Sound {
@@ -102,6 +102,7 @@ class Sound {
       events.abort();
       clearInterval(timer);
       void this.mix?.c.close().catch(() => {});
+      this.last.clear();
       this.mix = undefined;
     };
   }
@@ -155,7 +156,7 @@ class Sound {
     const m = this.mix;
     if (!m || this.settings.muted || document.hidden || m.c.state === 'closed') return;
     const now = m.c.currentTime;
-    if (now - (this.last.get(cue) ?? -1) < (cue === 'click' ? 0.04 : 0.18)) return;
+    if (now - (this.last.get(cue) ?? -Infinity) < (cue === 'click' ? 0.04 : cue === 'alert' ? 1.65 : 0.18)) return;
     this.last.set(cue, now);
     const fx = m.effects;
     const notes = (seq: number[], time = 0.09) => seq.forEach((f, i) =>
@@ -170,7 +171,27 @@ class Sound {
       case 'sail': this.tone(fx, 3800, 170, 1.3, 0.18, 0, 'noise'); notes([196, 293.66], 0.18); break;
       case 'arrival': notes([293.66, 440, 587]); break;
       case 'launch': this.tone(fx, 380, 4100, 1.24, 0.38, 0, 'noise'); this.tone(fx, 74, 378, 1.1, 0.3); break;
-      case 'alert': notes([660, 440, 660, 440], 0.19); break;
+      case 'arc': this.tone(m.interface, 540, 940, 0.16, 0.16, 0, 'triangle'); break;
+      case 'launchH':
+        this.tone(fx, 93, 39, 0.66, 0.55);
+        this.tone(fx, 100, 520, 1.35, 0.22, 0.07, 'triangle');
+        this.tone(fx, 520, 3600, 1.6, 0.48, 0.09, 'noise');
+        break;
+      case 'alert':
+        // Un motif montant puis descendant par salve, sur son propre canal.
+        for (const t of [0, 0.78]) {
+          this.tone(m.alerts, 405, 846, 0.58, 0.32, t, 'triangle');
+          this.tone(m.alerts, 835, 394, 0.46, 0.23, t + 0.37, 'triangle');
+          this.tone(m.alerts, 207, 412, 0.52, 0.17, t);
+        }
+        break;
+      case 'impactH':
+        this.tone(fx, 3700, 180, 0.46, 0.38, 0, 'noise');
+        this.tone(fx, 124, 32, 2.45, 0.62, 0.06);
+        this.tone(fx, 1800, 96, 1.95, 0.62, 0.11, 'noise');
+        this.tone(fx, 95, 37, 1.65, 0.42, 0.62, 'triangle');
+        this.tone(fx, 820, 40, 1.92, 0.48, 0.84, 'noise');
+        break;
       case 'response': this.tone(fx, 350, 1400, 0.46, 0.15, 0, 'triangle'); break;
       case 'intercept': this.tone(fx, 5100, 220, 0.56, 0.37, 0, 'noise'); notes([987, 659]); break;
       case 'impact': this.tone(fx, 153, 32, 1.65, 0.52); this.tone(fx, 2700, 70, 1.95, 0.58, 0, 'noise'); break;

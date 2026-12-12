@@ -247,6 +247,16 @@ export class Renderer implements RendererApi {
     this.rig.update();
   }
 
+  viewport() {
+    const r = this.rig;
+    const { left, top, right, bottom } = r.insets;
+    const x = r.width - right, y = r.height - bottom;
+    return [[left, top], [x, top], [x, y], [left, y]].map(([u, v]) => {
+      const p = r.groundAt(u, v, r.target.y) ?? r.target;
+      return { x: p.x, z: p.z };
+    });
+  }
+
   tileToScreen(tile: number): { x: number; y: number } | null {
     if (tile < 0 || tile >= this.game.N) return null;
     const x = tile % this.game.w + 0.5;
@@ -370,7 +380,7 @@ export class Renderer implements RendererApi {
     const pv = this.preview;
     if (pv.kind === 'none' || pv.tile < 0) u.uPrev.value.set(0, 0, 0, 0);
     else {
-      u.uPrev.value.set((pv.tile % g.w) + 0.5, ((pv.tile / g.w) | 0) + 0.5, pv.radius, pv.kind === 'build' ? 1 : 2);
+      u.uPrev.value.set((pv.tile % g.w) + 0.5, ((pv.tile / g.w) | 0) + 0.5, pv.radius, pv.kind === 'build' ? 1 : pv.type === 'strategic' ? 3 : 2);
       u.uPrevOk.value = pv.ok ? 1 : 0;
     }
     this.updateZones();
@@ -387,7 +397,7 @@ export class Renderer implements RendererApi {
     // Une erreur dans le calque d'entités ne doit pas noircir la carte : on la signale une fois par message
     // (console et `window.__errs`, lu par les captures) et on réessaie à l'image suivante.
     try {
-      this.entities.update(interp, dt);
+      this.entities.update(interp, dt, pv);
     } catch (e) {
       const msg = `EntityLayer.update : ${e instanceof Error ? e.message : String(e)}`;
       if (!this.entityErrors.has(msg)) {

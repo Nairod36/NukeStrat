@@ -113,6 +113,7 @@ test('impact fictif, perte de ville, effectifs réduits et relief durable', () =
   g.startPlay();
   const p = g.human;
   const t = p.spawnTile;
+  g.map.elev[t] = 0.55; // Une ville en hauteur conserve un cratère sec.
   assert.ok(g.build(1, 'city', t).ok);
   for (let i = 0; i < g.N && p.tiles < 500; i++) if (g.isLand(i) && !g.owner[i]) g.setOwner(i, 1);
   run(g, 100);

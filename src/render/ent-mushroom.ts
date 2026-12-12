@@ -79,7 +79,7 @@ void main() {
 
 const BODY_FRAG = /* glsl */ `
 uniform vec3 uSun, uBase;
-uniform float uHeat, uAlpha, uGlow, uDet, uT, uBreak;
+uniform float uHeat, uAlpha, uGlow, uDet, uT, uBreak, uHeavy;
 varying vec3 vN;
 varying vec3 vW;
 varying float vNoise;
@@ -101,6 +101,11 @@ void main() {
   vec3 c2 = vec3(1.0, 0.36, 0.06);
   vec3 c3 = vec3(1.0, 0.72, 0.2);
   vec3 c4 = vec3(1.0, 0.94, 0.7);
+  float ion = uHeavy * (1.0 - smoothstep(0.9, 3.0, uT));
+  c1 = mix(c1, vec3(0.35, 0.02, 0.42), ion);
+  c2 = mix(c2, vec3(1.0, 0.14, 0.54), ion);
+  c3 = mix(c3, vec3(1.0, 0.65, 0.9), ion);
+  c4 = mix(c4, vec3(0.89, 0.95, 1.0), ion);
   vec3 fire = hot < 0.4 ? mix(c1, c2, hot / 0.4) : hot < 0.8 ? mix(c2, c3, (hot - 0.4) / 0.4) : mix(c3, c4, min(1.0, (hot - 0.8) / 0.45));
   vec3 col = mix(smokeC, fire * (1.0 + uGlow), smoothstep(0.1, 0.42, hot));
   float a = uAlpha * smoothstep(0.03, 0.55, fres) * (0.8 + 0.3 * nz) * (1.0 + uBreak * (nz - 0.55) * 3.0);
@@ -154,7 +159,7 @@ function bodyMaterial(mode: Mode, sun: THREE.Vector3, seed: number): THREE.Shade
       uH: { value: 1 }, uR0: { value: 1 }, uFlare: { value: 1 },
       uMaj: { value: 1 }, uTube: { value: 0.4 }, uSquash: { value: 1 }, uRoll: { value: 0 },
       uSun: { value: sun }, uBase: { value: new THREE.Color(0.3, 0.26, 0.23) },
-      uHeat: { value: 1 }, uAlpha: { value: 1 }, uGlow: { value: 0 }, uDet: { value: 0.3 }, uBreak: { value: 0 },
+      uHeavy: { value: 0 }, uHeat: { value: 1 }, uAlpha: { value: 1 }, uGlow: { value: 0 }, uDet: { value: 0.3 }, uBreak: { value: 0 },
     },
     transparent: true,
     depthWrite: true,
@@ -329,6 +334,7 @@ export class Mushroom {
     this.gy = gy;
     this.R = R;
     this.strat = strat;
+    for (const m of this.mats) m.uniforms.uHeavy.value = strat ? 1 : 0;
     this.ts = strat ? 1 : 0.72;
     this.dur = 7.4 * this.ts;
     this.accDust = this.accSkirt = this.accPuff = this.accEmber = 0;
@@ -444,7 +450,7 @@ export class Mushroom {
     const gA = (1 - sstep(0.4, 3.4, tn)) * (tn < 0.08 ? tn / 0.08 : 1);
     this.glow.mesh.visible = gA > 0.01;
     this.glow.mat.uniforms.uAlpha.value = gA * 0.8;
-    (this.glow.mat.uniforms.uColor.value as THREE.Color).setRGB(1, 0.5 + 0.2 * (1 - heat), 0.14);
+    (this.glow.mat.uniforms.uColor.value as THREE.Color).setRGB(1, this.strat ? 0.28 : 0.5 + 0.2 * (1 - heat), this.strat ? 0.89 : 0.14);
     this.glow.set(x, z, 0, R * (0.35 + 0.5 * easeOut(tn / 1.6)), 0.12, hf);
     const sr = R * 1.02 * easeOut(tn / 2.5, 2.0);
     const sw = R * (0.36 - 0.2 * sstep(0, 3, tn));
@@ -452,7 +458,7 @@ export class Mushroom {
     this.shock.mesh.visible = sA > 0.01 && sr > 0.3;
     this.shock.mat.uniforms.uAlpha.value = sA * 0.9;
     const sh = (1 - sstep(0, 2.4, tn)) * 0.3;
-    (this.shock.mat.uniforms.uColor.value as THREE.Color).setRGB(0.95, 0.78 + 0.15 * (1 - sh), 0.55 + 0.35 * (1 - sh));
+    (this.shock.mat.uniforms.uColor.value as THREE.Color).setRGB(0.95, 0.78 + 0.15 * (1 - sh), this.strat ? 1 : 0.55 + 0.35 * (1 - sh));
     if (this.shock.mesh.visible) this.shock.set(x, z, Math.max(0, sr - sw), sr, 0.2, hf);
 
     this.emit(dt, tn, rH, yc, heat, sr, fadeOut);
