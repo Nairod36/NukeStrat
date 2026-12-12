@@ -1,5 +1,5 @@
 import {
-  ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, BUILDING_TYPES, MARKET, MARKET_MAX_QTY, MARKET_RES, NUKES, NUKE_TYPES, TPS,
+  ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, BUILDING_TYPES, MARKET, MARKET_MAX_QTY, MARKET_RES, NUKE_TYPES, TPS, nukeCost,
 } from '../game/constants';
 import type { MarketRes } from '../game/constants';
 import type { Game } from '../game/game';
@@ -173,11 +173,13 @@ export function buildSpawn(g: Game): SpawnSlice {
   return { active: g.phase === 'spawn', spawned: g.human.spawned, secs: Math.ceil(g.spawnTicks / TPS) };
 }
 
-export function buildActions(g: Game): ActionsSlice {
+export function buildActions(g: Game, salvo = 1): ActionsSlice {
   const h = g.human;
   const me = h.id;
   const play = g.phase === 'play';
-  const silo = g.hasSilo(me);
+  const { ready, capacity, reload } = g.siloStatus(me);
+  const stock = { ready, capacity, reloadSeconds: Math.ceil(reload / TPS) };
+  if (!capacity) salvo = 1;
   const build: Record<string, ActionInfo> = {};
   for (const t of BUILDING_TYPES) {
     const c = g.buildCost(me, t);
@@ -186,15 +188,18 @@ export function buildActions(g: Game): ActionsSlice {
   }
   const nuke: Record<string, ActionInfo> = {};
   for (const n of NUKE_TYPES) {
-    const d = NUKES[n];
-    const why = !play
-      ? 'La partie n\'a pas commencé'
-      : !silo
-        ? 'Silo requis'
-        : h.credits < d.credits ? 'Crédits insuffisants' : h.metal < d.metal ? 'Métal insuffisant' : h.uranium < d.uranium ? 'Uranium insuffisant' : '';
-    nuke[n] = { credits: d.credits, metal: d.metal, uranium: d.uranium, disabled: !!why, why };
+    const cost = nukeCost(n, salvo);
+    let why = '';
+    if (!play) why = 'La partie n’a pas commencé';
+    else if (!capacity) why = 'Silo requis';
+    else if (!ready) why = 'Silos en rechargement';
+    else if (ready < salvo) why = 'Pas assez de tirs disponibles';
+    else if (h.credits < cost.credits) why = 'Crédits insuffisants';
+    else if (h.metal < cost.metal) why = 'Métal insuffisant';
+    else if (h.uranium < cost.uranium) why = 'Uranium insuffisant';
+    nuke[n] = { ...cost, disabled: !!why, why };
   }
-  return { play, hasSilo: silo, build, nuke };
+  return { play, salvo, stock, build, nuke };
 }
 
 /** Plus grande quantité achetable (≤ MARKET_MAX_QTY) avec les crédits disponibles. */

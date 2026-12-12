@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import {
   ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, BATTERY_RANGE, BOAT_MIN_TROOPS, BUILDINGS, BUILDING_TYPES,
   CARGO_LOOT, ELIMINATION_LOOT, MARKET_FEE, MARKET_FEE_PORT, MAP_TYPES, MAX_ALLIES, MAX_BOATS, NUKES, NUKE_TYPES, SHELTER_RADIUS,
-  TRAITOR_SECONDS,
+  SILO_CAPACITY, SILO_COOLDOWN, TPS, TRAITOR_SECONDS,
 } from '../game/constants';
 import type { BuildingType } from '../game/constants';
 import { buildingIconUrl, miscIconUrl, nukeIconUrl } from '../render/icons';
@@ -193,7 +193,9 @@ export function HelpBody() {
       <article className="h-card">
         <h3>☢️ Nucléaire</h3>
         <p>
-          Un <b>silo</b> permet de lancer des bombes ; les <b>défenses antimissiles</b> peuvent les intercepter.
+          Chaque <b>silo</b> dispose de {SILO_CAPACITY} tirs et en récupère un toutes les {SILO_COOLDOWN / TPS} s.
+          Choisissez la taille de la <b>salve</b> avant de cliquer sur la cible. Le prix affiché couvre toute la salve.
+          Maintenez <b>Maj</b> pour viser plusieurs cases à la suite. Les défenses antimissiles peuvent intercepter les missiles.
         </p>
         <ul className="h-list">
           {NUKE_TYPES.map((n) => {
@@ -204,7 +206,7 @@ export function HelpBody() {
                 <div>
                   <b>{d.name}</b> {kbd(d.key.toUpperCase())}
                   <br />
-                  <span>{d.desc}</span>
+                  <span>Rayon de {d.radius} cases. {d.desc}</span>
                 </div>
               </li>
             );

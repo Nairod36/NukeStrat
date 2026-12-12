@@ -41,6 +41,12 @@ export interface BuildingDef {
   radius?: number;
 }
 
+export const SILO_CAPACITY = 3;
+export const SILO_COOLDOWN = 10 * TPS;
+export function validSalvo(n: number): boolean {
+  return Number.isInteger(n) && n >= 1 && n <= SILO_CAPACITY;
+}
+
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   city: {
     type: 'city', name: 'Ville', icon: '🏙️', credits: 1500, metal: 40, escalation: 0.6, time: 8,
@@ -60,7 +66,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   silo: {
     type: 'silo', name: 'Silo nucléaire', icon: '🚀', credits: 3500, metal: 200, escalation: 0.5, time: 15,
-    key: 'Digit9', hotkey: '9', desc: 'Lance les bombes A et H. Recharge 10 s entre deux tirs. Détruit par une frappe proche.',
+    key: 'Digit9', hotkey: '9', desc: `Jusqu’à ${SILO_CAPACITY} tirs immédiats, A ou H. Récupère un tir toutes les ${SILO_COOLDOWN / TPS} s. Détruit par une frappe proche.`,
   },
   shelter: {
     type: 'shelter', name: 'Abri antiatomique', icon: '🛖', credits: 2000, metal: 120, escalation: 0.4, time: 12,
@@ -110,21 +116,25 @@ export interface NukeDef {
 
 export const NUKES: Record<NukeType, NukeDef> = {
   tactical: {
-    type: 'tactical', name: 'Bombe A', icon: '💣', credits: 5000, metal: 0, uranium: 25, radius: 9, speed: 30,
+    type: 'tactical', name: 'Bombe A', icon: '💣', credits: 5000, metal: 0, uranium: 25, radius: 13, speed: 30,
     radiation: 0.8, winter: 1, shock: 0.03, intercept: 0.45, key: 'a',
-    desc: 'Rayon 9. Rase la zone et l\'irradie.',
+    desc: 'Rase la zone et l\'irradie.',
   },
   strategic: {
-    type: 'strategic', name: 'Bombe H', icon: '☢️', credits: 14000, metal: 50, uranium: 100, radius: 20, speed: 22,
+    type: 'strategic', name: 'Bombe H', icon: '☢️', credits: 14000, metal: 50, uranium: 100, radius: 28, speed: 22,
     radiation: 1, winter: 4, shock: 0.1, intercept: 0.3, key: 'z',
-    desc: 'Rayon 20. Dévastatrice, fort impact sur l\'hiver nucléaire.',
+    desc: 'Dévastatrice, fort impact sur l\'hiver nucléaire.',
   },
 };
+
+export function nukeCost(type: NukeType, count: number) {
+  const d = NUKES[type];
+  return { credits: count * d.credits, metal: count * d.metal, uranium: count * d.uranium };
+}
 
 export const NUKE_TYPES: NukeType[] = ['tactical', 'strategic'];
 
 // Paramètres divers
-export const SILO_COOLDOWN = 10 * TPS;
 /** Durée (ticks) pendant laquelle la trappe du silo reste ouverte après un tir. */
 export const SILO_HATCH_TICKS = 2 * TPS;
 export const AMD_RELOAD = 8 * TPS;

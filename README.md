@@ -2,7 +2,7 @@
 
 Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoignez un salon public ou privé avec trois autres joueurs. Gagnez par conquête ou en gardant la majorité des relais.
 
-Le menu permet de faire tourner les neuf maquettes Three.js et de comparer leurs trois niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
+Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs trois niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
 ## Lancer
 
@@ -74,8 +74,9 @@ location = /play {
 - **Port** : sur la côte d'une mer assez grande. Il envoie régulièrement un cargo vers un autre port ; à l'arrivée, les deux ports sont payés, d'autant plus que la route est longue, et davantage entre alliés. Une batterie côtière ennemie peut couler un cargo et empocher une partie de sa cargaison.
 - **Marché mondial** (`M`) : achat et vente de métal et d'uranium. Le cours glisse avec les échanges de tout le monde (les IA commercent aussi) puis revient vers son prix de base. Taxe de 25 %, réduite à 10 % avec un port.
 - **Butin** : éliminer une nation rapporte la moitié de ses réserves.
-- **Silo nucléaire** : lance les bombes. Sa trappe montre son état : chantier, missile prêt (margelle rayée), trappe fumante juste après un tir, puis anneau de rechargement.
-- **Bombes** (silo requis) : Bombe A (rayon 9), Bombe H (rayon 20). Elles rasent les bâtiments, tuent des troupes et irradient la zone. Les défenses antimissiles peuvent les intercepter en vol.
+- **Silo nucléaire** — Chaque silo terminé offre trois tirs immédiats et récupère un tir toutes les 10 secondes. Le compteur affiche le stock cumulé et le délai avant le prochain tir récupéré.
+- **Salve** — Choisissez ×1, ×2 ou ×3, puis la bombe et la cible. Tous les missiles de la salve partent au même instant vers cette case. Les prix affichés couvrent toute la salve. Les silos les plus proches participent selon leur stock. Pour viser plusieurs cases, choisissez ×1 et maintenez Maj en cliquant sur les cases successives.
+- **Bombes** — Le rayon de la bombe A est de 13 cases et celui de la bombe H de 28 cases. Elles rasent les bâtiments, tuent des troupes et irradient la zone. Les défenses antimissiles peuvent les intercepter en vol.
 - **Abri antiatomique** : dans son rayon (10), le territoire résiste aux explosions et la population perd deux fois moins de troupes. Il ne tombe que sous une frappe très proche, ajoute +500 troupes max et atténue l'hiver nucléaire.
 - **Batterie côtière** : à 3 cases de la mer au plus. Elle canonne toutes les 2 s le navire non allié le plus proche à portée (16) et peut le couler.
 - **Alliances** : clic droit sur une nation → « Proposer une alliance ». Les demandes reçues s'acceptent ou se refusent dans le panneau Diplomatie (30 s pour répondre). Une alliance dure 5 min, se prolonge dans la dernière minute, et on ne peut ni attaquer ni bombarder un allié. Deux alliés au plus. Rompre une alliance (ou bombarder un allié) fait de vous un traître pendant 2 min : les IA s'en souviennent.
@@ -99,6 +100,20 @@ location = /play {
 | Pause / vitesse | `P`, boutons 1× 2× 4× |
 | Centrer sur soi / vue d'ensemble | `Espace` / `F` ou `0` |
 | Annuler l'action en cours, sinon menu pause | `Échap` |
+
+## Maquettes 3D
+
+Le fichier `art/NukeStrat.blend` contient les neuf bâtiments. Chaque collection regroupe le corps principal, les pièces de couleur nationale, les éléments animés et les extensions des niveaux II et III. La collection Studio sert uniquement au rendu F12.
+
+Conservez les origines des pièces mobiles et les propriétés personnalisées `part` et `size`. Après avoir enregistré vos modifications dans Blender, exportez les maillages depuis la racine du dépôt avec Blender 4.3.
+
+```bash
+blender -b art/NukeStrat.blend --python-exit-code 1 -P art/export.py
+npm test
+npm run build
+```
+
+L’export produit `src/render/assets/buildings.json` avec des sommets indexés et des ombres de contact. Le menu et la carte partagent cet export. Blender est seulement nécessaire pour régénérer les maquettes. Le script `art/buildings.py` permet de recréer la scène initiale. Il écrase le fichier de travail, pensez à faire une copie des retouches manuelles avant de le lancer.
 
 ## Architecture
 

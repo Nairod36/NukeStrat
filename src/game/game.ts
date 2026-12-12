@@ -4,8 +4,8 @@ import {
   BATTERY_RANGE, BATTERY_RELOAD, BOAT_MIN_TROOPS, BOAT_SPEED, BOT_NAMES, BUILDINGS, CARGO_ALLY_MUL, CARGO_BASE, CARGO_DEST_SHARE,
   CARGO_HP, CARGO_LOOT, CARGO_MAX_DIST, CARGO_OWN_MUL, CARGO_PER_TILE, CARGO_SPEED, ELIMINATION_LOOT, LANDING_COST_MUL, MARKET,
   MARKET_FEE, MARKET_FEE_PORT, MARKET_HISTORY, MARKET_MAX_QTY, MARKET_RES, MAX_ALLIES, MAX_BOATS, NUKES, OIL_RADIUS, OIL_YIELD,
-  PLAYER_COLORS, PORT_COAST_DIST, PORT_INTERVAL, PORT_MIN_SEA, Res, SHELTER_HARDNESS, SHELTER_RADIUS, SILO_COOLDOWN, SPAWN_RADIUS,
-  SPAWN_SECONDS, TERRAIN_COST, TPS, TRAITOR_SECONDS, Terrain,
+  PLAYER_COLORS, PORT_COAST_DIST, PORT_INTERVAL, PORT_MIN_SEA, Res, SHELTER_HARDNESS, SHELTER_RADIUS, SILO_CAPACITY, SILO_COOLDOWN,
+  SPAWN_RADIUS, SPAWN_SECONDS, TERRAIN_COST, TPS, TRAITOR_SECONDS, Terrain, nukeCost, validSalvo,
 } from './constants';
 import type { BuildingType, Difficulty, MapType, MarketRes, NukeType } from './constants';
 import { generateMap } from './map';
@@ -28,7 +28,9 @@ export interface Structure {
   level: number;
   upgrade: number | null; // progression du niveau suivant, le niveau courant reste actif
   progress: number; // 0..1 (construction)
-  cooldown: number; // ticks
+  cooldown: number; // ticks avant la prochaine recharge
+  siloStock: number;
+  lastLaunch: number | null;
   yieldMetal: number;
   yieldUranium: number;
   /** Crédits par seconde (puits de pétrole). */
@@ -63,6 +65,8 @@ export interface Missile {
   dist: number;
   traveled: number;
   tried: Set<number>;
+  /** Décalage purement visuel des traînées d’une même salve. */
+  lane?: number;
 }
 
 /** Navire de débarquement : suit `path` (tuiles d'eau) puis débarque sur `target`. */
@@ -819,6 +823,8 @@ export class Game {
       upgrade: null,
       progress: 0,
       cooldown: 0,
+      siloStock: type === 'silo' ? SILO_CAPACITY : 0,
+      lastLaunch: null,
       yieldMetal: 0,
       yieldUranium: 0,
       yieldCredits: 0,
@@ -865,14 +871,32 @@ export class Game {
 
   // ───────────────────────── nucléaire ─────────────────────────
 
+  private activeSilo(s: Structure, pid: number): boolean {
+    return s.alive && s.type === 'silo' && s.progress >= 1 && s.owner === pid && this.owner[s.tile] === pid;
+  }
+
+  hasSilo(pid: number): boolean {
+    return this.structures.some((s) => this.activeSilo(s, pid));
+  }
+
+  siloStatus(pid: number) {
+    let ready = 0, capacity = 0, reload = 0;
+    for (const s of this.structures) {
+      if (!this.activeSilo(s, pid)) continue;
+      capacity += SILO_CAPACITY;
+      ready += s.siloStock;
+      if (s.cooldown && (!reload || s.cooldown < reload)) reload = s.cooldown;
+    }
+    return { ready, capacity, reload };
+  }
+
   readySilo(pid: number, tile: number): Structure | null {
     const tx = tile % this.w;
     const ty = (tile / this.w) | 0;
     let best: Structure | null = null;
     let bd = Infinity;
     for (const s of this.structures) {
-      if (!s.alive || s.owner !== pid || s.type !== 'silo' || s.progress < 1 || s.cooldown > 0) continue;
-      if (this.owner[s.tile] !== pid) continue;
+      if (!this.activeSilo(s, pid) || !s.siloStock) continue;
       const d = (s.x - tx) ** 2 + (s.y - ty) ** 2;
       if (d < bd) {
         bd = d;
@@ -882,46 +906,49 @@ export class Game {
     return best;
   }
 
-  hasSilo(pid: number): boolean {
-    return this.structures.some((s) => s.alive && s.owner === pid && s.type === 'silo' && s.progress >= 1);
-  }
-
-  canLaunch(pid: number, type: NukeType, tile: number): Result {
-    if (this.phase !== 'play') return fail('La partie n\'a pas commencé');
+  canLaunch(pid: number, type: NukeType, tile: number, count = 1): Result {
+    if (this.phase !== 'play') return fail('La partie n’a pas commencé');
     const p = this.players[pid];
     if (!p || !p.alive) return fail('Joueur éliminé');
-    if (tile < 0 || tile >= this.N) return fail('Hors carte');
-    const def = NUKES[type];
+    if (!Number.isInteger(tile) || tile < 0 || tile >= this.N) return fail('Hors carte');
+    if (!validSalvo(count)) return fail('Taille de salve invalide');
     if (this.areAllied(pid, this.owner[tile])) return fail('On ne bombarde pas un allié');
-    if (!this.hasSilo(pid)) return fail('Construisez d\'abord un silo');
-    if (!this.readySilo(pid, tile)) return fail('Silos en rechargement');
-    if (p.credits < def.credits) return fail(`Crédits insuffisants (${def.credits})`);
-    if (p.metal < def.metal) return fail(`Métal insuffisant (${def.metal})`);
-    if (p.uranium < def.uranium) return fail(`Uranium insuffisant (${def.uranium})`);
+    const stock = this.siloStatus(pid);
+    if (!stock.capacity) return fail('Construisez d’abord un silo');
+    if (stock.ready < count) return fail(stock.ready ? 'Pas assez de tirs disponibles' : 'Silos en rechargement');
+    const cost = nukeCost(type, count);
+    if (p.credits < cost.credits) return fail(`Crédits insuffisants (${cost.credits})`);
+    if (p.metal < cost.metal) return fail(`Métal insuffisant (${cost.metal})`);
+    if (p.uranium < cost.uranium) return fail(`Uranium insuffisant (${cost.uranium})`);
     return OK;
   }
 
-  launchNuke(pid: number, type: NukeType, tile: number): Result {
-    const r = this.canLaunch(pid, type, tile);
+  launchNuke(pid: number, type: NukeType, tile: number, count = 1): Result {
+    // Réserver toute la salve en une commande, même quand plusieurs silos y contribuent.
+    const r = this.canLaunch(pid, type, tile, count);
     if (!r.ok) return r;
     const p = this.players[pid]!;
-    const def = NUKES[type];
-    const silo = this.readySilo(pid, tile)!;
-    p.credits -= def.credits;
-    p.metal -= def.metal;
-    p.uranium -= def.uranium;
-    p.nukesLaunched++;
-    // Chaque tir fait grimper le cours de l'uranium.
-    this.setPrice('uranium', this.market.uranium.price * 1.04);
-    silo.cooldown = SILO_COOLDOWN;
+    const cost = nukeCost(type, count);
+    p.credits -= cost.credits;
+    p.metal -= cost.metal;
+    p.uranium -= cost.uranium;
+    p.nukesLaunched += count;
     const tx = tile % this.w;
     const ty = (tile / this.w) | 0;
-    const dist = Math.hypot(tx - silo.x, ty - silo.y);
-    this.missiles.push({
-      id: this.nextId++, owner: pid, type, sx: silo.x, sy: silo.y, tx, ty, dist, traveled: 0, tried: new Set(),
-    });
+    for (let i = 0; i < count; i++) {
+      const silo = this.readySilo(pid, tile)!;
+      silo.siloStock--;
+      silo.lastLaunch = this.tick;
+      if (!silo.cooldown) silo.cooldown = SILO_COOLDOWN;
+      this.setPrice('uranium', this.market.uranium.price * 1.04);
+      this.missiles.push({
+        id: this.nextId++, owner: pid, type, sx: silo.x, sy: silo.y, tx, ty,
+        dist: Math.hypot(tx - silo.x, ty - silo.y), traveled: 0, tried: new Set(), lane: i - (count - 1) / 2,
+      });
+    }
     const victim = this.players[this.owner[tile]];
-    this.log(`🚀 ${p.name} lance une ${def.name}${victim && victim !== p ? ` sur ${victim.name}` : ''} !`, {
+    const bomb = NUKES[type].name;
+    this.log(`🚀 ${p.name} lance ${count === 1 ? 'une ' + bomb : count + ' × ' + bomb}${victim && victim !== p ? ' sur ' + victim.name : ''} !`, {
       important: !!victim && victim.id === this.human.id,
       color: '#ffb74d',
     });
@@ -1827,7 +1854,13 @@ export class Game {
           this.log(BUILDINGS[s.type].name + ' · niveau ' + s.level, { to: s.owner, color: '#81efe0' });
         }
       }
-      if (s.cooldown > 0) s.cooldown--;
+      if (s.cooldown > 0) {
+        s.cooldown--;
+        if (s.type === 'silo' && s.cooldown === 0) {
+          s.siloStock++;
+          if (s.siloStock < SILO_CAPACITY) s.cooldown = SILO_COOLDOWN;
+        }
+      }
     }
     this.processAttacks();
     this.processMissiles();

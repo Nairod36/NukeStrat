@@ -10,7 +10,7 @@ const levels = ['I', 'II', 'III'];
 function plinth() {
   const b = new GB();
   b.cyl(0, -0.5, 0, 2.37, 2.14, 0.26, 0x142933, 80);
-  b.cyl(0, -0.24, 0, 2.33, 2.33, 0.042, 0xffae51, 80);
+  b.cyl(0, -0.24, 0, 2.402, 2.402, 0.054, 0xffae51, 80);
   b.cyl(0, -0.2, 0, 2.32, 2.39, 0.18, 0x354752, 80);
   b.cyl(0, -0.02, 0, 2.26, 2.29, 0.09, 0x55666a, 80);
   b.cyl(0, 0.07, 0, 1.86, 1.9, 0.052, 0x35424d, 72);
@@ -23,6 +23,18 @@ function plinth() {
       const h = 0.29 + 0.34 * Math.sin(i * 5.3) ** 2;
       for (let j = 0; j < 3; j++) b.cyl(1.97 * c, 0.12 + h * j * 0.21, 1.97 * s, 0, h * (0.32 - j * 0.045), h * 0.58, [0x17493d, 0x287562, 0x6ba586][j], 7);
     }
+  }
+  return b.build();
+}
+
+/** Le quai du port s’avance au-dessus de l’eau, y compris dans la galerie. */
+function harborWater() {
+  const b = new GB();
+  b.hull([[-1.28, 0.4], [1.28, 0.4], [1.28, 1.28], [0.94, 1.7], [0.5, 1.86],
+    [0, 1.93], [-0.5, 1.86], [-0.94, 1.7], [-1.28, 1.28]], 0.126, 0.17, 0x16749a);
+  for (let i = 0; i < 10; i++) {
+    b.box(Math.sin(i * 5) * 0.3, 0.17, 0.74 + i * 0.114, 0.16 + (i % 3) * 0.061,
+      0.014, 0.033, i % 3 ? 0x37b8bd : 0xabeedc);
   }
   return b.build();
 }
@@ -42,31 +54,34 @@ export function Showcase({ color }: { color: string }) {
     gl.shadowMap.type = THREE.PCFShadowMap;
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-4, 4, 3, -3, 0.1, 60);
-    const sun = new THREE.DirectionalLight(0xffe6be, 3.25);
+    const sun = new THREE.DirectionalLight(0xffe9cf, 2.78);
     sun.position.set(-4, 6, 4);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.normalBias = 0.012;
-    const edge = new THREE.DirectionalLight(0x7be6ff, 3.4);
-    edge.position.set(1, 3, -5);
+    Object.assign(sun.shadow.camera, { left: -3.4, right: 3.4, top: 3.4, bottom: -3.4, near: .1, far: 16 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = 0.009;
+    sun.shadow.bias = -0.00018;
+    const edge = new THREE.DirectionalLight(0x82e9ff, 2.1);
+    edge.position.set(2, 1.5, -5);
     scene.add(sun, edge, new THREE.HemisphereLight(0xe4f6ff, 0x9195af, 1.65));
-    const surface = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.2, roughness: 0.58 });
+    const surface = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, metalness: 0.12, roughness: 0.62 });
     const team = surface.clone();
     const stage = new THREE.Mesh(plinth(), surface);
     stage.receiveShadow = true;
     scene.add(stage);
-    const models = buildStructureModels();
+    const water = new THREE.Mesh(harborWater(), surface);
+    water.receiveShadow = true;
+    stage.add(water);
+    const models = buildStructureModels(false);
     const pieces = BUILDING_TYPES.flatMap((key) => models[key].parts.map((part) => {
-      // Les fondations profondes du terrain s’arrêtent au niveau du socle de présentation.
-      const pos = part.geo.getAttribute('position');
-      if (part.name === 'body') for (let i = 0; i < pos.count; i++) pos.setY(i, Math.max(0, pos.getY(i)));
       const mesh = new THREE.Mesh(part.geo, part.team ? team : surface);
       mesh.castShadow = mesh.receiveShadow = true;
       stage.add(mesh);
       return { mesh, key, part, scale: 0 };
     }));
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let angle = 0.53, drag = false, prev = 0;
+    let angle = -0.56, drag = false, prev = 0;
     el.onpointerdown = (e) => { drag = true; prev = e.clientX; el.setPointerCapture(e.pointerId); };
     el.onpointermove = (e) => {
       if (drag) angle += (e.clientX - prev) * 0.013;
@@ -78,7 +93,7 @@ export function Showcase({ color }: { color: string }) {
     const resize = () => {
       const w = el.clientWidth, h = el.clientHeight;
       if (!w || !h) return;
-      const half = Math.max(3, 2.75 * h / w);
+      const half = Math.max(2.84, 2.58 * h / w);
       Object.assign(camera, { left: -half * w / h, right: half * w / h, top: half, bottom: -half });
       camera.updateProjectionMatrix();
       gl.setSize(w, h, false);
@@ -96,7 +111,8 @@ export function Showcase({ color }: { color: string }) {
       stage.rotation.y = angle;
       const o = options.current;
       team.color.setStyle(o.color);
-      const center = o.type === 'city' && o.level === 3 ? 0.94 : 0.6;
+      water.visible = o.type === 'port';
+      const center = o.type === 'city' && o.level === 3 ? 1.06 : 0.64;
       camera.position.set(0, 5 + center, 8);
       camera.lookAt(0, center, 0);
       for (const piece of pieces) {
@@ -107,7 +123,7 @@ export function Showcase({ color }: { color: string }) {
         mesh.scale.y = THREE.MathUtils.smoothstep(piece.scale, 0, 1);
         animatePart(part.name, reduced ? 0 : now / 1000, 0, mesh.rotation, offset.set(0, 0, 0));
         mesh.position.set(...part.pivot).add(offset);
-        mesh.position.y += 0.02;
+        mesh.position.y = mesh.position.y * mesh.scale.y + 0.11;
       }
       gl.render(scene, camera);
     });
@@ -116,6 +132,7 @@ export function Showcase({ color }: { color: string }) {
       el.onpointerdown = el.onpointermove = el.onlostpointercapture = null;
       gl.setAnimationLoop(null);
       for (const p of pieces) p.mesh.geometry.dispose();
+      water.geometry.dispose();
       stage.geometry.dispose();
       surface.dispose();
       team.dispose();

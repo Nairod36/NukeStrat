@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { BUILDINGS, BUILDING_TYPES, NUKES, NUKE_TYPES } from '../../game/constants';
+import { BUILDINGS, BUILDING_TYPES, NUKES, NUKE_TYPES, SILO_CAPACITY } from '../../game/constants';
 import type { BuildingType, NukeType } from '../../game/constants';
 import { buildingIconUrl, nukeIconUrl } from '../../render/icons';
 import { fmt } from '../../render/labels';
@@ -73,7 +73,7 @@ const NukeButton = memo(function NukeButton({ type }: { type: NukeType }) {
       icon={nukeIconUrl(type, 28)}
       name={d.name}
       hotkey={d.key.toUpperCase()}
-      title={info.why === 'Silo requis' ? `${d.desc} (Silo requis)` : d.desc}
+      title={`Rayon de ${d.radius} cases. ${d.desc}`}
       info={info}
       selected={selected}
       nuke
@@ -81,6 +81,30 @@ const NukeButton = memo(function NukeButton({ type }: { type: NukeType }) {
     />
   );
 });
+
+function Salvo() {
+  const ctl = useCtl();
+  const { salvo, stock } = useUi((s) => s.actions);
+  if (!stock.capacity) return null;
+  const choose = (count: number) => {
+    ctl.setSalvo(count);
+    // Sur mobile, rendre les deux boutons visibles même si la barre a défilé.
+    const row = document.getElementById('actions');
+    if (row && row.scrollWidth > row.clientWidth) row.scrollLeft = row.scrollWidth;
+  };
+  return (
+    <div className="salvo" role="group" aria-label="Missiles par salve">
+      <span>Salve</span>
+      {Array.from({ length: SILO_CAPACITY }, (_, i) => i + 1).map((count) => (
+        <button key={count} aria-pressed={salvo === count}
+          aria-label={count === 1 ? 'Un missile' : count + ' missiles'}
+          onClick={() => choose(count)}>×{count}</button>
+      ))}
+      <strong title="Tirs disponibles dans vos silos">{stock.ready}/{stock.capacity}</strong>
+      <span className="reload">{stock.reloadSeconds ? `+1 · ${stock.reloadSeconds}s` : ''}</span>
+    </div>
+  );
+}
 
 function Ratio() {
   const ctl = useCtl();
@@ -101,6 +125,7 @@ export const ActionBar = memo(function ActionBar({ color }: { color: string }) {
     <div id="bottombar" className="panel">
       <div className="row tools">
         <Ratio />
+        <Salvo />
       </div>
       <div className="row" id="actions">
         {BUILDING_TYPES.map((t) => (

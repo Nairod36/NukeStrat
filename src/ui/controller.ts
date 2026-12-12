@@ -4,7 +4,7 @@ import type { Command, Message } from '../net/protocol';
 import { BENEFIT, MAX_LEVEL, upgradeCost } from '../game/upgrades';
 import { flushSync } from 'react-dom';
 import {
-  ALLIANCE_SECONDS, BATTERY_RANGE, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS,
+  ALLIANCE_SECONDS, BATTERY_RANGE, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
 } from '../game/constants';
 import type { BuildingType, MarketRes, NukeType } from '../game/constants';
 import { Game } from '../game/game';
@@ -242,9 +242,16 @@ export class GameController {
   private drainEvents(): void {
     const g = this.game;
     const r = this.renderer;
+    let impacts: Set<string> | undefined;
     for (const e of g.events) {
-      if (e.kind === 'explosion') r.addEffect('explosion', e.x, e.y, e.r, e.nuke);
-      else if (e.kind === 'intercept') r.addEffect('intercept', e.x, e.y, 0);
+      if (e.kind === 'explosion') {
+        // Les dégâts sont individuels, un seul nuage suffit pour les impacts simultanés au même endroit.
+        const key = e.x + ',' + e.y + ',' + e.nuke;
+        impacts ??= new Set();
+        if (impacts.has(key)) continue;
+        impacts.add(key);
+        r.addEffect('explosion', e.x, e.y, e.r, e.nuke);
+      } else if (e.kind === 'intercept') r.addEffect('intercept', e.x, e.y, 0);
       else if (e.kind === 'shot') r.addShot(e.x1, e.y1, e.x2, e.y2, e.sunk);
       else if (e.kind === 'income') {
         if (e.to === g.human.id) r.addFloat(e.x, e.y, '+' + fmt(e.amount), GOLD);
@@ -286,7 +293,7 @@ export class GameController {
       board: stable(s.board, buildBoard(g)),
       diplo: stable(s.diplo, buildDiplo(g)),
       spawn: stable(s.spawn, buildSpawn(g)),
-      actions: stable(s.actions, buildActions(g)),
+      actions: stable(s.actions, buildActions(g, s.actions.salvo)),
       market: s.marketOpen ? stable(s.market, buildMarket(g)) : s.market,
     };
     const tip = this.currentTip();
@@ -700,6 +707,13 @@ export class GameController {
     this.setMode({ kind: 'build', type: t });
   }
 
+  setSalvo(count: number): void {
+    if (!validSalvo(count)) return;
+    this.hideCtx();
+    this.set({ actions: buildActions(this.game, count) });
+    this.updatePreview();
+  }
+
   selectNuke(n: NukeType): void {
     if (this.mode.kind === 'nuke' && this.mode.type === n) return this.setMode({ kind: 'none' });
     this.setMode({ kind: 'nuke', type: n });
@@ -734,7 +748,10 @@ export class GameController {
     const m = this.mode;
     const clear = () => { if (!shift && m === this.mode) this.setMode({ kind: 'none' }); };
     if (m.kind === 'build') return this.order({ kind: 'build', type: m.type, tile }, BUILDINGS[m.type].name + ' en construction', clear);
-    if (m.kind === 'nuke') return this.order({ kind: 'launch', type: m.type, tile }, undefined, clear);
+    if (m.kind === 'nuke') {
+      const count = this.store.get().actions.salvo;
+      return this.order({ kind: 'launch', type: m.type, tile, count }, undefined, clear);
+    }
     const target = g.owner[tile];
     if (target === g.human.id) {
       if (g.surfStruct[tile] >= 0) this.openCtx(tile, this.mouse.x, this.mouse.y);
@@ -856,7 +873,11 @@ export class GameController {
       sep();
       for (const n of NUKE_TYPES) {
         const d = NUKES[n];
-        add(img(nukeIconUrl(n, 20)), d.name, costStr(d.credits, d.metal, d.uranium), g.canLaunch(me, n, tile), () => this.order({ kind: 'launch', type: n, tile }));
+        const { salvo: count, nuke } = this.store.get().actions;
+        const cost = nuke[n];
+        add(img(nukeIconUrl(n, 20)), count > 1 ? d.name + ' ×' + count : d.name,
+          costStr(cost.credits, cost.metal, cost.uranium), g.canLaunch(me, n, tile, count),
+          () => this.order({ kind: 'launch', type: n, tile, count }));
       }
     }
     this.set({ ctx: { x: sx, y: sy, info: this.tileInfo(tile), items }, tip: null });
@@ -889,7 +910,8 @@ export class GameController {
           rows.push({ text: costStr(cost.credits, cost.metal, 0) + ' · Cliquer pour améliorer' });
         }
         if (s.type === 'silo') {
-          const state = s.progress < 1 ? 'en construction' : s.cooldown > 0 ? `rechargement ${Math.ceil(s.cooldown / TPS)} s` : 'prêt';
+          const next = s.cooldown ? ` · +1 dans ${Math.ceil(s.cooldown / TPS)} s` : '';
+          const state = s.progress < 1 ? 'en construction' : `${s.siloStock}/${SILO_CAPACITY} tirs${next}`;
           rows.push({ emo: '🚀', text: `Silo : ${state}` });
         } else if (s.type === 'battery' && s.progress >= 1) {
           rows.push({ emo: '🎯', text: `Portée : ${BATTERY_RANGE} tuiles` });
@@ -947,7 +969,7 @@ export class GameController {
       this.renderer.preview = { kind: 'build', tile, radius: BUILDINGS[m.type].radius ?? 0, ok: r.ok, type: m.type };
       why = r.ok ? '' : (r.reason ?? 'Impossible ici');
     } else {
-      const r = g.canLaunch(me, m.type, tile);
+      const r = g.canLaunch(me, m.type, tile, this.store.get().actions.salvo);
       this.renderer.preview = { kind: 'nuke', tile, radius: NUKES[m.type].radius, ok: r.ok };
       why = r.ok ? '' : (r.reason ?? 'Impossible');
     }

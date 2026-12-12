@@ -1,4 +1,4 @@
-import { BUILDING_TYPES, MARKET_MAX_QTY, MARKET_RES, NUKE_TYPES } from '../game/constants';
+import { BUILDING_TYPES, MARKET_MAX_QTY, MARKET_RES, NUKE_TYPES, validSalvo } from '../game/constants';
 import type { BuildingType, Difficulty, MapSize, MapType, MarketRes, NukeType } from '../game/constants';
 import type { Game, GameOptions, Result } from '../game/game';
 import { POLICIES } from '../game/strategy';
@@ -9,7 +9,7 @@ export type Command =
   | { kind: 'attack' | 'boat'; tile: number; ratio: number }
   | { kind: 'counter'; id: number; ratio: number }
   | { kind: 'build'; tile: number; type: BuildingType }
-  | { kind: 'launch'; tile: number; type: NukeType }
+  | { kind: 'launch'; tile: number; type: NukeType; count?: number }
   | { kind: 'upgrade' | 'retreat'; id: number }
   | { kind: 'trade'; res: MarketRes; qty: number }
   | { kind: 'request' | 'break'; other: number }
@@ -42,7 +42,7 @@ export function validCommand(data: unknown, g: Game): data is Command {
       return (c.kind === 'counter' ? Number.isSafeInteger(c.id) && c.id > 0 : 'tile' in c)
         && Number.isFinite(c.ratio) && c.ratio >= 0.05 && c.ratio <= 1;
     case 'build': return 'tile' in c && BUILDING_TYPES.includes(c.type);
-    case 'launch': return 'tile' in c && NUKE_TYPES.includes(c.type);
+    case 'launch': return 'tile' in c && NUKE_TYPES.includes(c.type) && (c.count === undefined || validSalvo(c.count));
     case 'upgrade': case 'retreat': return Number.isSafeInteger(c.id) && c.id > 0;
     case 'trade': return MARKET_RES.includes(c.res) && Number.isInteger(c.qty) && Math.abs(c.qty) <= MARKET_MAX_QTY;
     case 'request': case 'break': return 'other' in c;
@@ -60,7 +60,7 @@ export function execute(g: Game, pid: number, c: Command): Result & { credits?: 
     case 'attack': return g.attackTile(pid, c.tile, c.ratio);
     case 'boat': return g.sendBoat(pid, c.tile, c.ratio);
     case 'build': return g.build(pid, c.type, c.tile);
-    case 'launch': return g.launchNuke(pid, c.type, c.tile);
+    case 'launch': return g.launchNuke(pid, c.type, c.tile, c.count);
     case 'upgrade': return g.upgrade(pid, c.id);
     case 'retreat': return g.retreat(pid, c.id);
     case 'counter': return g.counter(pid, c.id, c.ratio);
@@ -97,7 +97,11 @@ export function fingerprint(g: Game): number {
     mix(Number(p.reserveUsed));
   }
   for (const s of g.structures) {
+    if (s.type === 'silo') { mix(s.siloStock); mix(s.cooldown); }
     mix(s.id); mix(s.tile); mix(s.level); mix(Math.round((s.upgrade ?? s.progress) * 100));
+  }
+  for (const m of g.missiles) {
+    mix(m.id); mix(m.owner); mix(NUKE_TYPES.indexOf(m.type)); mix(m.tx); mix(m.ty); mix(Math.round(m.traveled * 100));
   }
   for (const a of g.attacks) {
     mix(a.id); mix(a.attacker); mix(a.target); mix(a.front ?? -1); mix(Math.round(a.troops * 100));
