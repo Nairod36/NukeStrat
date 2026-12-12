@@ -92,7 +92,7 @@ export class NameLabels {
     for (const p of g.players) {
       if (!p) continue;
       let l = this.labels.get(p.id);
-      const show = p.alive && p.labelTile >= 0 && p.tiles > 0;
+      const show = zoom < 32 && p.alive && p.labelTile >= 0 && p.tiles > 0;
       if (!show) {
         if (l) l.sprite.visible = false;
         continue;
@@ -130,7 +130,7 @@ export class NameLabels {
       const lz = ((p.labelTile / g.w) | 0) + 0.5;
       l.sprite.position.set(lx, Math.max(0, this.heightAt(lx, lz)) + 0.6, lz);
       l.sprite.scale.set(hPx * k * l.aspect, hPx * k, 1);
-      l.mat.opacity = mine ? 0.97 : 0.88;
+      l.mat.opacity = (mine ? 0.97 : 0.88) * (1 - THREE.MathUtils.smoothstep(zoom, 18, 32));
       l.sprite.visible = true;
     }
   }

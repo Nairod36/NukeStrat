@@ -1,3 +1,4 @@
+import { Strategy } from './Strategy';
 import { memo, useState } from 'react';
 import { useUi } from './context';
 import type { ResSlice } from '../state';
@@ -52,7 +53,7 @@ function Credits() {
       onClick={() => setPinned((p) => !p)}
       title="Détail des revenus (survol ou clic)"
     >
-      <Row label="💰 Crédits" value={credits} extra={`+${inc}/s ⓘ`} />
+      <Row label="Crédits" value={credits} extra={`+${inc}/s ⓘ`} />
       <IncomeBreakdown inc={income} pinned={pinned} />
     </div>
   );
@@ -63,7 +64,7 @@ function Troops() {
   return (
     <>
       <div className="res-row">
-        <span className="lbl">🪖 Troupes</span>
+        <span className="lbl">Troupes</span>
         <span>
           <b>{r.troops}</b> / {r.maxTroops} <span className="inc">+{r.regen}/s</span>
         </span>
@@ -82,8 +83,8 @@ function Stocks() {
   const incUranium = useUi((s) => s.res.incUranium);
   return (
     <>
-      <Row label="⚙️ Métal" value={metal} extra={`+${incMetal}/s`} />
-      <Row label="☢️ Uranium" value={uranium} extra={`+${incUranium}/s`} />
+      <Row label="Métal" value={metal} extra={`+${incMetal}/s`} />
+      <Row label="Uranium" value={uranium} extra={`+${incUranium}/s`} />
     </>
   );
 }
@@ -95,10 +96,10 @@ function Territory() {
   const growth = useUi((s) => s.res.growth);
   return (
     <>
-      <Row label="🗺️ Territoire" value={`${land} %`} />
-      <Row label="🏳️ Nations restantes" value={String(nations)} />
+      <Row label="Territoire" value={`${land} %`} />
+      <Row label="Nations restantes" value={String(nations)} />
       <div className="res-row">
-        <span className="lbl">🛖 Abri</span>
+        <span className="lbl">Abri</span>
         <span>
           {shelter} % · croissance {growth} %
         </span>
@@ -128,10 +129,12 @@ function Attacks() {
 export const ResourcePanel = memo(function ResourcePanel() {
   return (
     <div id="res" className="panel">
+      <div className="panel-title">Votre nation</div>
       <Troops />
       <Credits />
       <Stocks />
       <Territory />
+      <Strategy />
       <Attacks />
     </div>
   );

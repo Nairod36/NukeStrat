@@ -224,3 +224,31 @@ export function buildGeometry(map: GameMap, f: HeightField): THREE.BufferGeometr
 }
 
 export const isLandTerrain = (t: number): boolean => t >= Terrain.Plains;
+
+/** Déformation absolue depuis le relief initial, y compris si plusieurs impacts se recouvrent. */
+export function applyScars(map: GameMap, scars: Uint8Array, field: HeightField, geo: THREE.BufferGeometry, textures: TerrainTextures) {
+  const pos = geo.getAttribute('position');
+  const normal = geo.getAttribute('normal');
+  const info = textures.info.image.data as Uint8Array;
+  const height = textures.height.image.data as Uint16Array;
+  const { w, h, y } = field;
+  for (let i = 0; i < scars.length; i++) {
+    if (!scars[i] || info[4 * i + 3] === 255 - scars[i]) continue;
+    const t = scars[i] / 255;
+    const rim = Math.exp(-(((t - 0.36) / 0.115) ** 2));
+    const base = tileY(map.elev[i]);
+    y[i] = Math.max(0.055, base * (1 - Math.min(1, t * 1.18)) + rim * (0.78 + 0.38 * ihash(i % w, Math.floor(i / w))));
+    pos.setY((Math.floor(i / w) + 1) * (w + 2) + (i % w) + 1, y[i]);
+    height[i] = THREE.DataUtils.toHalfFloat(y[i]);
+    info[4 * i + 3] = 255 - scars[i];
+  }
+  for (let i = 0; i < scars.length; i++) {
+    const x = i % w, z = Math.floor(i / w);
+    if (!(scars[i] || scars[i - 1] || scars[i + 1] || scars[i - w] || scars[i + w])) continue;
+    const nx = y[x ? i - 1 : i] - y[x + 1 < w ? i + 1 : i];
+    const nz = y[z ? i - w : i] - y[z + 1 < h ? i + w : i];
+    const len = Math.hypot(nx, 2, nz);
+    normal.setXYZ((z + 1) * (w + 2) + x + 1, nx / len, 2 / len, nz / len);
+  }
+  pos.needsUpdate = normal.needsUpdate = textures.height.needsUpdate = textures.info.needsUpdate = true;
+}

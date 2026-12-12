@@ -4,7 +4,7 @@ import type { BuildingType, NukeType } from '../game/constants';
 import type { Structure } from '../game/game';
 import type { EntityLayerApi, SceneCtx } from './api';
 import { Effects } from './effects';
-import { buildBoat, buildCargo, buildMissile, buildScaffold, buildStructureModels } from './models';
+import { siteCrane, animatePart, buildBoat, buildCargo, buildMissile, buildScaffold, buildStructureModels } from './models';
 import type { ModelDef, PartDef } from './models';
 
 // ───────────────────────── outils ─────────────────────────
@@ -18,7 +18,6 @@ const _q2 = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
-const _one = new THREE.Vector3(1, 1, 1);
 const _z = new THREE.Vector3(0, 0, 1);
 const _d = new THREE.Vector3();
 const _sph = new THREE.Sphere();
@@ -152,10 +151,10 @@ interface PartBatch {
   batch: Batch;
 }
 
-const MIN_PX_STRUCT = 34;
+const MIN_PX_STRUCT = 25;
 const MAX_SC_STRUCT = 4.5;
 /** Étirement vertical des bâtiments : plus hauts qu'un conifère. */
-const VSTRETCH = 1.6;
+const VSTRETCH = 1.18;
 const MIN_PX_VESSEL = 22;
 const MAX_SC_VESSEL = 4.5;
 const MIN_PX_MISSILE = 28;
@@ -168,6 +167,8 @@ export class EntityLayer implements EntityLayerApi {
   private fx: Effects;
   private models: Record<BuildingType, ModelDef>;
   private sparts: Record<BuildingType, PartBatch[]>;
+  private crane: Batch[];
+  private craneGeo = siteCrane();
   private scaffold: Batch;
   private scaffoldGeo: THREE.BufferGeometry;
   private boatDef: ModelDef;
@@ -185,6 +186,7 @@ export class EntityLayer implements EntityLayerApi {
   private yellow = new THREE.Color(0xffd166);
   private orange = new THREE.Color(0xff7a4a);
   private dark = new THREE.Color(0x0b0e12);
+  private scarVersion = 0;
   private sstate = new Map<number, SState>();
   private boats = new Map<number, VState>();
   private cargos = new Map<number, VState>();
@@ -204,6 +206,7 @@ export class EntityLayer implements EntityLayerApi {
     this.models = buildStructureModels();
     this.sparts = {} as Record<BuildingType, PartBatch[]>;
     for (const t of BUILDING_TYPES) this.sparts[t] = this.models[t].parts.map((def) => ({ def, batch: new Batch(def.geo, this.mat, def.team, this.group, 32) }));
+    this.crane = this.craneGeo.map((geo) => new Batch(geo, this.mat, false, this.group, 16));
     this.scaffoldGeo = buildScaffold();
     this.scaffold = new Batch(this.scaffoldGeo, this.mat, false, this.group, 16);
     this.boatDef = buildBoat();
@@ -304,6 +307,10 @@ export class EntityLayer implements EntityLayerApi {
 
     this.fx.update(dt);
 
+    if (this.scarVersion !== ctx.game.scarVersion) {
+      this.sstate.clear();
+      this.scarVersion = ctx.game.scarVersion;
+    }
     this.updateStructures(time, dt);
     this.updateVessels(interp, dt, time);
     this.updateMissiles(interp, dt, time);
@@ -338,6 +345,21 @@ export class EntityLayer implements EntityLayerApi {
     return Math.max(0.05, 0.5 * (mn + sum / n));
   }
 
+  /** Boîtes locales des pièces visibles, avec la même échelle que le modèle à l’écran. */
+  private pickBoxes: { tile: number; box: THREE.Box3 }[] = [];
+  private visibleBuildings = 0;
+
+  pickBuilding(ray: THREE.Ray): number {
+    let best = Infinity, tile = -1;
+    for (let i = 0; i < this.visibleBuildings; i++) {
+      const b = this.pickBoxes[i];
+      if (!ray.intersectBox(b.box, _p)) continue;
+      const d = _p.distanceToSquared(ray.origin);
+      if (d < best) { best = d; tile = b.tile; }
+    }
+    return tile;
+  }
+
   private structScale(type: BuildingType): number {
     return clamp(MIN_PX_STRUCT / (Math.max(0.05, this.ctx.zoom) * this.models[type].size), 1, MAX_SC_STRUCT);
   }
@@ -350,11 +372,13 @@ export class EntityLayer implements EntityLayerApi {
     const w = game.w;
     const zoom = Math.max(0.05, ctx.zoom);
     for (const t of BUILDING_TYPES) for (const pb of this.sparts[t]) pb.batch.begin();
+    for (const b of this.crane) b.begin();
     this.scaffold.begin();
     this.gaugeBg.begin();
     this.gaugeFg.begin();
     for (const b of this.siloMiss) b.begin();
 
+    this.visibleBuildings = 0;
     const scales: Record<string, number> = {};
     for (const t of BUILDING_TYPES) scales[t] = this.structScale(t);
 
@@ -392,12 +416,18 @@ export class EntityLayer implements EntityLayerApi {
       if (!_fr.intersectsSphere(_sph)) continue;
 
       const building = s.progress < 1;
-      const sy = building ? 0.12 + 0.88 * s.progress : 1;
+      const sy = building ? 0.12 + 0.88 * THREE.MathUtils.smoothstep(s.progress, 0, 0.95) : 1;
       _q.setFromAxisAngle(_p.set(0, 1, 0), st.yaw);
       _b.compose(_p.set(cx, st.y, cz), _q, _s.set(sc, sc * sy * VSTRETCH, sc));
       _bu.compose(_p.set(cx, st.y, cz), _q, _s.set(sc, sc, sc));
       const col = this.color(s.owner);
       const parts = this.sparts[type];
+      const pick = this.pickBoxes[this.visibleBuildings++] ??= { tile: -1, box: new THREE.Box3() };
+      pick.tile = s.tile;
+      const radius = sc * this.models[type].size * 0.48;
+      const high = sc * sy * VSTRETCH * (type === 'city' ? 2 + (s.level - 1) * 0.63 : 1.4);
+      pick.box.min.set(cx - radius, st.y, cz - radius);
+      pick.box.max.set(cx + radius, st.y + high, cz + radius);
 
       // Silo : ouverture de la trappe.
       let siloState = 0; // 0 fermé, 1 prêt, 2 tir récent
@@ -430,6 +460,19 @@ export class EntityLayer implements EntityLayerApi {
         const px = def.pivot[0];
         const py = def.pivot[1];
         const pz = def.pivot[2];
+        if (def.tier) {
+          if (def.tier <= s.level) pb.batch.push(_b);
+          else if (def.tier === s.level + 1 && s.upgrade !== null) {
+            // Le nouveau module se monte depuis le socle, le niveau acquis continue de tourner.
+            const k = THREE.MathUtils.smoothstep(s.upgrade, 0.08, 0.97);
+            if (k > 0) {
+              _l.makeScale(1, k, 1);
+              _m.multiplyMatrices(_b, _l);
+              pb.batch.push(_m);
+            }
+          }
+          continue;
+        }
         if (n === 'body' || n === 'team') {
           pb.batch.push(_b, def.team ? col : undefined);
           continue;
@@ -441,16 +484,10 @@ export class EntityLayer implements EntityLayerApi {
         let oy = 0;
         let oz = 0;
         if (!building) {
+          animatePart(n, time, st.phase, _e.set(0, 0, 0), _d.set(0, 0, 0));
+          rx = _e.x; ry = _e.y; rz = _e.z;
+          ox = _d.x; oy = _d.y; oz = _d.z;
           switch (n) {
-            case 'wheel':
-              rz = time * 1.4 + st.phase;
-              break;
-            case 'beam':
-              rx = Math.sin(time * 1.7 + st.phase) * 0.32;
-              break;
-            case 'crane':
-              ry = Math.sin(time * 0.45 + st.phase) * 0.9;
-              break;
             case 'turret':
             case 'turretTeam':
               ry = st.aim;
@@ -473,18 +510,38 @@ export class EntityLayer implements EntityLayerApi {
         } else if (n === 'turret' || n === 'turretTeam' || n === 'barrel') ry = st.aim;
         _e.set(rx, ry, rz, 'YXZ');
         _q2.setFromEuler(_e);
-        _l.compose(_p.set(px + ox, (py + oy) * VSTRETCH * sy, pz + oz), _q2, _one);
+        _l.compose(_p.set(px + ox, (py + oy) * VSTRETCH * sy, pz + oz), _q2, _s.set(1, VSTRETCH * sy, 1));
         _m.multiplyMatrices(_bu, _l);
         pb.batch.push(_m, def.team ? col : undefined);
       }
 
       // Chantier : échafaudage et jauge.
-      if (building) {
+      if (building || s.upgrade !== null) {
+        const progress = s.upgrade ?? s.progress;
         const ss = (this.models[type].size / 2.1) * sc;
         _q.setFromAxisAngle(_p.set(0, 1, 0), st.yaw);
-        _m.compose(_p.set(cx, st.y, cz), _q, _s.set(ss, ss * 1.3, ss));
+        _m.compose(_p.set(cx, st.y, cz), _q, _s.set(ss, ss * (0.32 + progress * 1.4), ss));
         this.scaffold.push(_m);
-        this.gauge(cx, st.y + 2.3 * 1.5 * sc, cz, s.progress, this.yellow);
+        if (zoom >= 6) {
+          const cycle = time * 1.65 + st.phase;
+          const yaw = 0.7 + 0.84 * Math.sin(cycle * 0.48);
+          const x = cx - 1.13 * ss, z = cz - 1.14 * ss;
+          _m.makeScale(ss, ss * 1.18, ss).setPosition(x, st.y, z);
+          this.crane[0].push(_m);
+          _q.setFromAxisAngle(_p.set(0, 1, 0), yaw);
+          _m.compose(_p.set(x, st.y + ss * 4.1, z), _q, _s.setScalar(ss));
+          this.crane[1].push(_m);
+          const length = (1 - 0.8 * progress) * (1.7 + 1.2 * Math.cos(cycle));
+          _l.makeScale(1, length, 1).setPosition(0, 0, 1.45 + 0.3 * Math.sin(cycle));
+          this.crane[2].push(_m.multiply(_l));
+        }
+        this.gauge(cx, st.y + 2.3 * 1.5 * sc, cz, progress, this.yellow);
+        if (zoom > 8 && Math.random() < dt * 12) {
+          const a = time * 2.8 + st.phase;
+          const x = cx + Math.sin(a) * ss, z = cz + Math.cos(a) * ss;
+          for (let k = 0; k < 4; k++) this.fx.fire.spawn(x, st.y + ss * (0.35 + progress * 2.2), z,
+            Math.sin(k * 2), 0.7 + Math.random(), Math.cos(k * 2), 0.34, 0.08, 0.015, [1, 0.94, 0.65], [1, 0.38, 0.04], 1, 1);
+        }
       } else if (type === 'silo') {
         this.updateSilo(s, st, siloState, cx, cz, sc, time, dt, zoom);
       } else if (type === 'amd' && s.cooldown > 0) {
@@ -494,6 +551,7 @@ export class EntityLayer implements EntityLayerApi {
     }
 
     for (const t of BUILDING_TYPES) for (const pb of this.sparts[t]) pb.batch.end();
+    for (const b of this.crane) b.end();
     this.scaffold.end();
     this.gaugeBg.end();
     this.gaugeFg.end();
@@ -829,6 +887,8 @@ export class EntityLayer implements EntityLayerApi {
       pb.batch.dispose();
       pb.def.geo.dispose();
     }
+    for (const b of this.crane) b.dispose();
+    for (const geo of this.craneGeo) geo.dispose();
     this.scaffold.dispose();
     this.scaffoldGeo.dispose();
     for (const b of [...this.boatB, ...this.cargoB, ...this.missB.tactical, ...this.missB.strategic, ...this.siloMiss]) b.dispose();

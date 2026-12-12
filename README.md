@@ -1,21 +1,52 @@
 # ☢ NukeStrat
 
-Jeu de stratégie dans le navigateur : conquête de territoire en temps réel, ressources, alliances et guerre nucléaire.
-Simple à prendre en main (on clique pour s'étendre), avec de la profondeur (économie à plusieurs sources de revenus, commerce maritime, marché mondial, dissuasion, abris antiatomiques, batteries côtières, hiver nucléaire).
+Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou partagez un salon privé avec trois autres joueurs. Gagnez par conquête ou en gardant la majorité des relais.
 
-La carte est en 3D (Three.js) : relief, forêts, eau animée, bâtiments et navires modélisés, missiles en arc, champignon atomique. L'interface est en React.
+Le menu permet de faire tourner les neuf maquettes Three.js et de comparer leurs trois niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
 ## Lancer
 
 ```bash
-npm install
-npm run dev        # http://localhost:5173
+npm ci
+npm run dev        # http://localhost:5173 avec les salons WebSocket
+npm test           # règles, synchronisation et salon à quatre joueurs
 npm run build      # vérification des types + build de production dans dist/
 npm run sim        # simulation sans affichage (IA contre IA) pour équilibrer
-npx tsx scripts/headless-sim.ts 600 42 archipelago large 12   # durée (s), graine, carte (continents | mixed | archipelago), taille (small | medium | large | huge), bots
+npm run sim -- 600 42 archipelago large 12   # durée (s), graine, carte (continents | mixed | archipelago), taille (small | medium | large | huge), bots
 ```
 
 Le menu propose trois types de carte (continents, continent et îles, archipel), quatre tailles (de 320×200 à 800×500 tuiles), le nombre d'adversaires, la difficulté, la couleur et la graine, avec un aperçu de la carte qui sera jouée.
+
+## Multijoueur
+
+Dans **Multijoueur**, l’hôte choisit la carte, la graine et de zéro à six IA, puis crée un salon. Les invités saisissent le code à six caractères dans le même menu. À partir de deux joueurs, l’hôte peut lancer la partie. Le salon accepte quatre humains au maximum. Chaque joueur dispose de 20 secondes pour choisir son départ. Le menu et l’aide ne suspendent pas la partie.
+
+Le serveur attribue les nations et ordonne les commandes à 10 ticks par seconde. Chaque client rejoue la même simulation et compare son empreinte à celle du serveur toutes les cinq secondes. En cas de divergence, il arrête la partie locale. Les salons sont en mémoire et une IA remplace les joueurs déconnectés. Cette version ne propose ni reconnexion en cours de partie, ni sauvegarde des salons.
+
+### Hébergement
+
+Avec Node 24, `npm run dev` et `npm run preview` intègrent les salons. Pour un essai à deux sur la même machine, ouvrez deux onglets. Pour un essai sur le réseau local de confiance, lancez `npm run dev -- --host 0.0.0.0` et ouvrez l’adresse réseau indiquée par Vite.
+
+En production, le solo fonctionne avec `dist/` seul. Pour les salons, lancez en complément `npm run server` depuis le dépôt avec les dépendances de développement installées (tsx). Le serveur écoute sur `127.0.0.1:8787` par défaut, modifiable via `PORT`. Utilisez la même révision pour le client et le serveur. Dans le bloc HTTPS de nginx, ajoutez cette route WebSocket puis validez la configuration avant de la recharger.
+
+```nginx
+location = /play {
+    proxy_pass http://127.0.0.1:8787;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $http_host;
+    proxy_read_timeout 75s;
+}
+```
+
+## Décisions stratégiques
+
+- **Relais.** Cliquez sur A, B ou C dans le bandeau pour situer les balises. La conquête de leur case donne le contrôle. Tenez au moins deux relais pendant 90 secondes consécutives pour gagner. Si la majorité change ou disparaît, le compteur repart à zéro.
+- **Doctrine.** Le choix engage la nation pendant 30 secondes. Essor augmente les revenus locaux de 25 % et réduit le recrutement de 20 %. Industrie accélère les travaux de 60 % et augmente la production de métal de 30 %. Cohésion accélère le recrutement de 30 % et ralentit les travaux de 35 %. Ces deux dernières doctrines réduisent les revenus locaux de 15 %. Équilibre rétablit les valeurs normales.
+- **Réserve de crise.** Après avoir atteint 200 cases, une perte de 35 % du maximum territorial ouvre un choix à usage unique. Récupérez jusqu’à 40 % de la capacité en troupes, ou recevez 1 500 crédits et 80 métal pour reconstruire.
+- **Bâtiments.** Chaque palier ajoute des éléments 3D et un bonus que le menu détaille. Les prix et les délais s’affichent au survol. Le bâtiment reste actif pendant les travaux. La capture transfère au nouveau propriétaire les niveaux acquis et le chantier en cours.
+- **Impacts.** Le relief garde une cuvette, un rebord et des cendres. Les cases touchées restent terrestres. Les structures détruites perdent leur capacité immédiatement. La simulation retient la plus grande des pertes de zone et des pertes dues à la disparition des logements pour éviter un double décompte.
 
 ## Règles
 
@@ -37,7 +68,7 @@ Le menu propose trois types de carte (continents, continent et îles, archipel),
 - **Alliances** : clic droit sur une nation → « Proposer une alliance ». Les demandes reçues s'acceptent ou se refusent dans le panneau Diplomatie (30 s pour répondre). Une alliance dure 5 min, se prolonge dans la dernière minute, et on ne peut ni attaquer ni bombarder un allié. Deux alliés au plus. Rompre une alliance (ou bombarder un allié) fait de vous un traître pendant 2 min : les IA s'en souviennent.
 - **Débarquements** : cliquer une côte sans frontière terrestre avec vous envoie une flotte (50 soldats au moins, 3 flottes en mer au plus). Les navires sont lents et visibles. Débarquer coûte plus cher qu'attaquer par la terre ; une bombe ou une batterie côtière peuvent couler une flotte.
 - **Hiver nucléaire** : chaque explosion réduit la croissance et les revenus de tous. Les nations protégées par des abris en souffrent moins.
-- **Victoire** : être la dernière nation en vie. Quand il n'en reste que deux, les alliances sont dissoutes (duel final).
+- **Victoire** par contrôle des relais ou en restant la dernière nation en vie. Quand il n'en reste que deux, les alliances sont dissoutes (duel final).
 
 ## Contrôles
 
@@ -58,7 +89,10 @@ Le menu propose trois types de carte (continents, continent et îles, archipel),
 
 ## Architecture
 
-- `src/game/` : simulation déterministe à 10 ticks/s, avec un générateur aléatoire à graine (prête pour un futur multijoueur en lockstep).
+- `src/net/protocol.ts` regroupe commandes, relecture et empreinte. `scripts/rooms.ts` gère les salons et l’horloge serveur.
+- `src/game/strategy.ts` et `src/game/upgrades.ts` définissent doctrines, relais et paliers.
+
+- `src/game/` : simulation déterministe à 10 ticks/s, avec un générateur aléatoire à graine (multijoueur en lockstep).
   - `map.ts` : génération procédurale (continents par bruit et seuil, îles par blobs espacés) ;
   - `game.ts` : territoire, attaques, économie (pétrole, cargos, marché), nucléaire, batteries côtières, alliances, flottes ;
   - `ai.ts` : les nations IA (expansion, débarquements, diplomatie, puits, ports, marché).
@@ -73,4 +107,4 @@ Le menu propose trois types de carte (continents, continent et îles, archipel),
 
 ## Pistes pour la suite
 
-Multijoueur (serveur WebSocket et lockstep), marine de guerre, dons de ressources entre alliés, sons, minimap.
+Reconnexion aux salons, dons de ressources entre alliés, sons et mini-carte.

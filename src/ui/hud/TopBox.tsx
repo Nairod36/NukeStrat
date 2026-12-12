@@ -27,7 +27,7 @@ export const SpawnBox = memo(function SpawnBox() {
           ? `Point de départ choisi. Début dans ${sp.secs} s (cliquez ailleurs pour changer).`
           : `Cliquez sur le continent pour choisir votre point de départ — ${sp.secs} s`}
       </div>
-      {sp.spawned ? (
+      {sp.spawned && !ctl.session ? (
         <button id="btn-start" className="primary" onClick={() => ctl.startPlay()}>
           Commencer maintenant
         </button>

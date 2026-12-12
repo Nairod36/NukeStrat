@@ -46,7 +46,7 @@ export interface RendererApi {
   dispose(): void;
 
   /** Tuile sous le point écran (pixels CSS), −1 hors carte. */
-  screenToTile(sx: number, sy: number): number;
+  screenToTile(sx: number, sy: number, buildings?: boolean): number;
   /** Déplace la vue de (dx, dy) pixels écran : le sol suit le curseur. */
   pan(dx: number, dy: number): void;
   /** Zoom multiplicatif (> 1 : on s'approche) centré sur un point écran, ou sur le centre de la zone visible. */
@@ -61,6 +61,7 @@ export interface RendererApi {
   /** Centre la vue sur une tuile ; `zoom` : niveau de zoom minimal souhaité (pixels par tuile). */
   focus(tile: number, zoom?: number): void;
 
+  clearImpactTrees(x: number, y: number, radius: number): void;
   addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType): void;
   addShot(x1: number, y1: number, x2: number, y2: number, sunk: boolean): void;
   /** Texte flottant au-dessus d'une tuile (« +320 » à la livraison d'un cargo). */

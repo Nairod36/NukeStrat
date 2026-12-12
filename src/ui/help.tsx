@@ -67,14 +67,22 @@ export function HelpBody() {
   return (
     <div className="help">
       <article className="h-card">
+        <h3>Développer sa nation</h3>
+        <p>Choisissez une doctrine pour au moins 30 secondes. Essor privilégie les revenus, Industrie les chantiers et Cohésion le recrutement.</p>
+        <p>Cliquez sur un bâtiment pour le faire évoluer jusqu’au niveau III. Son activité continue pendant les travaux. Une nation qui le capture hérite du chantier.</p>
+        <p>Après avoir atteint 200 cases, perdre 35 % de votre territoire maximal débloque une réserve à usage unique. Choisissez des renforts ou de quoi reconstruire.</p>
+        <p>En ligne, partagez le code du salon. La partie continue dans les menus. Si vous quittez, une IA reprend votre nation.</p>
+      </article>
+      <article className="h-card">
         <h3>🗺️ Conquérir</h3>
         <p>
           Choisissez votre point de départ, puis <b>cliquez</b> sur une terre neutre ou un voisin pour l’attaquer avec la part de troupes réglée en
           bas. Les troupes repoussent avec le territoire et les villes.
         </p>
         <p>
-          <b>Victoire</b> : être la <b>dernière nation en vie</b>. Il faut éliminer tous les ennemis, par les armes ou par les bombes ; le
-          territoire ne suffit pas. Éliminer une nation vous fait <b>piller {Math.round(ELIMINATION_LOOT * 100)} % de ses réserves</b>.
+          Gagnez en restant la dernière nation en vie ou en tenant <b>deux relais sur trois pendant 90 secondes</b>.
+          Cliquez sur A, B ou C pour les repérer. Un clic sur la terre à conquérir oriente votre progression.
+          La perte de la majorité remet le compteur à zéro. Éliminer une nation vous fait <b>piller {Math.round(ELIMINATION_LOOT * 100)} % de ses réserves</b>.
         </p>
       </article>
       <article className="h-card">

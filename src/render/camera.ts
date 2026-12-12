@@ -5,7 +5,7 @@ export const FOV = 35;
 export const MIN_PITCH = (25 * Math.PI) / 180;
 export const MAX_PITCH = (88 * Math.PI) / 180;
 export const DEFAULT_PITCH = (55 * Math.PI) / 180;
-export const MAX_ZOOM = 30;
+export const MAX_ZOOM = 88;
 
 const TAN = Math.tan((FOV * Math.PI) / 360);
 

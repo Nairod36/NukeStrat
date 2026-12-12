@@ -1,3 +1,4 @@
+import type { Policy } from '../game/strategy';
 import type { BuildingType, MarketRes, NukeType } from '../game/constants';
 
 /** Types de l'état d'interface : tout est immuable et sérialisable, sauf les callbacks du menu contextuel. */
@@ -5,6 +6,10 @@ import type { BuildingType, MarketRes, NukeType } from '../game/constants';
 export type Mode = { kind: 'none' } | { kind: 'build'; type: BuildingType } | { kind: 'nuke'; type: NukeType };
 
 export interface ResSlice {
+  strategy: {
+    active: boolean; policy: Policy; wait: number; recover: boolean;
+    relays: { color: string; name: string }[]; leader: string; ticks: number;
+  };
   troops: string;
   maxTroops: string;
   regen: string;
@@ -175,6 +180,7 @@ export type Overlay = 'none' | 'pause' | 'help';
 export type TradeMult = 1 | 5 | 'max';
 
 export interface UiState {
+  connection: string;
   res: ResSlice;
   top: TopSlice;
   board: BoardRow[];

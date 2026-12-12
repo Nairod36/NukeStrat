@@ -1,8 +1,7 @@
+import { Objectives } from './hud/Strategy';
 import { useEffect, useRef, useState } from 'react';
 import { GameController } from './controller';
-import type { GameOptions } from '../game/game';
-import type { DevOptions } from './options';
-import { PLAYER_COLORS } from '../game/constants';
+import type { Launch } from './App';
 import { ActionBar } from './hud/ActionBar';
 import { CtlContext } from './hud/context';
 import { CtxMenu, LogPanel, Toasts, Tooltip, ZoomBox } from './hud/Floating';
@@ -19,18 +18,19 @@ const css = (c: [number, number, number]) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
  * La partie : un canvas plein écran (monté une fois, possédé par le moteur de rendu) et le HUD par-dessus.
  * Le contrôleur est créé dans un effet et détruit à son nettoyage ; création et destruction sont symétriques.
  */
-export function GameView({ opts, dev }: { opts: GameOptions; dev: DevOptions }) {
+export function GameView({ opts, dev, session }: Launch) {
+  const [drawer, setDrawer] = useState<'left' | 'right' | ''>('');
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ctl, setCtl] = useState<GameController | null>(null);
 
   useEffect(() => {
-    const c = new GameController(canvas.current!, opts, dev);
+    const c = new GameController(canvas.current!, opts, dev, session);
     setCtl(c);
     return () => {
       c.dispose();
       setCtl(null);
     };
-  }, [opts, dev]);
+  }, [opts, dev, session]);
 
   // Une fois le HUD monté (marges de cadrage mesurables), la boucle démarre.
   useEffect(() => {
@@ -42,10 +42,15 @@ export function GameView({ opts, dev }: { opts: GameOptions; dev: DevOptions }) 
       <canvas id="game" ref={canvas} />
       {ctl ? (
         <CtlContext.Provider value={ctl}>
-          <div id="hud">
+          <div id="hud" data-drawer={drawer}>
+            <div className="mobile-tabs">
+              <button onClick={() => setDrawer(drawer === 'left' ? '' : 'left')}>Nation</button>
+              <button onClick={() => setDrawer(drawer === 'right' ? '' : 'right')}>Classement</button>
+            </div>
             <ResourcePanel />
             <div id="topcenter">
               <TopBar />
+              <Objectives />
               <ModeBox />
               <SpawnBox />
             </div>
@@ -53,7 +58,7 @@ export function GameView({ opts, dev }: { opts: GameOptions; dev: DevOptions }) 
             <LogPanel />
             <ZoomBox />
             <MarketPanel />
-            <ActionBar color={css(PLAYER_COLORS[opts.colorIndex ?? 0] ?? PLAYER_COLORS[0]!)} />
+            <ActionBar color={css(ctl.game.human.color)} />
           </div>
           <Tooltip />
           <CtxMenu />
