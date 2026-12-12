@@ -111,7 +111,7 @@ export class NameLabels {
         this.labels.set(p.id, l);
       }
       const ally = allyOf(p.id);
-      const troops = fmt(p.troops);
+      const troops = fmt(g.totalTroops(p.id));
       const key = `${p.name}|${troops}|${ally ? 1 : 0}`;
       if (key !== l.key) {
         l.key = key;

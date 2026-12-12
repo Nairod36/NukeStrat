@@ -242,6 +242,15 @@ export class Renderer implements RendererApi {
     this.rig.update();
   }
 
+  tileToScreen(tile: number): { x: number; y: number } | null {
+    if (tile < 0 || tile >= this.game.N) return null;
+    const x = tile % this.game.w + 0.5;
+    const z = Math.floor(tile / this.game.w) + 0.5;
+    const p = new THREE.Vector3(x, Math.max(0, this.field.at(x, z)), z).project(this.rig.camera);
+    if (Math.abs(p.z) > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return null;
+    return { x: (1 + p.x) * this.rig.width / 2, y: (1 - p.y) * this.rig.height / 2 };
+  }
+
   screenToTile(sx: number, sy: number, buildings = false): number {
     this.syncInsets();
     if (buildings) {

@@ -11,6 +11,8 @@ export interface ResSlice {
     relays: { color: string; name: string }[]; leader: string; ticks: number;
   };
   troops: string;
+  available: number;
+  deployed: string;
   maxTroops: string;
   regen: string;
   troopsPct: number;
@@ -26,7 +28,10 @@ export interface ResSlice {
   growth: number;
   /** Ventilation des crédits par seconde (humain). */
   income: { territory: number; cities: number; oil: number; trade: number; total: number; cargos: number; ports: number; wells: number };
-  attacks: { out: boolean; name: string; troops: string }[];
+  attacks: {
+    id: number; kind: 'attack' | 'expand' | 'boat' | 'incoming';
+    name: string; troops: string; tile: number;
+  }[];
 }
 
 export interface TopSlice {

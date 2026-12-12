@@ -44,6 +44,8 @@ export interface Attack {
   target: number; // 0 = neutre
   troops: number;
   focus?: number;
+  /** Dernière case conquise, ou point visé avant le premier tick. */
+  front?: number;
   heap: MinHeap;
   acc: number;
 }
@@ -440,7 +442,9 @@ export class Game {
   private captureStructure(s: Structure, newOwner: number): void {
     if (s.owner === newOwner) return;
     const prev = s.owner;
+    this.loseStructure(s);
     s.owner = newOwner;
+    this.players[newOwner]!.maxTroops += this.capacity(s);
     if (s.type === 'silo' || s.type === 'city') {
       const np = this.players[newOwner];
       const op = this.players[prev];
@@ -461,8 +465,33 @@ export class Game {
     return 0;
   }
 
+  /** Les effectifs en mission restent comptés dans la capacité nationale. */
+  deployedTroops(pid: number): number {
+    let n = 0;
+    for (const a of this.attacks) if (a.attacker === pid) n += a.troops;
+    for (const b of this.boats) if (b.owner === pid) n += b.troops;
+    return n;
+  }
+
+  totalTroops(pid: number): number {
+    return this.players[pid]!.troops + this.deployedTroops(pid);
+  }
+
+  /** Même perte relative à domicile, au front et en mer. Un chantier n'a pas encore d'effectif. */
+  private loseStructure(s: Structure): void {
+    const p = this.players[s.owner];
+    if (!p?.alive || s.progress < 1) return;
+    const capacity = this.capacity(s);
+    const fraction = capacity ? Math.min(1, capacity / p.maxTroops) : 0.02 * s.level;
+    p.maxTroops = Math.max(1200, p.maxTroops - capacity);
+    p.troops *= 1 - fraction;
+    for (const a of this.attacks) if (a.attacker === p.id) a.troops *= 1 - fraction;
+    for (const b of this.boats) if (b.owner === p.id) b.troops *= 1 - fraction;
+  }
+
   private destroyStructure(s: Structure): void {
     if (!s.alive) return;
+    this.loseStructure(s);
     s.alive = false;
     this.structById.delete(s.id);
     this.surfStruct[s.tile] = -1;
@@ -570,7 +599,7 @@ export class Game {
     const existing = this.attacks.find((a) => a.attacker === pid && a.target === target);
     const a: Attack = existing ?? { id: this.nextId++, attacker: pid, target, troops: 0, heap: new MinHeap(), acc: 0 };
     if (existing && focus !== undefined && focus !== a.focus) a.heap = new MinHeap();
-    if (focus !== undefined) a.focus = focus;
+    if (focus !== undefined) a.focus = a.front = focus;
     this.seedAttack(a);
     if (!existing && a.heap.size === 0) return fail(target === 0 ? 'Aucune terre neutre adjacente' : 'Aucune frontière commune');
     p.troops -= troops;
@@ -586,6 +615,21 @@ export class Game {
     if (troops <= 0) return OK;
     a.troops += troops;
     if (!existing) this.attacks.push(a);
+    return OK;
+  }
+
+  /** L'identifiant distingue une mission terminée d'une nouvelle attaque sur la même cible. */
+  retreat(pid: number, id: number): Result {
+    const p = this.player(pid);
+    if (this.phase !== 'play' || !p?.alive) return fail('Action indisponible');
+    const front = this.attacks.findIndex((a) => a.id === id && a.attacker === pid);
+    if (front >= 0) {
+      p.troops += this.attacks.splice(front, 1)[0].troops;
+      return OK;
+    }
+    const fleet = this.boats.findIndex((b) => b.id === id && b.owner === pid);
+    if (fleet < 0) return fail('Opération terminée ou indisponible');
+    p.troops += this.boats.splice(fleet, 1)[0].troops;
     return OK;
   }
 
@@ -622,6 +666,7 @@ export class Game {
         a.troops -= cost;
         if (def) def.troops = Math.max(0, def.troops - (def.troops / Math.max(1, def.tiles)) * 0.7);
         this.setOwner(t, a.attacker);
+        a.front = t;
         a.acc -= 1;
         if (!att.alive) break;
         for (const n of this.neighbors4(t, this.nb)) {
@@ -928,7 +973,13 @@ export class Game {
     const center = cy * this.w + cx;
 
     this.scarVersion++;
-    const losses = new Map<number, { count: number; capacity: number }>();
+    const losses = new Map<number, { count: number; before: number }>();
+    const destroy = (s: Structure) => {
+      const loss = losses.get(s.owner) ?? { count: 0, before: this.totalTroops(s.owner) };
+      loss.count++;
+      losses.set(s.owner, loss);
+      this.destroyStructure(s);
+    };
     // Structures soufflées ; un abri antiatomique ne tombe que sous une frappe quasi directe.
     this.nearestTiles(center, R, (i, d2) => {
       const t = Math.sqrt(d2) / R;
@@ -936,13 +987,7 @@ export class Game {
       const ss = this.surfStruct[i];
       if (ss < 0) return;
       const s = this.structById.get(ss)!;
-      if (t < (s.type === 'shelter' ? SHELTER_HARDNESS : 0.9)) {
-        const loss = losses.get(s.owner) ?? { count: 0, capacity: 0 };
-        loss.count++;
-        loss.capacity += this.capacity(s);
-        losses.set(s.owner, loss);
-        this.destroyStructure(s);
-      }
+      if (t < (s.type === 'shelter' ? SHELTER_HARDNESS : 0.9)) destroy(s);
     });
 
     this.nearestTiles(center, R, (i, d2) => {
@@ -965,6 +1010,9 @@ export class Game {
       }
       if (this.rng.next() < chance) {
         hit.set(o, hit.get(o)! + 1);
+        // Une case neutralisée peut aussi perdre un bâtiment épargné par le souffle.
+        const remaining = this.structById.get(this.surfStruct[i]);
+        if (remaining) destroy(remaining);
         this.setOwner(i, 0);
       }
     });
@@ -976,15 +1024,7 @@ export class Game {
       // Dans le rayon d'un abri, la population survit : pertes divisées par deux sur la part abritée.
       const coverFrac = (covered.get(o) ?? 0) / Math.max(1, touched.get(o) ?? 0);
       const kill = p.troops * Math.min(0.85, frac * 1.5 + def.shock) * (1 - 0.5 * coverFrac);
-      const loss = losses.get(o);
-      const oldTroops = p.troops;
-      const capacity = loss?.capacity ?? 0;
-      // Les effectifs hébergés sont déjà inclus dans les pertes de zone.
-      const displaced = oldTroops * Math.min(1, capacity / p.maxTroops);
-      p.maxTroops = Math.max(1200, p.maxTroops - capacity);
-      p.troops = Math.max(0, oldTroops - Math.max(kill, displaced));
-      if (loss) this.log(p.name + ' · ' + loss.count + (loss.count === 1 ? ' bâtiment détruit' : ' bâtiments détruits') + ' · −' + Math.round(oldTroops - p.troops) + ' troupes',
-        { to: o, important: true, color: '#ffac79' });
+      p.troops = Math.max(0, p.troops - kill);
     }
 
     // Les navires pris dans l'explosion sont perdus.
@@ -995,6 +1035,13 @@ export class Game {
     if (sunk.length) {
       this.boats = this.boats.filter((b) => !sunk.includes(b));
       for (const b of sunk) this.log('⛵ Un de vos navires a été vaporisé', { to: b.owner, color: '#f88' });
+    }
+    for (const [pid, loss] of losses) {
+      const lost = Math.round(loss.before - this.totalTroops(pid));
+      const buildings = loss.count === 1 ? '1 bâtiment détruit' : loss.count + ' bâtiments détruits';
+      const text = this.players[pid]!.name + ' · ' + buildings + ' · −' + lost + ' troupes';
+      this.log(text, { to: pid, important: true, color: '#ffac79' });
+      if (pid !== m.owner) this.log(text, { to: m.owner, color: '#ffac79' });
     }
     // Frapper un allié, même par ricochet, rompt l'alliance.
     for (const [o, lost] of hit) if (lost > 0 && this.areAllied(m.owner, o)) this.breakAlliance(m.owner, o);
@@ -1451,6 +1498,7 @@ export class Game {
     const existing = this.attacks.find((a) => a.attacker === b.owner && a.target === target);
     const a: Attack = existing ?? { id: this.nextId++, attacker: b.owner, target, troops: 0, heap: new MinHeap(), acc: 0 };
     a.troops += b.troops - cost;
+    a.front = t;
     this.seedAttack(a, [t]);
     if (!existing) this.attacks.push(a);
     if (def) {
@@ -1698,8 +1746,9 @@ export class Game {
     const p = this.player(pid);
     if (!p || !this.canRecover(p)) return fail('Réserve indisponible');
     if (choice === 'people') {
-      if (p.troops >= p.maxTroops) return fail('Effectif déjà complet');
-      p.troops = Math.min(p.maxTroops, p.troops + Math.floor(p.maxTroops * 0.4));
+      const space = p.maxTroops - this.totalTroops(pid);
+      if (space <= 0) return fail('Effectif déjà complet');
+      p.troops += Math.min(space, Math.floor(p.maxTroops * 0.4));
     } else {
       p.credits += 1500;
       p.metal += 80;
@@ -1741,11 +1790,15 @@ export class Game {
     for (const s of this.structures) {
       if (!s.alive) continue;
       const pace = POLICIES[this.players[s.owner]!.policy].build / TPS;
-      if (s.progress < 1) s.progress = Math.min(1, s.progress + pace / BUILDINGS[s.type].time);
-      else if (s.upgrade !== null) {
+      if (s.progress < 1) {
+        s.progress = Math.min(1, s.progress + pace / BUILDINGS[s.type].time);
+        if (s.progress === 1) this.players[s.owner]!.maxTroops += this.capacity(s);
+      } else if (s.upgrade !== null) {
         s.upgrade += pace / upgradeCost(s).seconds;
         if (s.upgrade >= 1 - 1e-9) {
+          const before = this.capacity(s);
           s.level++;
+          this.players[s.owner]!.maxTroops += this.capacity(s) - before;
           s.upgrade = null;
           this.log(BUILDINGS[s.type].name + ' · niveau ' + s.level, { to: s.owner, color: '#81efe0' });
         }
@@ -1759,7 +1812,8 @@ export class Game {
     this.processCargos();
     for (const p of this.players) {
       if (!p || !p.alive) continue;
-      if (p.troops < p.maxTroops) p.troops = Math.min(p.maxTroops, p.troops + p.regen / TPS);
+      const space = p.maxTroops - this.totalTroops(p.id);
+      if (space > 0) p.troops += Math.min(space, p.regen / TPS);
       if (p.isBot && this.tick >= p.aiNext) botThink(this, p);
     }
     if (this.tick % TPS === 0) this.secondUpdate();
@@ -1875,8 +1929,9 @@ export class Game {
       p.maxTroops = 1200 + healthy * 10 + e.capacity;
       const shelter = this.shelterFactor(p.id);
       p.troops = Math.max(0, p.troops - p.radSum * 0.4 * (1 - shelter));
-      if (p.troops > p.maxTroops) p.troops -= (p.troops - p.maxTroops) * 0.05;
-      p.regen = (10 + p.maxTroops * 0.045 * Math.max(0, 1 - p.troops / p.maxTroops)) * growth * policy.regen;
+      const space = p.maxTroops - this.totalTroops(p.id);
+      if (space < 0) p.troops = Math.max(0, p.troops + space * 0.05);
+      p.regen = (10 + 0.045 * Math.max(0, space)) * growth * policy.regen;
     }
 
     if (this.phase === 'play') {

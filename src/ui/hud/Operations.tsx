@@ -1,0 +1,89 @@
+import { useLayoutEffect, useRef } from 'react';
+import type { ResSlice } from '../state';
+import { useCtl, useUi } from './context';
+
+type Operation = ResSlice['attacks'][number];
+const icons = {
+  attack: 'M3 3l3 1 8 8-2 2-8-8zM11 15l4-4m-2 2 3 3M3 15l5-5m2-2 5-5m-5 0h5v5',
+  expand: 'M3 15 15 3M5 3h10v10',
+  boat: 'M2 9l7-3 7 3-3 6H5zM6 7V3h6v4M9 6v7',
+  incoming: 'M9 2 1 16h16zM9 7v4m0 2v.5',
+};
+
+function SymbolIcon({ kind }: { kind: Operation['kind'] }) {
+  return <svg aria-hidden="true" width="13" height="13" viewBox="0 0 18 18" fill="none"
+    stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d={icons[kind]} />
+  </svg>;
+}
+const titles = { attack: 'Attaque', expand: 'Expansion', boat: 'Flotte', incoming: 'Attaque subie' };
+
+function description(op: Operation) {
+  return (op.kind === 'expand' ? op.name : titles[op.kind] + ' · ' + op.name) + ' · ' + op.troops + ' troupes';
+}
+
+function Retreat({ op, compact = false }: { op: Operation; compact?: boolean }) {
+  const ctl = useCtl();
+  if (op.kind === 'incoming') return null;
+  const label = 'Retraite · ' + description(op);
+  return <button type="button" className="retreat" aria-label={label} title={label} onClick={() => ctl.retreat(op.id)}>
+    {compact ? '↶' : 'Retraite'}
+  </button>;
+}
+
+export function Operations({ closeDrawer }: { closeDrawer: () => void }) {
+  const ctl = useCtl();
+  const ops = useUi((s) => s.res.attacks);
+  if (!ops.length) return null;
+  return <div className="operations" aria-label="Opérations en cours">
+    {ops.map((op) => (
+      <div className={'operation ' + op.kind} key={op.id}>
+        <button className="locate" title={'Centrer · ' + description(op)} onClick={() => { ctl.renderer.focus(op.tile, 9); closeDrawer(); }}>
+          <SymbolIcon kind={op.kind} /><span>{op.name}</span><b>{op.troops}</b>
+        </button>
+        <Retreat op={op} />
+      </div>
+    ))}
+  </div>;
+}
+
+/** Les effectifs suivent le HUD. La projection suit la caméra, même en pause. */
+export function OperationMarkers() {
+  const ctl = useCtl();
+  const ops = useUi((s) => s.res.attacks);
+  const active = useUi((s) => s.mode.kind === 'none' && s.res.strategy.active);
+  const layer = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = layer.current;
+    if (!root) return;
+    let frame: number;
+    const place = () => {
+      const placed: { x: number; y: number }[] = [];
+      ops.forEach((op, i) => {
+        const marker = root.children[i] as HTMLElement;
+        // Laisser le temps de cliquer même si le front avance sous le pointeur.
+        if (marker.matches(':hover') && marker.style.transform) return;
+        const point = ctl.renderer.tileToScreen(op.tile);
+        marker.hidden = !point;
+        if (!point) return;
+        const x = Math.round(point.x);
+        let y = Math.round(point.y);
+        while (placed.some((p) => Math.abs(p.x - x) < 98 && Math.abs(p.y - y) < 36)) y -= 36;
+        placed.push({ x, y });
+        marker.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+      });
+      frame = requestAnimationFrame(place);
+    };
+    place();
+    return () => cancelAnimationFrame(frame);
+  }, [ctl, ops, active]);
+  if (!active || !ops.length) return null;
+  return <div ref={layer} className="operation-markers">
+    {ops.map((op) => (
+      <div key={op.id} className={'marker ' + op.kind}>
+        <span><SymbolIcon kind={op.kind} /> {op.troops}</span>
+        <Retreat op={op} compact />
+      </div>
+    ))}
+  </div>;
+}

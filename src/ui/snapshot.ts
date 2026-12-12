@@ -29,9 +29,25 @@ export function buildRes(g: Game): ResSlice {
   const me = h.id;
   const attacks: ResSlice['attacks'] = [];
   for (const a of g.attacks) {
-    if (a.attacker === me) attacks.push({ out: true, name: a.target ? g.players[a.target]!.name : 'Terres neutres', troops: fmt(a.troops) });
-    else if (a.target === me) attacks.push({ out: false, name: g.players[a.attacker]!.name, troops: fmt(a.troops) });
+    const out = a.attacker === me;
+    if (!out && a.target !== me) continue;
+    const other = out ? a.target : a.attacker;
+    attacks.push({
+      id: a.id, kind: !out ? 'incoming' : a.target ? 'attack' : 'expand',
+      name: other ? g.players[other]!.name : 'Expansion', troops: fmt(a.troops),
+      tile: a.front ?? g.players[a.attacker]!.labelTile,
+    });
   }
+  for (const b of g.boats) {
+    if (b.owner !== me) continue;
+    const pos = g.boatPos(b);
+    attacks.push({
+      id: b.id, kind: 'boat', name: g.player(g.owner[b.target])?.name ?? 'Côte neutre',
+      troops: fmt(b.troops), tile: Math.round(pos.y) * g.w + Math.round(pos.x),
+    });
+  }
+  const deployed = g.deployedTroops(me);
+  const total = h.troops + deployed;
   return {
     strategy: {
       active: h.alive && g.phase === 'play',
@@ -42,10 +58,12 @@ export function buildRes(g: Game): ResSlice {
       }),
       leader: g.player(g.leader)?.name ?? '', ticks: g.heldTicks,
     },
-    troops: fmt(h.troops),
+    troops: fmt(total),
+    available: h.troops,
+    deployed: fmt(deployed),
     maxTroops: fmt(h.maxTroops),
-    regen: fmt(h.regen),
-    troopsPct: Math.round(Math.min(100, (h.troops / Math.max(1, h.maxTroops)) * 100)),
+    regen: fmt(total >= h.maxTroops ? 0 : h.regen),
+    troopsPct: Math.round(Math.min(100, (total / Math.max(1, h.maxTroops)) * 100)),
     credits: fmt(h.credits),
     incCredits: h.incomeCredits.toFixed(0),
     metal: fmt(h.metal),
@@ -66,7 +84,7 @@ export function buildRes(g: Game): ResSlice {
       ports: g.activePorts().filter((s) => s.owner === me).length,
       wells: g.builtCount(me, 'oilwell'),
     },
-    attacks: attacks.slice(0, 8),
+    attacks,
   };
 }
 
@@ -97,7 +115,7 @@ export function buildBoard(g: Game): BoardRow[] {
       me: p.id === me,
       dead: !p.alive,
       pct: ((p.tiles / g.map.landTiles) * 100).toFixed(1),
-      troops: fmt(p.troops),
+      troops: fmt(g.totalTroops(p.id)),
       ally: allied ? clock((g.allianceEnd(me, p.id) - g.tick) / TPS) : null,
       request: !allied && g.allianceRequests.some((r) => r.from === p.id && r.to === me),
       traitor: p.alive && g.isTraitor(p.id),

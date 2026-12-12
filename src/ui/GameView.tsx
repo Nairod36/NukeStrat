@@ -1,5 +1,5 @@
 import { Objectives } from './hud/Strategy';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameController } from './controller';
 import type { Launch } from './App';
 import { ActionBar } from './hud/ActionBar';
@@ -7,6 +7,7 @@ import { CtlContext } from './hud/context';
 import { CtxMenu, LogPanel, Toasts, Tooltip, ZoomBox } from './hud/Floating';
 import { MarketPanel } from './hud/MarketPanel';
 import { EndScreen, HelpOverlay, PauseMenu } from './hud/Overlays';
+import { OperationMarkers } from './hud/Operations';
 import { ResourcePanel } from './hud/ResourcePanel';
 import { RightColumn } from './hud/RightColumn';
 import { TopBar } from './hud/TopBar';
@@ -20,6 +21,7 @@ const css = (c: [number, number, number]) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
  */
 export function GameView({ opts, dev, session }: Launch) {
   const [drawer, setDrawer] = useState<'left' | 'right' | ''>('');
+  const closeDrawer = useCallback(() => setDrawer(''), []);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ctl, setCtl] = useState<GameController | null>(null);
 
@@ -47,7 +49,8 @@ export function GameView({ opts, dev, session }: Launch) {
               <button onClick={() => setDrawer(drawer === 'left' ? '' : 'left')}>Nation</button>
               <button onClick={() => setDrawer(drawer === 'right' ? '' : 'right')}>Classement</button>
             </div>
-            <ResourcePanel />
+            <OperationMarkers />
+            <ResourcePanel closeDrawer={closeDrawer} />
             <div id="topcenter">
               <TopBar />
               <Objectives />

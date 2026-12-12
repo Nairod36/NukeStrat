@@ -45,6 +45,8 @@ export interface RendererApi {
   /** Libère les ressources GPU et les écouteurs (démontage du composant React). */
   dispose(): void;
 
+  /** Centre d’une tuile en pixels CSS pour les repères du HUD. */
+  tileToScreen(tile: number): { x: number; y: number } | null;
   /** Tuile sous le point écran (pixels CSS), −1 hors carte. */
   screenToTile(sx: number, sy: number, buildings?: boolean): number;
   /** Déplace la vue de (dx, dy) pixels écran : le sol suit le curseur. */
