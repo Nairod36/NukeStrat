@@ -1,0 +1,393 @@
+/* Styles des composants React du HUD (src/ui/hud/*) ; le reste du HUD est dans style.css. */
+
+/* ── Icônes vectorielles (render/icons) ── */
+.ico-img {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  pointer-events: none;
+  user-select: none;
+}
+.act .ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.act .ico .ico-img {
+  display: block;
+  width: 28px;
+  height: 28px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+.act:disabled .ico .ico-img {
+  filter: grayscale(0.7);
+}
+.ico-emo {
+  display: inline-flex;
+  flex: none;
+  width: 20px;
+  justify-content: center;
+}
+#tooltip .ico-img {
+  margin-right: 2px;
+  vertical-align: -3px;
+}
+
+/* ── Menu contextuel ── */
+#ctxmenu button {
+  align-items: center;
+}
+#ctxmenu .ctx-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+#ctxmenu .ctx-sep {
+  height: 1px;
+  margin: 3px 2px;
+  background: var(--panel-border, rgba(255, 255, 255, 0.12));
+}
+#ctxmenu button small.why {
+  max-width: 190px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--danger, #f28b82);
+}
+#ctxmenu button.danger {
+  color: var(--danger, #ff8a65);
+}
+#ctxmenu button.danger:hover:not(:disabled) {
+  border-color: var(--danger, #ff8a65);
+  background: rgba(255, 112, 67, 0.16);
+}
+
+/* ── Badges d'alliance et de traîtrise ── */
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+.badge.ally {
+  color: var(--accent-2, #80deea);
+  background: rgba(128, 222, 234, 0.14);
+  border-color: rgba(128, 222, 234, 0.4);
+}
+.badge.req {
+  color: var(--accent, #ffd166);
+  background: rgba(255, 209, 102, 0.14);
+  border-color: rgba(255, 209, 102, 0.4);
+  animation: diplo-pulse 1.2s ease-in-out infinite;
+}
+.badge.traitor {
+  padding: 0 4px;
+  color: var(--danger, #ff8a65);
+  background: rgba(255, 112, 67, 0.14);
+  border-color: rgba(255, 112, 67, 0.4);
+}
+#tooltip .badge,
+#ctxmenu .head .badge {
+  margin-left: 0;
+}
+
+/* Cellule « nom » du classement : le nom se tronque, les badges restent entiers. */
+.lb-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.lb-cell .swatch,
+.lb-cell .badge {
+  flex: none;
+}
+.lb-cell .badge {
+  padding: 0 4px;
+}
+.lb-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Panneau de diplomatie ── */
+/* #diplo est mis en page par style.css (en flux dans la colonne de droite, sous le classement).
+   .diplo-float ne sert que si index.html ne fournit pas la div : app.ts la crée et la place lui-même. */
+#diplo.diplo-float {
+  position: fixed;
+  top: 300px;
+  right: 10px;
+  width: 250px;
+  z-index: 10;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  font-size: 13px;
+}
+.diplo-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted, #9fb0c3);
+}
+.diplo-card {
+  padding: 7px 8px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 3px solid var(--muted, #9fb0c3);
+  border-radius: var(--radius, 8px);
+  background: rgba(255, 255, 255, 0.04);
+}
+.diplo-card.req {
+  border-left-color: var(--accent, #ffd166);
+  background: rgba(255, 209, 102, 0.08);
+  animation: diplo-pulse 1.2s ease-in-out infinite;
+}
+.diplo-card.ally {
+  border-left-color: var(--accent-2, #80deea);
+}
+.diplo-card.out {
+  opacity: 0.8;
+}
+.diplo-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.diplo-who .swatch {
+  flex: none;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+.diplo-who b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diplo-timer {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted, #9fb0c3);
+}
+.diplo-card.req .diplo-timer {
+  color: var(--accent, #ffd166);
+}
+.diplo-card.ally .diplo-timer {
+  color: var(--accent-2, #80deea);
+}
+.diplo-card.soon .diplo-timer {
+  color: var(--danger, #ff8a65);
+}
+.diplo-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted, #9fb0c3);
+}
+.diplo-bar {
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.diplo-bar > div {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--muted, #9fb0c3);
+  transition: width 0.2s linear;
+}
+.diplo-card.req .diplo-bar > div {
+  background: var(--accent, #ffd166);
+}
+.diplo-card.ally .diplo-bar > div {
+  background: var(--accent-2, #80deea);
+}
+.diplo-card.soon .diplo-bar > div {
+  background: var(--danger, #ff8a65);
+}
+.diplo-btns {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+}
+.diplo-btns:empty {
+  display: none;
+}
+.diplo-btns button {
+  flex: 1;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.diplo-btns button.ok {
+  color: var(--ok, #7ee787);
+  border-color: rgba(126, 231, 135, 0.45);
+  background: rgba(126, 231, 135, 0.12);
+}
+.diplo-btns button.ok:hover:not(:disabled) {
+  border-color: var(--ok, #7ee787);
+  background: rgba(126, 231, 135, 0.24);
+}
+.diplo-btns button.no {
+  color: var(--danger, #ff8a65);
+  border-color: rgba(255, 112, 67, 0.4);
+  background: rgba(255, 112, 67, 0.08);
+}
+.diplo-btns button.no:hover:not(:disabled) {
+  border-color: var(--danger, #ff8a65);
+  background: rgba(255, 112, 67, 0.2);
+}
+.diplo-btns button.no.armed {
+  color: #fff;
+  border-color: var(--danger, #ff8a65);
+  background: rgba(214, 69, 39, 0.85);
+}
+
+@keyframes diplo-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 209, 102, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(255, 209, 102, 0.28);
+  }
+}
+
+/* Zoom : boutons flottants discrets, coin bas droit au-dessus de la barre d'actions (le journal est à gauche). */
+#zoombox {
+  position: fixed;
+  right: 10px;
+  bottom: calc(var(--bar-h) + 20px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 9;
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+#zoombox:hover {
+  opacity: 1;
+}
+#zoombox button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(14, 20, 28, 0.75);
+}
+
+
+/* ── Revenus au survol des crédits ── */
+.res-credits { position: relative; cursor: pointer; }
+.income-pop {
+  display: none;
+  position: absolute;
+  left: calc(100% + 8px);
+  top: -6px;
+  width: 210px;
+  padding: 10px 12px;
+  z-index: 30;
+  font-size: 12.5px;
+}
+.res-credits:hover .income-pop,
+.income-pop.pinned { display: block; }
+.income-title { font-weight: 700; color: var(--accent); margin-bottom: 6px; }
+.inc-line { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; font-variant-numeric: tabular-nums; }
+.inc-line.zero { opacity: 0.45; }
+.inc-line.total { border-top: 1px solid var(--panel-border); margin-top: 4px; padding-top: 4px; font-weight: 700; color: var(--accent); }
+.inc-foot { margin-top: 6px; color: var(--muted); font-size: 11.5px; }
+.bar.thin { height: 3px; margin: 6px 0; }
+
+/* ── Mode construction / bombe : raison du refus ── */
+#modebox.bad { background: rgba(70, 20, 18, 0.94); border-color: var(--danger); }
+.mode-why { margin-top: 2px; font-size: 12px; color: #ffb3ad; }
+
+/* ── Boussole ── */
+#compass svg { width: 20px; height: 20px; }
+#compass { color: var(--text); }
+
+/* ── Marché mondial ── */
+#market {
+  position: fixed;
+  top: 112px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(430px, calc(100vw - 20px));
+  max-height: calc(100vh - var(--bar-h) - 130px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mk-head { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.mk-head h2 { margin: 0; font-size: 16px; flex: 1; }
+.mk-credits { color: var(--accent); font-variant-numeric: tabular-nums; }
+.mk-item { background: rgba(255, 255, 255, 0.04); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.mk-top { display: flex; align-items: baseline; gap: 8px; }
+.mk-name { font-weight: 700; flex: 1; }
+.mk-price { display: flex; align-items: baseline; gap: 6px; }
+.mk-price { font-variant-numeric: tabular-nums; font-weight: 700; }
+.mk-delta.up { color: var(--ok); }
+.mk-delta.down { color: var(--danger); }
+.mk-chart { width: 100%; height: 56px; display: block; }
+.mk-base { stroke: var(--muted); stroke-dasharray: 3 3; stroke-width: 1; opacity: 0.6; }
+.mk-line { fill: none; stroke-width: 1.6; }
+.mk-area { opacity: 0.15; }
+.mk-line.up, .mk-dot.up { stroke: var(--ok); fill: none; }
+.mk-line.down, .mk-dot.down { stroke: var(--danger); fill: none; }
+.mk-area.up { fill: var(--ok); }
+.mk-area.down { fill: var(--danger); }
+.mk-dot.up { fill: var(--ok); }
+.mk-dot.down { fill: var(--danger); }
+.mk-meta { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+.mk-row { display: flex; align-items: center; gap: 6px; }
+.mk-row > span:first-child { width: 58px; font-size: 12px; color: var(--muted); }
+.mk-btn { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 4px; line-height: 1.2; }
+.mk-btn.buy { border-color: rgba(74, 222, 128, 0.4); }
+.mk-btn.sell { border-color: rgba(255, 93, 82, 0.4); }
+.mk-btn:disabled { opacity: 0.4; }
+.mk-qty { font-weight: 700; }
+.mk-money { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mk-fee { font-size: 11.5px; color: var(--muted); }
+.mk-fee.port { color: var(--ok); }
+
+/* ── Aide en jeu ── */
+.dialog.helpdlg { width: min(900px, 100%); max-height: 100%; }
+.helpdlg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.helpdlg-head h2 { margin: 0; }
+.helpdlg-body { overflow-y: auto; min-height: 0; }
+.size-desc { margin: 4px 0 0; font-size: 12px; }
+.mk-items { display: flex; flex-direction: column; gap: 8px; }
+.mk-rows { display: flex; flex-direction: column; gap: 4px; }
+.mk-close { padding: 2px 8px; }
+
+.tab > * { flex: none; }
+.menu-foot { background: #0b1119; z-index: 2; }

@@ -1,0 +1,207 @@
+import {
+  ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, BUILDING_TYPES, MARKET, MARKET_MAX_QTY, MARKET_RES, NUKES, NUKE_TYPES, TPS,
+} from '../game/constants';
+import type { MarketRes } from '../game/constants';
+import type { Game } from '../game/game';
+import type { Player } from '../game/player';
+import { fmt } from '../render/renderer';
+import type {
+  ActionInfo, ActionsSlice, BoardRow, DiploCard, MarketItem, MarketSlice, ResSlice, SpawnSlice, TopSlice, TradeOption,
+} from './state';
+
+/** Durée en secondes → « m:ss ». */
+export function clock(secs: number): string {
+  const s = Math.max(0, Math.ceil(secs));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export function costStr(c: number, m: number, u: number): string {
+  const parts = [`${fmt(c)}💰`];
+  if (m) parts.push(`${fmt(m)}⚙️`);
+  if (u) parts.push(`${fmt(u)}☢️`);
+  return parts.join(' ');
+}
+
+const r1 = (n: number): number => Math.round(n * 10) / 10;
+
+export function buildRes(g: Game): ResSlice {
+  const h = g.human;
+  const me = h.id;
+  const attacks: ResSlice['attacks'] = [];
+  for (const a of g.attacks) {
+    if (a.attacker === me) attacks.push({ out: true, name: a.target ? g.players[a.target]!.name : 'Terres neutres', troops: fmt(a.troops) });
+    else if (a.target === me) attacks.push({ out: false, name: g.players[a.attacker]!.name, troops: fmt(a.troops) });
+  }
+  return {
+    troops: fmt(h.troops),
+    maxTroops: fmt(h.maxTroops),
+    regen: fmt(h.regen),
+    troopsPct: Math.round(Math.min(100, (h.troops / Math.max(1, h.maxTroops)) * 100)),
+    credits: fmt(h.credits),
+    incCredits: h.incomeCredits.toFixed(0),
+    metal: fmt(h.metal),
+    incMetal: h.incomeMetal.toFixed(1),
+    uranium: fmt(h.uranium),
+    incUranium: h.incomeUranium.toFixed(2),
+    land: ((h.tiles / g.map.landTiles) * 100).toFixed(1),
+    nations: g.alivePlayers.length,
+    shelter: Math.round(g.shelterFactor(me) * 100),
+    growth: Math.round(g.growthFactor(h) * 100),
+    income: {
+      territory: r1(h.incomeTerritory),
+      cities: r1(h.incomeCities),
+      oil: r1(h.incomeOil),
+      trade: r1(h.incomeTrade),
+      total: r1(h.incomeCredits),
+      cargos: g.cargos.filter((c) => c.owner === me).length,
+      ports: g.activePorts().filter((s) => s.owner === me).length,
+      wells: g.builtCount(me, 'oilwell'),
+    },
+    attacks: attacks.slice(0, 8),
+  };
+}
+
+export function buildTop(g: Game): TopSlice {
+  const me = g.human.id;
+  const secs = Math.floor(g.tick / TPS);
+  return {
+    time: `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`,
+    winterPct: Math.round(Math.min(100, (g.winter * 3.5) / 0.7)),
+    winterLabel: Math.round(Math.min(70, g.winter * 3.5)),
+    missiles: g.missiles.length,
+    onMe: g.missiles.filter((m) => g.owner[m.ty * g.w + m.tx] === me && m.owner !== me).length,
+  };
+}
+
+export function buildBoard(g: Game): BoardRow[] {
+  const me = g.human.id;
+  const ranked = g.players.filter((p): p is Player => p !== null).sort((a, b) => b.tiles - a.tiles);
+  const rows: BoardRow[] = [];
+  ranked.forEach((p, i) => {
+    if (i >= 10 && p.id !== me) return;
+    const allied = g.areAllied(me, p.id);
+    rows.push({
+      id: p.id,
+      rank: i + 1,
+      name: p.name,
+      color: p.cssColor,
+      me: p.id === me,
+      dead: !p.alive,
+      pct: ((p.tiles / g.map.landTiles) * 100).toFixed(1),
+      troops: fmt(p.troops),
+      ally: allied ? clock((g.allianceEnd(me, p.id) - g.tick) / TPS) : null,
+      request: !allied && g.allianceRequests.some((r) => r.from === p.id && r.to === me),
+      traitor: p.alive && g.isTraitor(p.id),
+    });
+  });
+  return rows;
+}
+
+export function buildDiplo(g: Game): DiploCard[] {
+  const h = g.human;
+  const me = h.id;
+  if (!h.alive || g.phase !== 'play') return [];
+  const incoming = g.allianceRequests.filter((r) => r.to === me && g.players[r.from]?.alive);
+  const outgoing = g.allianceRequests.filter((r) => r.from === me && g.players[r.to]?.alive);
+  const allies = g.alliesOf(me).sort((a, b) => g.allianceEnd(me, a) - g.allianceEnd(me, b));
+  const cards: DiploCard[] = [];
+  const pct = (left: number, total: number) => Math.round(Math.min(100, (left * TPS * 100) / total));
+  for (const r of incoming) {
+    const p = g.players[r.from]!;
+    const left = Math.max(0, (r.expires - g.tick) / TPS);
+    cards.push({
+      key: 'req:' + r.from, kind: 'req', pid: r.from, name: p.name, color: p.cssColor,
+      sub: g.areAllied(me, r.from) ? 'propose de prolonger votre alliance' : 'vous propose une alliance',
+      timer: `${Math.ceil(left)} s`, pct: pct(left, ALLIANCE_REQUEST_SECONDS * TPS), soon: false, renew: 'none',
+    });
+  }
+  for (const a of allies) {
+    const p = g.players[a];
+    if (!p) continue;
+    const left = Math.max(0, (g.allianceEnd(me, a) - g.tick) / TPS);
+    const pending = outgoing.some((r) => r.to === a);
+    const asked = incoming.some((r) => r.from === a);
+    cards.push({
+      key: 'ally:' + a, kind: 'ally', pid: a, name: p.name, color: p.cssColor, sub: 'Alliance en cours',
+      timer: clock(left), pct: pct(left, ALLIANCE_SECONDS * TPS), soon: left <= 60,
+      renew: pending ? 'pending' : g.canRenewAlliance(me, a) && !asked ? 'can' : 'none',
+    });
+  }
+  for (const r of outgoing) {
+    if (g.areAllied(me, r.to)) continue; // prolongation : déjà visible sur la carte de l'allié
+    const p = g.players[r.to]!;
+    const left = Math.max(0, (r.expires - g.tick) / TPS);
+    cards.push({
+      key: 'out:' + r.to, kind: 'out', pid: r.to, name: p.name, color: p.cssColor, sub: 'demande envoyée, en attente de réponse',
+      timer: `${Math.ceil(left)} s`, pct: pct(left, ALLIANCE_REQUEST_SECONDS * TPS), soon: false, renew: 'none',
+    });
+  }
+  return cards;
+}
+
+export function buildSpawn(g: Game): SpawnSlice {
+  return { active: g.phase === 'spawn', spawned: g.human.spawned, secs: Math.ceil(g.spawnTicks / TPS) };
+}
+
+export function buildActions(g: Game): ActionsSlice {
+  const h = g.human;
+  const me = h.id;
+  const play = g.phase === 'play';
+  const silo = g.hasSilo(me);
+  const build: Record<string, ActionInfo> = {};
+  for (const t of BUILDING_TYPES) {
+    const c = g.buildCost(me, t);
+    const why = !play ? 'La partie n\'a pas commencé' : h.credits < c.credits ? 'Crédits insuffisants' : h.metal < c.metal ? 'Métal insuffisant' : '';
+    build[t] = { credits: c.credits, metal: c.metal, uranium: 0, disabled: !!why, why };
+  }
+  const nuke: Record<string, ActionInfo> = {};
+  for (const n of NUKE_TYPES) {
+    const d = NUKES[n];
+    const why = !play
+      ? 'La partie n\'a pas commencé'
+      : !silo
+        ? 'Silo requis'
+        : h.credits < d.credits ? 'Crédits insuffisants' : h.metal < d.metal ? 'Métal insuffisant' : h.uranium < d.uranium ? 'Uranium insuffisant' : '';
+    nuke[n] = { credits: d.credits, metal: d.metal, uranium: d.uranium, disabled: !!why, why };
+  }
+  return { play, hasSilo: silo, build, nuke };
+}
+
+/** Plus grande quantité achetable (≤ MARKET_MAX_QTY) avec les crédits disponibles. */
+function maxBuy(g: Game, pid: number, res: MarketRes): number {
+  const credits = g.players[pid]!.credits;
+  let lo = 0;
+  let hi = MARKET_MAX_QTY;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (g.marketQuote(pid, res, mid) <= credits) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+export function buildMarket(g: Game): MarketSlice {
+  const h = g.human;
+  const pid = h.id;
+  const items: MarketItem[] = MARKET_RES.map((res) => {
+    const lot = MARKET[res].lot;
+    const owned = Math.floor(h[res]);
+    const opt = (label: string, qty: number, sign: 1 | -1): TradeOption => {
+      if (qty <= 0) return { label, qty: 0, money: 0, ok: false, why: sign > 0 ? 'Crédits insuffisants' : `${MARKET[res].name} insuffisant` };
+      const q = qty * sign;
+      const r = g.canTrade(pid, res, q);
+      return { label, qty, money: g.marketQuote(pid, res, q), ok: r.ok, why: r.reason ?? '' };
+    };
+    return {
+      res,
+      name: MARKET[res].name,
+      price: g.market[res].price,
+      base: MARKET[res].base,
+      history: [...g.market[res].history],
+      owned,
+      buy: [opt(`×1`, lot, 1), opt('×5', lot * 5, 1), opt('Max', maxBuy(g, pid, res), 1)],
+      sell: [opt(`×1`, lot, -1), opt('×5', lot * 5, -1), opt('Max', Math.min(MARKET_MAX_QTY, owned), -1)],
+    };
+  });
+  return { fee: g.marketFee(pid), hasPort: g.builtCount(pid, 'port') > 0, credits: Math.floor(h.credits), items };
+}

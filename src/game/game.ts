@@ -1,14 +1,17 @@
 import {
-  AMD_RANGE, AMD_RELOAD, BASTION_RADIUS, BOT_NAMES, BUILDINGS, BUNKER_DEFENSE_RADIUS, BUNKER_DETECT_RADIUS,
-  BUNKER_SHELTER_RADIUS, MAX_TUNNELS, NUKES, PLAYER_COLORS, Res, SILO_COOLDOWN, SPAWN_RADIUS, SPAWN_SECONDS,
-  TERRAIN_COST, TPS, TUNNEL_COST_CREDITS, TUNNEL_COST_METAL, TUNNEL_MAX, TUNNEL_SPEED, Terrain, VICTORY_SHARE,
+  ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, AMD_RANGE, AMD_RELOAD, BASTION_RADIUS, BATTERY_COAST_DIST,
+  BATTERY_RANGE, BATTERY_RELOAD, BOAT_MIN_TROOPS, BOAT_SPEED, BOT_NAMES, BUILDINGS, CARGO_ALLY_MUL, CARGO_BASE, CARGO_DEST_SHARE,
+  CARGO_HP, CARGO_LOOT, CARGO_MAX_DIST, CARGO_OWN_MUL, CARGO_PER_TILE, CARGO_SPEED, ELIMINATION_LOOT, LANDING_COST_MUL, MARKET,
+  MARKET_FEE, MARKET_FEE_PORT, MARKET_HISTORY, MARKET_MAX_QTY, MARKET_RES, MAX_ALLIES, MAX_BOATS, NUKES, OIL_RADIUS, OIL_YIELD,
+  PLAYER_COLORS, PORT_COAST_DIST, PORT_INTERVAL, PORT_MIN_SEA, Res, SHELTER_HARDNESS, SHELTER_RADIUS, SILO_COOLDOWN, SPAWN_RADIUS,
+  SPAWN_SECONDS, TERRAIN_COST, TPS, TRAITOR_SECONDS, Terrain,
 } from './constants';
-import type { BuildingType, Difficulty, NukeType } from './constants';
+import type { BuildingType, Difficulty, MapType, MarketRes, NukeType } from './constants';
 import { generateMap } from './map';
 import type { GameMap } from './map';
 import { Player } from './player';
 import { MinHeap, RNG } from './rng';
-import { botThink } from './ai';
+import { botDiplomacy, botThink } from './ai';
 
 export type Phase = 'spawn' | 'play' | 'ended';
 
@@ -19,11 +22,14 @@ export interface Structure {
   tile: number;
   x: number;
   y: number;
-  underground: boolean;
   progress: number; // 0..1 (construction)
   cooldown: number; // ticks
   yieldMetal: number;
   yieldUranium: number;
+  /** Crédits par seconde (puits de pétrole). */
+  yieldCredits: number;
+  /** Port : tuile d'eau où accostent les cargos (−1 pour les autres structures). */
+  dock: number;
   alive: boolean;
 }
 
@@ -49,24 +55,64 @@ export interface Missile {
   tried: Set<number>;
 }
 
-export interface Tunnel {
+/** Navire de débarquement : suit `path` (tuiles d'eau) puis débarque sur `target`. */
+export interface Boat {
   id: number;
   owner: number;
-  bunkerId: number;
-  sx: number;
-  sy: number;
-  tx: number;
-  ty: number;
-  length: number;
-  progress: number;
-  done: boolean;
-  detectedBy: Set<number>;
+  troops: number;
+  /** Tuiles d'eau, du rivage de départ à celui d'arrivée. */
+  path: number[];
+  /** Position (index flottant) dans `path`. */
+  pos: number;
+  /** Tuile terrestre de débarquement. */
+  target: number;
+  /** Tick du dernier obus reçu d'une batterie côtière (-1 : jamais). */
+  hitTick: number;
+}
+
+/** Cargo d'un port de commerce : il paie son propriétaire à l'arrivée, sauf si une batterie le coule en route. */
+export interface Cargo {
+  id: number;
+  owner: number;
+  /** Identifiants des ports de départ et d'arrivée (structures). */
+  from: number;
+  to: number;
+  /** Tuiles d'eau du trajet, du quai de départ au quai d'arrivée. */
+  path: number[];
+  /** Position le long du trajet (index flottant), comme Boat. */
+  pos: number;
+  /** Valeur de la cargaison en crédits. */
+  value: number;
+  /** Obus encore encaissables. */
+  hp: number;
+  /** Tick du dernier obus encaissé (−1 : jamais touché). */
+  hitTick: number;
+}
+
+/** Cours d'une ressource au marché mondial. */
+export interface MarketState {
+  /** Prix unitaire hors taxe, en crédits. */
+  price: number;
+  /** Derniers prix (un point toutes les 5 s, le plus récent en dernier). */
+  history: number[];
+  phase: number;
+}
+
+export interface AllianceRequest {
+  from: number;
+  to: number;
+  /** Tick d'expiration de la demande. */
+  expires: number;
 }
 
 export type GameEvent =
   | { kind: 'log'; text: string; color?: string; to?: number; important?: boolean }
   | { kind: 'explosion'; x: number; y: number; r: number; nuke: NukeType }
-  | { kind: 'intercept'; x: number; y: number };
+  | { kind: 'intercept'; x: number; y: number }
+  /** Obus d'une batterie côtière (coordonnées en tuiles, comme les autres effets : le renderer ajoute 0.5). */
+  | { kind: 'shot'; x1: number; y1: number; x2: number; y2: number; sunk: boolean }
+  /** Rentrée d'argent localisée (livraison d'un cargo, cargaison saisie) pour le joueur `to`. */
+  | { kind: 'income'; x: number; y: number; amount: number; to: number };
 
 export interface GameOptions {
   width: number;
@@ -75,6 +121,9 @@ export interface GameOptions {
   bots: number;
   difficulty: Difficulty;
   playerName: string;
+  mapType: MapType;
+  /** Couleur de l'humain (index dans PLAYER_COLORS, 0 par défaut). */
+  colorIndex?: number;
 }
 
 export interface Result {
@@ -94,7 +143,6 @@ export class Game {
   rad: Float32Array;
   radTiles = new Set<number>();
   surfStruct: Int32Array;
-  undStruct: Int32Array;
 
   players: (Player | null)[] = [null];
   human: Player;
@@ -102,8 +150,23 @@ export class Game {
   structById = new Map<number, Structure>();
   attacks: Attack[] = [];
   missiles: Missile[] = [];
-  tunnels: Tunnel[] = [];
+  boats: Boat[] = [];
+  cargos: Cargo[] = [];
+  /** Étendue d'eau par tuile (identifiant ≥ 0, −1 sur terre) et taille de chacune. */
+  seaId: Int32Array;
+  seaSize: number[] = [];
+  market: Record<MarketRes, MarketState>;
+  /** Routes maritimes entre deux ports, par paire d'identifiants (null : pas de route). */
+  private routes = new Map<number, number[] | null>();
   events: GameEvent[] = [];
+
+  /** Alliances en cours : clé de paire → tick d'expiration. */
+  private allianceUntil = new Map<number, number>();
+  allianceRequests: AllianceRequest[] = [];
+  /** Incrémenté à chaque changement diplomatique (le rendu et le HUD se rafraîchissent). */
+  diploVersion = 0;
+  /** Tuiles terrestres côtières (cibles de débarquement). */
+  coastLand: number[] = [];
 
   dirtyFlag: Uint8Array;
   dirtyList: number[] = [];
@@ -118,22 +181,31 @@ export class Game {
 
   constructor(public opts: GameOptions) {
     this.rng = new RNG(opts.seed ^ 0x5eed);
-    this.map = generateMap(opts.width, opts.height, opts.seed);
+    this.map = generateMap(opts.width, opts.height, opts.seed, opts.mapType);
     this.w = this.map.w;
     this.h = this.map.h;
     this.N = this.w * this.h;
     this.owner = new Uint8Array(this.N);
     this.rad = new Float32Array(this.N);
     this.surfStruct = new Int32Array(this.N).fill(-1);
-    this.undStruct = new Int32Array(this.N).fill(-1);
     this.dirtyFlag = new Uint8Array(this.N);
 
-    this.human = new Player(1, opts.playerName || 'Vous', PLAYER_COLORS[0], false);
+    for (let i = 0; i < this.N; i++) if (this.map.coast[i] === 1) this.coastLand.push(i);
+    this.seaId = new Int32Array(this.N).fill(-1);
+    this.labelSeas();
+    this.market = {
+      metal: { price: MARKET.metal.base, history: [MARKET.metal.base], phase: this.rng.next() * 6.28 },
+      uranium: { price: MARKET.uranium.base, history: [MARKET.uranium.base], phase: this.rng.next() * 6.28 },
+    };
+
+    const ci = Math.max(0, Math.min(PLAYER_COLORS.length - 1, opts.colorIndex ?? 0));
+    this.human = new Player(1, opts.playerName || 'Vous', PLAYER_COLORS[ci], false);
     this.players.push(this.human);
+    const botColors = PLAYER_COLORS.filter((_, k) => k !== ci);
     const names = this.rng.shuffle([...BOT_NAMES]);
     for (let i = 0; i < opts.bots; i++) {
       const id = i + 2;
-      const p = new Player(id, names[i % names.length], PLAYER_COLORS[(i + 1) % PLAYER_COLORS.length], true, opts.difficulty);
+      const p = new Player(id, names[i % names.length], botColors[i % botColors.length], true, opts.difficulty);
       p.aiNext = this.rng.int(20);
       this.players.push(p);
     }
@@ -141,6 +213,30 @@ export class Game {
   }
 
   // ───────────────────────── utilitaires ─────────────────────────
+
+  /** Numérote les étendues d'eau (mers, lacs) : deux quais ne sont reliés que dans la même. */
+  private labelSeas(): void {
+    const { w, N, seaId } = this;
+    const terrain = this.map.terrain;
+    const stack: number[] = [];
+    for (let s = 0; s < N; s++) {
+      if (terrain[s] >= Terrain.Plains || seaId[s] >= 0) continue;
+      const id = this.seaSize.length;
+      let size = 0;
+      seaId[s] = id;
+      stack.push(s);
+      while (stack.length) {
+        const t = stack.pop()!;
+        size++;
+        const x = t % w;
+        if (x > 0 && terrain[t - 1] < Terrain.Plains && seaId[t - 1] < 0) { seaId[t - 1] = id; stack.push(t - 1); }
+        if (x < w - 1 && terrain[t + 1] < Terrain.Plains && seaId[t + 1] < 0) { seaId[t + 1] = id; stack.push(t + 1); }
+        if (t >= w && terrain[t - w] < Terrain.Plains && seaId[t - w] < 0) { seaId[t - w] = id; stack.push(t - w); }
+        if (t < N - w && terrain[t + w] < Terrain.Plains && seaId[t + w] < 0) { seaId[t + w] = id; stack.push(t + w); }
+      }
+      this.seaSize.push(size);
+    }
+  }
 
   isLand(i: number): boolean {
     return this.map.terrain[i] >= Terrain.Plains;
@@ -240,7 +336,7 @@ export class Game {
   }
 
   private spawnFree(tile: number, minDist: number, ignore = -1): boolean {
-    if (!this.isLand(tile) || !this.map.mainland[tile]) return false;
+    if (!this.isLand(tile) || !this.map.spawnable[tile]) return false;
     const x = tile % this.w;
     const y = (tile / this.w) | 0;
     for (const p of this.players) {
@@ -258,7 +354,7 @@ export class Game {
       const t = this.rng.int(this.N);
       if (this.spawnFree(t, d, ignore)) return t;
     }
-    for (let t = 0; t < this.N; t++) if (this.isLand(t) && this.map.mainland[t] && this.owner[t] === 0) return t;
+    for (let t = 0; t < this.N; t++) if (this.isLand(t) && this.map.spawnable[t] && this.owner[t] === 0) return t;
     return 0;
   }
 
@@ -280,7 +376,7 @@ export class Game {
     const p = this.player(pid);
     if (!p) return fail('Joueur inconnu');
     if (!this.isLand(tile)) return fail('Choisissez une tuile terrestre');
-    if (!this.map.mainland[tile]) return fail('Choisissez une tuile du continent principal');
+    if (!this.map.spawnable[tile]) return fail('Île trop petite pour s\'y installer');
     if (this.owner[tile] !== 0 && this.owner[tile] !== pid) return fail('Territoire déjà occupé');
     if (!this.spawnFree(tile, 8, pid)) return fail('Trop près d\'un adversaire');
     if (p.spawned) this.clearSpawn(p);
@@ -318,8 +414,6 @@ export class Game {
       if (newOwner === 0) this.destroyStructure(s);
       else this.captureStructure(s, newOwner);
     }
-    const us = this.undStruct[i];
-    if (us >= 0 && newOwner !== 0) this.captureStructure(this.structById.get(us)!, newOwner);
 
     if (op && op.tiles <= 0 && op.alive && this.phase === 'play') this.eliminate(op, newOwner);
   }
@@ -328,8 +422,7 @@ export class Game {
     if (s.owner === newOwner) return;
     const prev = s.owner;
     s.owner = newOwner;
-    if (s.type === 'bunker') this.collapseTunnelsOf(s.id);
-    if (s.type === 'silo' || s.type === 'usilo' || s.type === 'city') {
+    if (s.type === 'silo' || s.type === 'city') {
       const np = this.players[newOwner];
       const op = this.players[prev];
       if (np && op && (np.id === this.human.id || op.id === this.human.id)) {
@@ -344,9 +437,7 @@ export class Game {
     if (!s.alive) return;
     s.alive = false;
     this.structById.delete(s.id);
-    if (s.underground) this.undStruct[s.tile] = -1;
-    else this.surfStruct[s.tile] = -1;
-    if (s.type === 'bunker') this.collapseTunnelsOf(s.id);
+    this.surfStruct[s.tile] = -1;
   }
 
   private eliminate(p: Player, by: number): void {
@@ -355,13 +446,28 @@ export class Game {
     p.eliminatedBy = by;
     p.eliminatedAt = this.tick;
     this.attacks = this.attacks.filter((a) => a.attacker !== p.id);
-    this.tunnels = this.tunnels.filter((t) => t.owner !== p.id);
+    this.boats = this.boats.filter((b) => b.owner !== p.id);
+    this.cargos = this.cargos.filter((c) => c.owner !== p.id);
+    for (const k of [...this.allianceUntil.keys()]) if (k >> 8 === p.id || (k & 255) === p.id) this.allianceUntil.delete(k);
+    this.allianceRequests = this.allianceRequests.filter((r) => r.from !== p.id && r.to !== p.id);
+    this.diploVersion++;
     for (const s of this.structures) if (s.alive && s.owner === p.id) this.destroyStructure(s);
     const killer = this.players[by];
     this.log(killer ? `☠ ${p.name} a été éliminé par ${killer.name}` : `☠ ${p.name} a été rayé de la carte`, {
       important: true,
       color: '#ff8a65',
     });
+    // Butin : le vainqueur met la main sur une part des réserves du vaincu.
+    if (killer && killer.alive) {
+      const credits = Math.floor(p.credits * ELIMINATION_LOOT);
+      killer.credits += credits;
+      killer.metal += p.metal * ELIMINATION_LOOT;
+      killer.uranium += p.uranium * ELIMINATION_LOOT;
+      if (credits > 0) this.log(`💰 Butin pris à ${p.name} : +${credits} crédits`, { to: killer.id, color: '#ffd166' });
+    }
+    p.credits = 0;
+    p.metal = 0;
+    p.uranium = 0;
   }
 
   // ───────────────────────── attaques ─────────────────────────
@@ -396,15 +502,14 @@ export class Game {
     }
   }
 
-  /** Multiplicateur défensif (bastions, bunkers) autour d'une tuile. */
+  /** Multiplicateur défensif (bastions) autour d'une tuile. */
   defenseMultiplier(defender: number, i: number): number {
     const x = i % this.w;
     const y = (i / this.w) | 0;
     let mul = 1;
     for (const s of this.defensive) {
       if (s.owner !== defender) continue;
-      const r = s.type === 'bastion' ? BASTION_RADIUS : BUNKER_DEFENSE_RADIUS;
-      if ((s.x - x) ** 2 + (s.y - y) ** 2 <= r * r) mul *= s.type === 'bastion' ? 2.2 : 1.6;
+      if ((s.x - x) ** 2 + (s.y - y) ** 2 <= BASTION_RADIUS * BASTION_RADIUS) mul *= 2.2;
     }
     return Math.min(mul, 4);
   }
@@ -427,6 +532,7 @@ export class Game {
     if (target === pid) return fail('Vous ne pouvez pas vous attaquer');
     const tp = this.players[target];
     if (target !== 0 && (!tp || !tp.alive)) return fail('Cible invalide');
+    if (this.areAllied(pid, target)) return fail(`${tp!.name} est votre allié : rompez d'abord l'alliance`);
     let troops = Math.floor(p.troops * ratio);
     if (troops < 10) return fail('Pas assez de troupes');
 
@@ -525,15 +631,40 @@ export class Game {
     }
   }
 
-  depositsAround(tile: number, deep: boolean): { metal: number; uranium: number } {
-    const res = deep ? this.map.deepRes : this.map.surfRes;
+  depositsAround(tile: number): { metal: number; uranium: number; oil: number } {
+    const res = this.map.surfRes;
     let metal = 0;
     let uranium = 0;
-    this.nearestTiles(tile, deep ? 3 : 2, (i) => {
+    let oil = 0;
+    this.nearestTiles(tile, 2, (i) => {
       if (res[i] === Res.Metal) metal++;
       else if (res[i] === Res.Uranium) uranium++;
+      else if (res[i] === Res.Oil) oil++;
     });
-    return { metal, uranium };
+    return { metal, uranium, oil };
+  }
+
+  /** Tuiles de pétrole dans le rayon d'un puits posé sur `tile`. */
+  oilAround(tile: number): number {
+    const res = this.map.surfRes;
+    let oil = 0;
+    this.nearestTiles(tile, OIL_RADIUS, (i) => {
+      if (res[i] === Res.Oil) oil++;
+    });
+    return oil;
+  }
+
+  /** Quai d'un port posé sur `tile` : l'eau de pleine mer la plus proche, −1 s'il n'y en a pas à portée. */
+  dockOf(tile: number): number {
+    let best = -1;
+    let bd = Infinity;
+    this.nearestTiles(tile, PORT_COAST_DIST, (i, d2) => {
+      const sea = this.seaId[i];
+      if (sea < 0 || this.seaSize[sea] < PORT_MIN_SEA || d2 >= bd) return;
+      bd = d2;
+      best = i;
+    });
+    return best;
   }
 
   canBuild(pid: number, type: BuildingType, tile: number): Result {
@@ -542,10 +673,8 @@ export class Game {
     if (!p || !p.alive) return fail('Joueur éliminé');
     if (tile < 0 || tile >= this.N) return fail('Hors carte');
     if (this.owner[tile] !== pid) return fail('Doit être sur votre territoire');
-    const def = BUILDINGS[type];
-    const underground = def.layer === 'underground';
-    if (!underground && this.rad[tile] > 0.5) return fail('Zone trop irradiée');
-    const grid = underground ? this.undStruct : this.surfStruct;
+    if (this.rad[tile] > 0.5) return fail('Zone trop irradiée');
+    const grid = this.surfStruct;
     let blocked = false;
     const cx = tile % this.w;
     const cy = (tile / this.w) | 0;
@@ -561,10 +690,13 @@ export class Game {
       }
     }
     if (blocked) return fail('Trop proche d\'une autre structure');
-    if (type === 'mine' || type === 'deepmine') {
-      const d = this.depositsAround(tile, type === 'deepmine');
-      if (d.metal + d.uranium === 0) return fail(type === 'mine' ? 'Aucun gisement à proximité' : 'Aucun filon profond à proximité');
+    if (type === 'mine') {
+      const d = this.depositsAround(tile);
+      if (d.metal + d.uranium === 0) return fail('Aucun gisement de métal ou d\'uranium à proximité');
     }
+    if (type === 'oilwell' && this.oilAround(tile) === 0) return fail('Aucun gisement de pétrole à proximité');
+    if (type === 'port' && this.dockOf(tile) < 0) return fail(`Doit être à ${PORT_COAST_DIST} cases de la mer au plus`);
+    if (type === 'battery' && !this.nearSea(tile, BATTERY_COAST_DIST)) return fail(`Doit être à ${BATTERY_COAST_DIST} cases de la mer au plus`);
     const cost = this.buildCost(pid, type);
     if (p.credits < cost.credits) return fail(`Crédits insuffisants (${cost.credits})`);
     if (p.metal < cost.metal) return fail(`Métal insuffisant (${cost.metal})`);
@@ -578,7 +710,6 @@ export class Game {
     const cost = this.buildCost(pid, type);
     p.credits -= cost.credits;
     p.metal -= cost.metal;
-    const def = BUILDINGS[type];
     const s: Structure = {
       id: this.nextId++,
       type,
@@ -586,21 +717,26 @@ export class Game {
       tile,
       x: tile % this.w,
       y: (tile / this.w) | 0,
-      underground: def.layer === 'underground',
       progress: 0,
       cooldown: 0,
       yieldMetal: 0,
       yieldUranium: 0,
+      yieldCredits: 0,
+      dock: -1,
       alive: true,
     };
-    if (type === 'mine' || type === 'deepmine') {
-      const d = this.depositsAround(tile, type === 'deepmine');
-      s.yieldMetal = d.metal * (type === 'mine' ? 0.35 : 0.5);
-      s.yieldUranium = d.uranium * (type === 'mine' ? 0.04 : 0.07);
+    if (type === 'mine') {
+      const d = this.depositsAround(tile);
+      s.yieldMetal = d.metal * 0.35;
+      s.yieldUranium = d.uranium * 0.04;
+    } else if (type === 'oilwell') {
+      s.yieldCredits = this.oilAround(tile) * OIL_YIELD;
+    } else if (type === 'port') {
+      s.dock = this.dockOf(tile);
     }
     this.structures.push(s);
     this.structById.set(s.id, s);
-    (s.underground ? this.undStruct : this.surfStruct)[tile] = s.id;
+    this.surfStruct[tile] = s.id;
     return OK;
   }
 
@@ -612,7 +748,7 @@ export class Game {
     let best: Structure | null = null;
     let bd = Infinity;
     for (const s of this.structures) {
-      if (!s.alive || s.owner !== pid || (s.type !== 'silo' && s.type !== 'usilo') || s.progress < 1 || s.cooldown > 0) continue;
+      if (!s.alive || s.owner !== pid || s.type !== 'silo' || s.progress < 1 || s.cooldown > 0) continue;
       if (this.owner[s.tile] !== pid) continue;
       const d = (s.x - tx) ** 2 + (s.y - ty) ** 2;
       if (d < bd) {
@@ -624,7 +760,7 @@ export class Game {
   }
 
   hasSilo(pid: number): boolean {
-    return this.structures.some((s) => s.alive && s.owner === pid && (s.type === 'silo' || s.type === 'usilo') && s.progress >= 1);
+    return this.structures.some((s) => s.alive && s.owner === pid && s.type === 'silo' && s.progress >= 1);
   }
 
   canLaunch(pid: number, type: NukeType, tile: number): Result {
@@ -633,6 +769,7 @@ export class Game {
     if (!p || !p.alive) return fail('Joueur éliminé');
     if (tile < 0 || tile >= this.N) return fail('Hors carte');
     const def = NUKES[type];
+    if (this.areAllied(pid, this.owner[tile])) return fail('On ne bombarde pas un allié');
     if (!this.hasSilo(pid)) return fail('Construisez d\'abord un silo');
     if (!this.readySilo(pid, tile)) return fail('Silos en rechargement');
     if (p.credits < def.credits) return fail(`Crédits insuffisants (${def.credits})`);
@@ -651,6 +788,8 @@ export class Game {
     p.metal -= def.metal;
     p.uranium -= def.uranium;
     p.nukesLaunched++;
+    // Chaque tir fait grimper le cours de l'uranium.
+    this.setPrice('uranium', this.market.uranium.price * 1.04);
     silo.cooldown = SILO_COOLDOWN;
     const tx = tile % this.w;
     const ty = (tile / this.w) | 0;
@@ -679,7 +818,7 @@ export class Game {
       if (f > 0.15) {
         for (const s of this.structures) {
           if (!s.alive || s.type !== 'amd' || s.owner === m.owner || s.progress < 1 || s.cooldown > 0) continue;
-          if (m.tried.has(s.id)) continue;
+          if (m.tried.has(s.id) || this.areAllied(s.owner, m.owner)) continue;
           if ((s.x - x) ** 2 + (s.y - y) ** 2 > AMD_RANGE * AMD_RANGE) continue;
           m.tried.add(s.id);
           s.cooldown = AMD_RELOAD;
@@ -705,19 +844,20 @@ export class Game {
     if (remove.length) this.missiles = this.missiles.filter((m) => !remove.includes(m));
   }
 
-  private bunkersOf(pid: number): Structure[] {
-    return this.structures.filter((s) => s.alive && s.owner === pid && s.type === 'bunker' && s.progress >= 1);
+  private sheltersOf(pid: number): Structure[] {
+    return this.structures.filter((s) => s.alive && s.owner === pid && s.type === 'shelter' && s.progress >= 1);
   }
 
-  sheltered(pid: number, x: number, y: number, bunkers?: Structure[]): boolean {
-    const list = bunkers ?? this.bunkersOf(pid);
-    const r2 = BUNKER_SHELTER_RADIUS * BUNKER_SHELTER_RADIUS;
+  /** Vrai si (x, y) est dans le rayon d'un abri antiatomique terminé de `pid`. */
+  sheltered(pid: number, x: number, y: number, shelters?: Structure[]): boolean {
+    const list = shelters ?? this.sheltersOf(pid);
+    const r2 = SHELTER_RADIUS * SHELTER_RADIUS;
     for (const b of list) if ((b.x - x) ** 2 + (b.y - y) ** 2 <= r2) return true;
     return false;
   }
 
   shelterFactor(pid: number): number {
-    return Math.min(0.6, this.builtCount(pid, 'bunker') * 0.15);
+    return Math.min(0.6, this.builtCount(pid, 'shelter') * 0.15);
   }
 
   private detonate(m: Missile): void {
@@ -726,16 +866,19 @@ export class Game {
     const cx = m.tx;
     const cy = m.ty;
     const hit = new Map<number, number>();
-    const bunkerCache = new Map<number, Structure[]>();
+    const shelterCache = new Map<number, Structure[]>();
+    /** Tuiles touchées abritées, par joueur : les troupes qui s'y trouvent survivent. */
+    const covered = new Map<number, number>();
+    const touched = new Map<number, number>();
     const center = cy * this.w + cx;
 
-    // Les bombes anti-bunker frappent d'abord le sous-sol.
+    // Structures soufflées ; un abri antiatomique ne tombe que sous une frappe quasi directe.
     this.nearestTiles(center, R, (i, d2) => {
       const t = Math.sqrt(d2) / R;
-      const us = this.undStruct[i];
-      if (us >= 0 && def.buster) this.destroyStructure(this.structById.get(us)!);
       const ss = this.surfStruct[i];
-      if (ss >= 0 && t < 0.9) this.destroyStructure(this.structById.get(ss)!);
+      if (ss < 0) return;
+      const s = this.structById.get(ss)!;
+      if (t < (s.type === 'shelter' ? SHELTER_HARDNESS : 0.9)) this.destroyStructure(s);
     });
 
     this.nearestTiles(center, R, (i, d2) => {
@@ -749,9 +892,13 @@ export class Game {
       const o = this.owner[i];
       if (o === 0 || !this.isLand(i)) return;
       if (!hit.has(o)) hit.set(o, 0);
+      touched.set(o, (touched.get(o) ?? 0) + 1);
       let chance = t < 0.45 ? 1 : Math.max(0, (1 - t) * 1.5);
-      if (!bunkerCache.has(o)) bunkerCache.set(o, this.bunkersOf(o));
-      if (this.sheltered(o, i % this.w, (i / this.w) | 0, bunkerCache.get(o))) chance *= 0.3;
+      if (!shelterCache.has(o)) shelterCache.set(o, this.sheltersOf(o));
+      if (this.sheltered(o, i % this.w, (i / this.w) | 0, shelterCache.get(o))) {
+        chance *= 0.3;
+        covered.set(o, (covered.get(o) ?? 0) + 1);
+      }
       if (this.rng.next() < chance) {
         hit.set(o, hit.get(o)! + 1);
         this.setOwner(i, 0);
@@ -762,9 +909,23 @@ export class Game {
       const p = this.players[o];
       if (!p || !p.alive) continue;
       const frac = lost / Math.max(1, p.tiles + lost);
-      const kill = p.troops * Math.min(0.85, frac * 1.5 + def.shock) * (1 - this.shelterFactor(o));
+      // Dans le rayon d'un abri, la population survit : pertes divisées par deux sur la part abritée.
+      const coverFrac = (covered.get(o) ?? 0) / Math.max(1, touched.get(o) ?? 0);
+      const kill = p.troops * Math.min(0.85, frac * 1.5 + def.shock) * (1 - 0.5 * coverFrac);
       p.troops = Math.max(0, p.troops - kill);
     }
+
+    // Les navires pris dans l'explosion sont perdus.
+    const sunk = this.boats.filter((b) => {
+      const t = b.path[Math.min(b.path.length - 1, Math.floor(b.pos))];
+      return ((t % this.w) - cx) ** 2 + (((t / this.w) | 0) - cy) ** 2 <= R * R;
+    });
+    if (sunk.length) {
+      this.boats = this.boats.filter((b) => !sunk.includes(b));
+      for (const b of sunk) this.log('⛵ Un de vos navires a été vaporisé', { to: b.owner, color: '#f88' });
+    }
+    // Frapper un allié, même par ricochet, rompt l'alliance.
+    for (const [o, lost] of hit) if (lost > 0 && this.areAllied(m.owner, o)) this.breakAlliance(m.owner, o);
 
     this.winter += def.winter;
     this.events.push({ kind: 'explosion', x: cx, y: cy, r: R, nuke: m.type });
@@ -778,131 +939,663 @@ export class Game {
     }
   }
 
-  // ───────────────────────── tunnels ─────────────────────────
+  // ───────────────────────── alliances ─────────────────────────
 
-  nearestBunker(pid: number, tile: number): Structure | null {
-    const tx = tile % this.w;
-    const ty = (tile / this.w) | 0;
-    let best: Structure | null = null;
-    let bd = Infinity;
-    for (const b of this.bunkersOf(pid)) {
-      if (this.owner[b.tile] !== pid) continue;
-      const d = (b.x - tx) ** 2 + (b.y - ty) ** 2;
-      if (d < bd) {
-        bd = d;
-        best = b;
+  private pairKey(a: number, b: number): number {
+    return a < b ? (a << 8) | b : (b << 8) | a;
+  }
+
+  areAllied(a: number, b: number): boolean {
+    return a > 0 && b > 0 && a !== b && this.allianceUntil.has(this.pairKey(a, b));
+  }
+
+  /** Tick de fin de l'alliance entre a et b (0 s'ils ne sont pas alliés). */
+  allianceEnd(a: number, b: number): number {
+    return this.allianceUntil.get(this.pairKey(a, b)) ?? 0;
+  }
+
+  alliesOf(pid: number): number[] {
+    const out: number[] = [];
+    for (const k of this.allianceUntil.keys()) {
+      if (k >> 8 === pid) out.push(k & 255);
+      else if ((k & 255) === pid) out.push(k >> 8);
+    }
+    return out;
+  }
+
+  isTraitor(pid: number): boolean {
+    const p = this.players[pid];
+    return !!p && p.traitorUntil > this.tick;
+  }
+
+  /** Vrai si l'alliance peut être prolongée (dernière minute). */
+  canRenewAlliance(a: number, b: number): boolean {
+    const end = this.allianceEnd(a, b);
+    return end > 0 && end - this.tick <= ALLIANCE_RENEW_SECONDS * TPS;
+  }
+
+  canRequestAlliance(from: number, to: number): Result {
+    if (this.phase !== 'play') return fail('La partie n\'a pas commencé');
+    const a = this.players[from];
+    const b = this.players[to];
+    if (!a || !a.alive || !b || !b.alive || from === to) return fail('Joueur invalide');
+    if (this.alivePlayers.length <= 2) return fail('Duel final : plus d\'alliance possible');
+    if (this.allianceRequests.some((r) => r.from === from && r.to === to)) return fail('Demande déjà envoyée');
+    if (this.areAllied(from, to)) {
+      if (!this.canRenewAlliance(from, to)) return fail('Alliance déjà en cours');
+      return OK;
+    }
+    if ((a.diploCooldown.get(to) ?? 0) > this.tick) return fail(`${b.name} vient de refuser, patientez`);
+    if (this.alliesOf(from).length >= MAX_ALLIES) return fail(`Maximum ${MAX_ALLIES} alliés`);
+    if (this.alliesOf(to).length >= MAX_ALLIES) return fail(`${b.name} a déjà ${MAX_ALLIES} alliés`);
+    return OK;
+  }
+
+  /** Envoie une demande d'alliance (ou de prolongation). Une demande croisée vaut acceptation. */
+  requestAlliance(from: number, to: number): Result {
+    const r = this.canRequestAlliance(from, to);
+    if (!r.ok) return r;
+    if (this.allianceRequests.some((q) => q.from === to && q.to === from)) return this.respondAlliance(from, to, true);
+    const a = this.players[from]!;
+    const b = this.players[to]!;
+    this.allianceRequests.push({ from, to, expires: this.tick + ALLIANCE_REQUEST_SECONDS * TPS });
+    this.diploVersion++;
+    const renew = this.areAllied(from, to);
+    this.log(renew ? `🤝 ${a.name} propose de prolonger votre alliance` : `🤝 ${a.name} vous propose une alliance`, {
+      to,
+      important: true,
+      color: '#80deea',
+    });
+    this.log(`Demande d'alliance envoyée à ${b.name}`, { to: from, color: '#80deea' });
+    return OK;
+  }
+
+  /** Réponse de `pid` à la demande venue de `from`. */
+  respondAlliance(pid: number, from: number, accept: boolean): Result {
+    const req = this.allianceRequests.find((r) => r.from === from && r.to === pid);
+    if (!req) return fail('Aucune demande en attente');
+    this.allianceRequests = this.allianceRequests.filter((r) => r !== req);
+    this.diploVersion++;
+    const a = this.players[from];
+    const b = this.players[pid];
+    if (!a || !a.alive || !b || !b.alive) return fail('Joueur invalide');
+    if (accept && this.alivePlayers.length <= 2) return fail('Duel final : plus d\'alliance possible');
+    if (!accept) {
+      a.diploCooldown.set(pid, this.tick + 45 * TPS);
+      this.log(`${b.name} refuse votre alliance`, { to: from, color: '#f88' });
+      return OK;
+    }
+    if (!this.areAllied(from, pid)) {
+      if (this.alliesOf(pid).length >= MAX_ALLIES) return fail(`Maximum ${MAX_ALLIES} alliés`);
+      if (this.alliesOf(from).length >= MAX_ALLIES) return fail(`${a.name} a déjà ${MAX_ALLIES} alliés`);
+    }
+    this.formAlliance(from, pid);
+    return OK;
+  }
+
+  private formAlliance(a: number, b: number): void {
+    const pa = this.players[a]!;
+    const pb = this.players[b]!;
+    const renew = this.areAllied(a, b);
+    this.allianceUntil.set(this.pairKey(a, b), this.tick + ALLIANCE_SECONDS * TPS);
+    this.allianceRequests = this.allianceRequests.filter((r) => !((r.from === a && r.to === b) || (r.from === b && r.to === a)));
+    // Cessez-le-feu : les offensives en cours entre eux rentrent.
+    for (const at of this.attacks) {
+      if ((at.attacker === a && at.target === b) || (at.attacker === b && at.target === a)) {
+        this.players[at.attacker]!.troops += at.troops;
+        at.troops = 0;
       }
     }
-    return best;
+    this.attacks = this.attacks.filter((at) => at.troops > 0);
+    if (pa.grudge === b) pa.grudge = -1;
+    if (pb.grudge === a) pb.grudge = -1;
+    this.diploVersion++;
+    const human = a === this.human.id || b === this.human.id;
+    const mins = Math.round(ALLIANCE_SECONDS / 60);
+    this.log(renew ? `🤝 ${pa.name} et ${pb.name} prolongent leur alliance` : `🤝 ${pa.name} et ${pb.name} s'allient pour ${mins} min`, {
+      important: human,
+      color: human ? '#80deea' : '#9fb3c8',
+    });
   }
 
-  tunnelCost(len: number): { credits: number; metal: number } {
-    return { credits: Math.round(len * TUNNEL_COST_CREDITS), metal: Math.round(len * TUNNEL_COST_METAL) };
+  /** Rupture unilatérale : `pid` devient traître et `other` lui en veut. */
+  breakAlliance(pid: number, other: number): Result {
+    if (!this.areAllied(pid, other)) return fail('Vous n\'êtes pas alliés');
+    const p = this.players[pid]!;
+    const o = this.players[other]!;
+    this.allianceUntil.delete(this.pairKey(pid, other));
+    this.allianceRequests = this.allianceRequests.filter((r) => !((r.from === pid && r.to === other) || (r.from === other && r.to === pid)));
+    p.traitorUntil = this.tick + TRAITOR_SECONDS * TPS;
+    o.grudge = pid;
+    o.grudgeUntil = this.tick + 180 * TPS;
+    this.diploVersion++;
+    const human = pid === this.human.id || other === this.human.id;
+    this.log(`💔 ${p.name} trahit son alliance avec ${o.name} !`, { important: human, color: human ? '#ff8a65' : '#9fb3c8' });
+    return OK;
   }
 
-  canDigTunnel(pid: number, tile: number): Result & { bunker?: Structure; length?: number } {
+  private updateDiplomacy(): void {
+    if (this.phase !== 'play') return;
+    // Duel final : il ne peut rester qu'une nation, les alliances tombent d'elles-mêmes.
+    if (this.alivePlayers.length <= 2 && (this.allianceUntil.size || this.allianceRequests.length)) {
+      if (this.allianceUntil.size) this.log('⚔ Duel final : les dernières alliances sont dissoutes', { important: true, color: '#ffd166' });
+      this.allianceUntil.clear();
+      this.allianceRequests = [];
+      this.diploVersion++;
+    }
+    const before = this.allianceRequests.length;
+    for (const r of this.allianceRequests) {
+      if (this.tick >= r.expires) this.log(`${this.players[r.to]?.name} n'a pas répondu à votre demande`, { to: r.from, color: '#9fb3c8' });
+    }
+    this.allianceRequests = this.allianceRequests.filter((r) => this.tick < r.expires);
+    if (this.allianceRequests.length !== before) this.diploVersion++;
+
+    const warn = ALLIANCE_RENEW_SECONDS * TPS;
+    for (const [k, until] of [...this.allianceUntil]) {
+      const a = k >> 8;
+      const b = k & 255;
+      const left = until - this.tick;
+      if (left <= 0) {
+        this.allianceUntil.delete(k);
+        this.diploVersion++;
+        this.log(`⌛ Votre alliance avec ${this.players[b]?.name} a pris fin`, { to: a, important: true, color: '#ffd166' });
+        this.log(`⌛ Votre alliance avec ${this.players[a]?.name} a pris fin`, { to: b, important: true, color: '#ffd166' });
+      } else if (left <= warn && left > warn - TPS) {
+        this.log(`⏳ L'alliance avec ${this.players[b]?.name} expire dans ${ALLIANCE_RENEW_SECONDS} s`, { to: a, color: '#ffd166' });
+        this.log(`⏳ L'alliance avec ${this.players[a]?.name} expire dans ${ALLIANCE_RENEW_SECONDS} s`, { to: b, color: '#ffd166' });
+      }
+    }
+    for (const p of this.players) if (p && p.alive && p.isBot) botDiplomacy(this, p);
+  }
+
+  // ───────────────────────── navires ─────────────────────────
+
+  private bfsPrev: Int32Array | null = null;
+
+  /** Vrai si `pid` touche par voie de terre le territoire de `target` sur la masse terrestre de `tile`. */
+  hasLandBorder(pid: number, target: number, tile: number): boolean {
+    const p = this.players[pid];
+    if (!p) return false;
+    const lm = this.map.landmass;
+    const L = lm[tile];
+    const { w, N, owner } = this;
+    for (const t of p.tileList) {
+      if (lm[t] !== L || owner[t] !== pid) continue;
+      const x = t % w;
+      if (
+        (x > 0 && owner[t - 1] === target && lm[t - 1] === L) ||
+        (x < w - 1 && owner[t + 1] === target && lm[t + 1] === L) ||
+        (t >= w && owner[t - w] === target && lm[t - w] === L) ||
+        (t < N - w && owner[t + w] === target && lm[t + w] === L)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Cherche une route maritime de nos côtes vers la côte la plus proche de `tile`
+   * (même masse terrestre, même propriétaire). Parcours en largeur sur l'eau, 8 directions.
+   */
+  canSendBoat(pid: number, tile: number): Result & { path?: number[]; landing?: number } {
     if (this.phase !== 'play') return fail('La partie n\'a pas commencé');
     const p = this.players[pid];
     if (!p || !p.alive) return fail('Joueur éliminé');
-    if (tile < 0 || tile >= this.N || !this.isLand(tile)) return fail('La sortie doit être sur terre');
-    if (this.owner[tile] === pid) return fail('Sortie déjà sur votre territoire');
-    const b = this.nearestBunker(pid, tile);
-    if (!b) return fail('Il faut un bunker terminé');
-    const length = Math.hypot(b.x - (tile % this.w), b.y - ((tile / this.w) | 0));
-    if (length > TUNNEL_MAX) return fail(`Trop loin du bunker (${Math.round(length)}/${TUNNEL_MAX})`);
-    if (this.tunnels.filter((t) => t.owner === pid).length >= MAX_TUNNELS) return fail(`Maximum ${MAX_TUNNELS} tunnels`);
-    const cost = this.tunnelCost(length);
-    if (p.credits < cost.credits) return fail(`Crédits insuffisants (${cost.credits})`);
-    if (p.metal < cost.metal) return fail(`Métal insuffisant (${cost.metal})`);
-    return { ok: true, bunker: b, length };
-  }
+    if (tile < 0 || tile >= this.N || !this.isLand(tile)) return fail('Visez une terre');
+    const victim = this.owner[tile];
+    if (victim === pid) return fail('C\'est déjà votre territoire');
+    if (this.areAllied(pid, victim)) return fail(`${this.players[victim]!.name} est votre allié`);
+    if (this.boats.filter((b) => b.owner === pid).length >= MAX_BOATS) return fail(`Maximum ${MAX_BOATS} navires en mer`);
 
-  digTunnel(pid: number, tile: number): Result {
-    const r = this.canDigTunnel(pid, tile);
-    if (!r.ok) return r;
-    const p = this.players[pid]!;
-    const cost = this.tunnelCost(r.length!);
-    p.credits -= cost.credits;
-    p.metal -= cost.metal;
-    const b = r.bunker!;
-    this.tunnels.push({
-      id: this.nextId++, owner: pid, bunkerId: b.id, sx: b.x, sy: b.y, tx: tile % this.w, ty: (tile / this.w) | 0,
-      length: r.length!, progress: 0, done: false, detectedBy: new Set(),
-    });
-    return OK;
-  }
-
-  tunnelAssault(pid: number, tunnelId: number, ratio: number): Result {
-    if (this.phase !== 'play') return fail('La partie n\'a pas commencé');
-    const p = this.players[pid];
-    const t = this.tunnels.find((x) => x.id === tunnelId);
-    if (!p || !p.alive || !t || t.owner !== pid) return fail('Tunnel invalide');
-    if (!t.done) return fail('Tunnel en cours de creusement');
-    const exit = t.ty * this.w + t.tx;
-    const target = this.owner[exit];
-    this.tunnels = this.tunnels.filter((x) => x !== t);
-    if (target === pid) return fail('La sortie est déjà à vous');
-    let troops = Math.floor(p.troops * ratio);
-    if (troops < 10) return fail('Pas assez de troupes');
-    p.troops -= troops;
-    const cost = this.conquestCost(pid, target, exit) * 2;
-    if (troops < cost) {
-      this.log('L\'assaut souterrain a été repoussé à la sortie du tunnel', { to: pid, color: '#f88' });
-      return OK;
+    const { w, h, N, owner } = this;
+    const { coast, landmass, terrain } = this.map;
+    const L = landmass[tile];
+    const tx = tile % w;
+    const ty = (tile / w) | 0;
+    // Plages de débarquement : côtes de la même île, au même propriétaire, les plus proches du clic.
+    let dMin = Infinity;
+    const cands: number[] = [];
+    for (const c of this.coastLand) {
+      if (landmass[c] !== L || owner[c] !== victim) continue;
+      const d = Math.hypot((c % w) - tx, ((c / w) | 0) - ty);
+      if (d < dMin) dMin = d;
+      cands.push(c);
     }
-    troops -= cost;
-    this.setOwner(exit, pid);
-    const existing = this.attacks.find((a) => a.attacker === pid && a.target === target);
-    const a: Attack = existing ?? { id: this.nextId++, attacker: pid, target, troops: 0, heap: new MinHeap(), acc: 0 };
-    a.troops += troops;
-    this.seedAttack(a, [exit]);
-    if (!existing) this.attacks.push(a);
-    const tp = this.players[target];
-    if (tp) this.log(`⛏ Assaut souterrain de ${p.name} en plein territoire de ${tp.name} !`, {
-      important: tp.id === this.human.id || pid === this.human.id,
-      color: '#ce93d8',
-    });
-    return OK;
-  }
-
-  private collapseTunnelsOf(bunkerId: number): void {
-    const before = this.tunnels.length;
-    const lost = this.tunnels.filter((t) => t.bunkerId === bunkerId);
-    this.tunnels = this.tunnels.filter((t) => t.bunkerId !== bunkerId);
-    if (before !== this.tunnels.length) {
-      for (const t of lost) this.log('Un tunnel s\'est effondré (bunker perdu)', { to: t.owner, color: '#f88' });
-    }
-  }
-
-  private processTunnels(): void {
-    for (const t of this.tunnels) {
-      if (t.done) continue;
-      t.progress += TUNNEL_SPEED / TPS;
-      if (t.progress >= t.length) {
-        t.progress = t.length;
-        t.done = true;
-        this.log('⛏ Tunnel terminé : lancez l\'assaut souterrain quand vous voulez', { to: t.owner, color: '#ce93d8' });
+    if (!cands.length) return fail('Aucune côte où débarquer');
+    const prev = this.bfsPrev ?? (this.bfsPrev = new Int32Array(N));
+    prev.fill(-1);
+    const landingOf = new Map<number, number>();
+    const queue: number[] = [];
+    const nb = this.nb;
+    for (const c of cands) {
+      if (Math.hypot((c % w) - tx, ((c / w) | 0) - ty) > dMin + 6) continue;
+      for (const n of this.neighbors4(c, nb)) {
+        if (terrain[n] >= Terrain.Plains || prev[n] !== -1) continue;
+        prev[n] = n;
+        landingOf.set(n, c);
+        queue.push(n);
       }
     }
+    // On remonte depuis la plage jusqu'à une eau qui borde notre territoire.
+    let found = -1;
+    for (let qi = 0; qi < queue.length && found < 0; qi++) {
+      const t = queue[qi];
+      if (coast[t] === 2) {
+        for (const n of this.neighbors4(t, nb)) {
+          if (owner[n] === pid && terrain[n] >= Terrain.Plains) {
+            found = t;
+            break;
+          }
+        }
+        if (found >= 0) break;
+      }
+      const x = t % w;
+      const y = (t / w) | 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          if ((!dx && !dy) || nx < 0 || nx >= w) continue;
+          const n = ny * w + nx;
+          if (prev[n] !== -1 || terrain[n] >= Terrain.Plains) continue;
+          // Pas de passage en diagonale entre deux terres.
+          if (dx && dy && terrain[y * w + nx] >= Terrain.Plains && terrain[ny * w + x] >= Terrain.Plains) continue;
+          prev[n] = t;
+          queue.push(n);
+        }
+      }
+    }
+    if (found < 0) return fail('Aucune route maritime depuis vos côtes');
+    const path: number[] = [];
+    let t = found;
+    while (true) {
+      path.push(t);
+      if (prev[t] === t) break;
+      t = prev[t];
+    }
+    return { ok: true, path, landing: landingOf.get(t)! };
   }
 
-  private detectTunnels(): void {
-    const bunkers = this.structures.filter((s) => s.alive && s.type === 'bunker' && s.progress >= 1);
-    for (const t of this.tunnels) {
-      const f = t.progress / Math.max(1, t.length);
-      const hx = t.sx + (t.tx - t.sx) * f;
-      const hy = t.sy + (t.ty - t.sy) * f;
-      for (const b of bunkers) {
-        if (b.owner === t.owner || t.detectedBy.has(b.owner)) continue;
-        if ((b.x - hx) ** 2 + (b.y - hy) ** 2 <= BUNKER_DETECT_RADIUS * BUNKER_DETECT_RADIUS) {
-          t.detectedBy.add(b.owner);
-          const op = this.players[t.owner];
-          this.log(`📡 Activité sismique : ${op?.name} creuse un tunnel près de chez vous !`, {
-            to: b.owner,
-            important: true,
-            color: '#ce93d8',
-          });
+  /** Embarque une part des troupes vers la côte visée. */
+  sendBoat(pid: number, tile: number, ratio: number): Result {
+    const r = this.canSendBoat(pid, tile);
+    if (!r.ok) return { ok: false, reason: r.reason };
+    const p = this.players[pid]!;
+    const troops = Math.floor(p.troops * ratio);
+    if (troops < BOAT_MIN_TROOPS) return fail(`Il faut embarquer au moins ${BOAT_MIN_TROOPS} soldats`);
+    p.troops -= troops;
+    this.boats.push({ id: this.nextId++, owner: pid, troops, path: r.path!, pos: 0, target: r.landing!, hitTick: -1 });
+    return OK;
+  }
+
+  /** Clic d'attaque : par la terre s'il y a une frontière sur cette île, sinon par la mer. */
+  attackTile(pid: number, tile: number, ratio: number): Result & { naval?: boolean } {
+    if (tile < 0 || tile >= this.N || !this.isLand(tile)) return fail('Visez une terre');
+    const target = this.owner[tile];
+    if (target === pid) return fail('C\'est déjà votre territoire');
+    if (this.hasLandBorder(pid, target, tile)) return this.attack(pid, target, ratio);
+    const r = this.sendBoat(pid, tile, ratio);
+    return { ...r, naval: true };
+  }
+
+  /** Vrai s'il y a de l'eau à `dist` cases ou moins de `tile`. */
+  nearSea(tile: number, dist: number): boolean {
+    let found = false;
+    this.nearestTiles(tile, dist, (i) => {
+      if (!this.isLand(i)) found = true;
+    });
+    return found;
+  }
+
+  /**
+   * Les batteries côtières canonnent le navire ennemi le plus proche à portée ; faute de navire de guerre,
+   * elles visent les cargos étrangers qui ne se rendent pas dans un port de leur camp.
+   */
+  private processBatteries(): void {
+    if (!this.boats.length && !this.cargos.length) return;
+    const sunk: Boat[] = [];
+    const sunkCargos: Cargo[] = [];
+    for (const s of this.structures) {
+      if (!s.alive || s.type !== 'battery' || s.progress < 1 || s.cooldown > 0) continue;
+      if (this.owner[s.tile] !== s.owner) continue;
+      let best: Boat | null = null;
+      let bx = 0;
+      let by = 0;
+      let bd = BATTERY_RANGE * BATTERY_RANGE;
+      for (const b of this.boats) {
+        if (b.troops <= 0 || b.owner === s.owner || this.areAllied(b.owner, s.owner)) continue;
+        const pt = this.boatPos(b);
+        const d = (pt.x - s.x) ** 2 + (pt.y - s.y) ** 2;
+        if (d <= bd) {
+          bd = d;
+          best = b;
+          bx = pt.x;
+          by = pt.y;
         }
+      }
+      if (!best) {
+        let prey: Cargo | null = null;
+        for (const c of this.cargos) {
+          if (c.hp <= 0 || c.owner === s.owner || this.areAllied(c.owner, s.owner)) continue;
+          const dest = this.structById.get(c.to);
+          if (dest && (dest.owner === s.owner || this.areAllied(dest.owner, s.owner))) continue;
+          const pt = this.boatPos(c);
+          const d = (pt.x - s.x) ** 2 + (pt.y - s.y) ** 2;
+          if (d <= bd) {
+            bd = d;
+            prey = c;
+            bx = pt.x;
+            by = pt.y;
+          }
+        }
+        if (!prey) continue;
+        s.cooldown = BATTERY_RELOAD;
+        prey.hp--;
+        prey.hitTick = this.tick;
+        const down = prey.hp <= 0;
+        this.events.push({ kind: 'shot', x1: s.x, y1: s.y, x2: bx, y2: by, sunk: down });
+        if (down) {
+          sunkCargos.push(prey);
+          const sp = this.players[s.owner];
+          const cp = this.players[prey.owner];
+          const loot = Math.round(prey.value * CARGO_LOOT);
+          if (sp) {
+            sp.credits += loot;
+            sp.tradeAcc += loot;
+            sp.tradeTotal += loot;
+            this.events.push({ kind: 'income', x: Math.round(bx), y: Math.round(by), amount: loot, to: sp.id });
+            this.log(`🏴‍☠️ Votre batterie coule un cargo de ${cp?.name} : +${loot} crédits saisis`, { to: sp.id, color: '#8f8' });
+          }
+          if (cp) this.log(`🎯 Une batterie de ${sp?.name} a coulé un de vos cargos`, { to: cp.id, color: '#f88' });
+        }
+        continue;
+      }
+      s.cooldown = BATTERY_RELOAD;
+      best.troops = Math.max(0, Math.floor(best.troops * 0.65 - 40));
+      best.hitTick = this.tick;
+      const isSunk = best.troops <= 0;
+      this.events.push({ kind: 'shot', x1: s.x, y1: s.y, x2: bx, y2: by, sunk: isSunk });
+      if (isSunk) {
+        sunk.push(best);
+        const bp = this.players[best.owner];
+        const sp = this.players[s.owner];
+        this.log(`🎯 Une batterie de ${sp?.name} coule un navire de ${bp?.name}`, {
+          important: best.owner === this.human.id || s.owner === this.human.id,
+          color: best.owner === this.human.id ? '#f88' : '#8f8',
+        });
+      }
+    }
+    if (sunk.length) this.boats = this.boats.filter((b) => !sunk.includes(b));
+    if (sunkCargos.length) this.cargos = this.cargos.filter((c) => !sunkCargos.includes(c));
+  }
+
+  /** Position (tuile, flottante) d'un navire ou d'un cargo le long de son trajet. */
+  boatPos(b: { path: number[]; pos: number }): { x: number; y: number } {
+    const k = Math.min(b.path.length - 1, Math.floor(b.pos));
+    const f = Math.min(1, b.pos - k);
+    const a = b.path[k];
+    const c = b.path[Math.min(b.path.length - 1, k + 1)];
+    const ax = a % this.w;
+    const ay = (a / this.w) | 0;
+    return { x: ax + ((c % this.w) - ax) * f, y: ay + (((c / this.w) | 0) - ay) * f };
+  }
+
+  private processBoats(): void {
+    if (!this.boats.length) return;
+    const arrived: Boat[] = [];
+    for (const b of this.boats) {
+      b.pos += BOAT_SPEED / TPS;
+      if (b.pos >= b.path.length - 1) arrived.push(b);
+    }
+    if (!arrived.length) return;
+    this.boats = this.boats.filter((b) => !arrived.includes(b));
+    for (const b of arrived) this.landBoat(b);
+  }
+
+  private landBoat(b: Boat): void {
+    const p = this.players[b.owner];
+    if (!p || !p.alive) return;
+    const t = b.target;
+    const target = this.owner[t];
+    if (target === b.owner) {
+      p.troops += b.troops;
+      return;
+    }
+    if (this.areAllied(b.owner, target)) {
+      p.troops += b.troops;
+      this.log('⛵ Débarquement annulé : la côte appartient à un allié', { to: b.owner, color: '#9fb3c8' });
+      return;
+    }
+    const def = this.players[target];
+    const cost = this.conquestCost(b.owner, target, t) * LANDING_COST_MUL;
+    if (b.troops < cost) {
+      if (def) def.troops = Math.max(0, def.troops - b.troops * 0.5);
+      this.log('⛵ Votre débarquement a été repoussé sur la plage', { to: b.owner, color: '#f88' });
+      return;
+    }
+    this.setOwner(t, b.owner);
+    const existing = this.attacks.find((a) => a.attacker === b.owner && a.target === target);
+    const a: Attack = existing ?? { id: this.nextId++, attacker: b.owner, target, troops: 0, heap: new MinHeap(), acc: 0 };
+    a.troops += b.troops - cost;
+    this.seedAttack(a, [t]);
+    if (!existing) this.attacks.push(a);
+    if (def) {
+      this.log(`⛵ ${p.name} débarque sur vos côtes !`, { to: target, important: true, color: '#ff8a65' });
+    }
+  }
+
+  // ───────────────────────── commerce maritime ─────────────────────────
+
+  /** Route maritime entre deux quais (tuiles d'eau), en 8 directions, ou null. */
+  private seaRoute(from: number, to: number): number[] | null {
+    if (from === to) return [from];
+    if (this.seaId[from] < 0 || this.seaId[from] !== this.seaId[to]) return null;
+    const { w, h, N } = this;
+    const terrain = this.map.terrain;
+    const prev = this.bfsPrev ?? (this.bfsPrev = new Int32Array(N));
+    prev.fill(-1);
+    // Parcours depuis l'arrivée : la remontée des prédécesseurs donne le trajet dans le bon sens.
+    const queue: number[] = [to];
+    prev[to] = to;
+    let found = false;
+    for (let qi = 0; qi < queue.length && !found; qi++) {
+      const t = queue[qi];
+      const x = t % w;
+      const y = (t / w) | 0;
+      for (let dy = -1; dy <= 1 && !found; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          if ((!dx && !dy) || nx < 0 || nx >= w) continue;
+          const n = ny * w + nx;
+          if (prev[n] !== -1 || terrain[n] >= Terrain.Plains) continue;
+          if (dx && dy && terrain[y * w + nx] >= Terrain.Plains && terrain[ny * w + x] >= Terrain.Plains) continue;
+          prev[n] = t;
+          if (n === from) {
+            found = true;
+            break;
+          }
+          queue.push(n);
+        }
+      }
+    }
+    if (!found) return null;
+    const path: number[] = [];
+    let t = from;
+    while (true) {
+      path.push(t);
+      if (prev[t] === t) break;
+      t = prev[t];
+    }
+    return path;
+  }
+
+  /** Route entre deux ports, gardée en mémoire (les ports ne bougent pas). */
+  private portRoute(a: Structure, b: Structure): number[] | null {
+    const key = a.id * 2097152 + b.id;
+    let path = this.routes.get(key);
+    if (path === undefined) {
+      if (this.routes.size > 6000) this.routes.clear();
+      path = this.seaRoute(a.dock, b.dock);
+      this.routes.set(key, path);
+      this.routes.set(b.id * 2097152 + a.id, path ? [...path].reverse() : null);
+    }
+    return path;
+  }
+
+  /** Multiplicateur de recette d'un cargo de `owner` livré dans un port de `destOwner`. */
+  private cargoMul(owner: number, destOwner: number): number {
+    if (owner === destOwner) return CARGO_OWN_MUL;
+    return this.areAllied(owner, destOwner) ? CARGO_ALLY_MUL : 1;
+  }
+
+  /** Ports en service : construits, tenus par leur propriétaire, avec un quai. */
+  activePorts(): Structure[] {
+    return this.structures.filter((s) => s.alive && s.type === 'port' && s.progress >= 1 && s.dock >= 0 && this.owner[s.tile] === s.owner);
+  }
+
+  /** Chaque port en service expédie un cargo vers un autre port de la même mer. */
+  private dispatchCargos(): void {
+    const ports = this.activePorts();
+    if (ports.length < 2) return;
+    for (const s of ports) {
+      if (s.cooldown > 0) continue;
+      s.cooldown = 5 * TPS;
+      const sea = this.seaId[s.dock];
+      // Quelques destinations tirées au sort, on garde la plus rentable à vol d'oiseau.
+      let best: Structure | null = null;
+      let bestScore = -1;
+      for (let k = 0; k < 3; k++) {
+        const o = ports[this.rng.int(ports.length)];
+        if (o === s || this.seaId[o.dock] !== sea) continue;
+        const score = (CARGO_BASE + CARGO_PER_TILE * Math.hypot(o.x - s.x, o.y - s.y)) * this.cargoMul(s.owner, o.owner);
+        if (score > bestScore) {
+          bestScore = score;
+          best = o;
+        }
+      }
+      if (!best) continue;
+      const path = this.portRoute(s, best);
+      if (!path || path.length < 2) continue;
+      s.cooldown = PORT_INTERVAL + this.rng.int(4 * TPS);
+      this.cargos.push({
+        id: this.nextId++, owner: s.owner, from: s.id, to: best.id, path, pos: 0,
+        value: Math.round(CARGO_BASE + CARGO_PER_TILE * Math.min(path.length, CARGO_MAX_DIST)), hp: CARGO_HP, hitTick: -1,
+      });
+    }
+  }
+
+  private processCargos(): void {
+    if (!this.cargos.length) return;
+    let arrived: Cargo[] | null = null;
+    for (const c of this.cargos) {
+      c.pos += CARGO_SPEED / TPS;
+      if (c.pos >= c.path.length - 1) (arrived ??= []).push(c);
+    }
+    if (!arrived) return;
+    this.cargos = this.cargos.filter((c) => !arrived.includes(c));
+    for (const c of arrived) this.deliverCargo(c);
+  }
+
+  private deliverCargo(c: Cargo): void {
+    const p = this.players[c.owner];
+    if (!p || !p.alive) return;
+    const end = c.path[c.path.length - 1];
+    const x = end % this.w;
+    const y = (end / this.w) | 0;
+    const dest = this.structById.get(c.to);
+    // Port d'arrivée rasé entre-temps : la cargaison se brade.
+    let mul = 0.5;
+    if (dest && dest.alive) {
+      mul = this.cargoMul(c.owner, dest.owner);
+      const dp = this.players[dest.owner];
+      if (dp && dp.alive && dp !== p) {
+        const share = Math.round(c.value * CARGO_DEST_SHARE);
+        dp.credits += share;
+        dp.tradeAcc += share;
+        dp.tradeTotal += share;
+        this.events.push({ kind: 'income', x, y, amount: share, to: dp.id });
+      }
+    }
+    const gain = Math.round(c.value * mul);
+    p.credits += gain;
+    p.tradeAcc += gain;
+    p.tradeTotal += gain;
+    const from = this.structById.get(c.from);
+    this.events.push({ kind: 'income', x: from ? from.x : x, y: from ? from.y : y, amount: gain, to: p.id });
+  }
+
+  // ───────────────────────── marché mondial ─────────────────────────
+
+  private setPrice(res: MarketRes, price: number): void {
+    const base = MARKET[res].base;
+    this.market[res].price = Math.max(base * 0.35, Math.min(base * 3.5, price));
+  }
+
+  /** Taxe prélevée sur chaque échange : réduite dès qu'on a un port en service. */
+  marketFee(pid: number): number {
+    return this.builtCount(pid, 'port') > 0 ? MARKET_FEE_PORT : MARKET_FEE;
+  }
+
+  /**
+   * Montant en crédits d'un échange : à payer si `qty` > 0 (achat), à recevoir si `qty` < 0 (vente).
+   * Le prix glisse pendant l'échange : acheter fait monter le cours, vendre le fait baisser.
+   */
+  marketQuote(pid: number, res: MarketRes, qty: number): number {
+    const k = MARKET[res].impact;
+    const price = this.market[res].price;
+    const fee = this.marketFee(pid);
+    if (qty >= 0) return Math.ceil(((price * (Math.exp(k * qty) - 1)) / k) * (1 + fee));
+    return Math.floor(((price * (1 - Math.exp(k * qty))) / k) * (1 - fee));
+  }
+
+  canTrade(pid: number, res: MarketRes, qty: number): Result {
+    if (this.phase !== 'play') return fail('La partie n\'a pas commencé');
+    const p = this.players[pid];
+    if (!p || !p.alive) return fail('Joueur éliminé');
+    if (!Number.isFinite(qty) || qty === 0) return fail('Quantité nulle');
+    if (Math.abs(qty) > MARKET_MAX_QTY) return fail(`Maximum ${MARKET_MAX_QTY} par échange`);
+    if (qty > 0) {
+      const cost = this.marketQuote(pid, res, qty);
+      if (p.credits < cost) return fail(`Crédits insuffisants (${cost})`);
+    } else if (p[res] < -qty) {
+      return fail(`${MARKET[res].name} insuffisant`);
+    }
+    return OK;
+  }
+
+  /** Achète (`qty` > 0) ou vend (`qty` < 0) au marché mondial. `credits` : montant payé ou reçu. */
+  marketTrade(pid: number, res: MarketRes, qty: number): Result & { credits?: number } {
+    const r = this.canTrade(pid, res, qty);
+    if (!r.ok) return r;
+    const p = this.players[pid]!;
+    const credits = this.marketQuote(pid, res, qty);
+    if (qty > 0) {
+      p.credits -= credits;
+      p.marketTotal -= credits;
+    } else {
+      p.credits += credits;
+      p.marketTotal += credits;
+    }
+    p[res] += qty;
+    this.setPrice(res, this.market[res].price * Math.exp(MARKET[res].impact * qty));
+    return { ok: true, credits };
+  }
+
+  /** Les cours oscillent autour de leur prix de base : cycles lents, bruit, retour progressif après un gros échange. */
+  private updateMarket(): void {
+    const t = this.tick / TPS;
+    for (const res of MARKET_RES) {
+      const m = this.market[res];
+      const target = MARKET[res].base * (1 + 0.22 * Math.sin(t / 41 + m.phase) + 0.1 * Math.sin(t / 13 + m.phase * 2.7));
+      const price = (m.price + (target - m.price) * 0.05) * (1 + (this.rng.next() - 0.5) * 0.02);
+      this.setPrice(res, price);
+      if (this.tick % (5 * TPS) === 0) {
+        m.history.push(m.price);
+        if (m.history.length > MARKET_HISTORY) m.history.shift();
       }
     }
   }
@@ -911,7 +1604,7 @@ export class Game {
 
   growthFactor(p: Player): number {
     const penalty = Math.min(0.7, this.winter * 0.035);
-    const mitigation = Math.min(0.8, this.builtCount(p.id, 'bunker') * 0.2);
+    const mitigation = Math.min(0.8, this.builtCount(p.id, 'shelter') * 0.2);
     return 1 - penalty * (1 - mitigation);
   }
 
@@ -934,7 +1627,9 @@ export class Game {
     }
     this.processAttacks();
     this.processMissiles();
-    this.processTunnels();
+    this.processBatteries();
+    this.processBoats();
+    this.processCargos();
     for (const p of this.players) {
       if (!p || !p.alive) continue;
       if (p.troops < p.maxTroops) p.troops = Math.min(p.maxTroops, p.troops + p.regen / TPS);
@@ -946,7 +1641,7 @@ export class Game {
   /** Statistiques et économie, une fois par seconde. */
   secondUpdate(): void {
     this.structures = this.structures.filter((s) => s.alive);
-    this.defensive = this.structures.filter((s) => (s.type === 'bastion' || s.type === 'bunker') && s.progress >= 1);
+    this.defensive = this.structures.filter((s) => s.type === 'bastion' && s.progress >= 1);
 
     // Radiation : décroissance.
     for (const i of this.radTiles) {
@@ -995,15 +1690,16 @@ export class Game {
     }
 
     // Production des structures.
-    const prod = new Map<number, { cities: number; bunkers: number; metal: number; uranium: number }>();
+    const prod = new Map<number, { cities: number; shelters: number; metal: number; uranium: number; oil: number }>();
     for (const s of this.structures) {
       if (s.progress < 1 || owner[s.tile] !== s.owner) continue;
       let e = prod.get(s.owner);
-      if (!e) prod.set(s.owner, (e = { cities: 0, bunkers: 0, metal: 0, uranium: 0 }));
+      if (!e) prod.set(s.owner, (e = { cities: 0, shelters: 0, metal: 0, uranium: 0, oil: 0 }));
       if (s.type === 'city') e.cities++;
-      else if (s.type === 'bunker') e.bunkers++;
+      else if (s.type === 'shelter') e.shelters++;
       e.metal += s.yieldMetal;
       e.uranium += s.yieldUranium;
+      e.oil += s.yieldCredits;
     }
 
     for (const p of players) {
@@ -1026,23 +1722,35 @@ export class Game {
         p.labelTile = best;
       }
       if (this.phase !== 'play') continue;
-      const e = prod.get(p.id) ?? { cities: 0, bunkers: 0, metal: 0, uranium: 0 };
+      const e = prod.get(p.id) ?? { cities: 0, shelters: 0, metal: 0, uranium: 0, oil: 0 };
       const healthy = Math.max(0, p.tiles - p.irradiated);
       const growth = this.growthFactor(p);
-      p.incomeCredits = (3 + healthy * 0.035 + e.cities * 12) * growth;
+      // Rendement décroissant : un grand empire rapporte, mais l'argent se gagne surtout par les villes, le pétrole et le commerce.
+      p.incomeTerritory = (3 + 0.14 * healthy ** 0.8) * growth;
+      p.incomeCities = e.cities * 12 * growth;
+      p.incomeOil = e.oil;
+      // Le commerce est crédité à chaque livraison : on n'en affiche qu'une moyenne lissée.
+      p.incomeTrade = p.incomeTrade * 0.92 + p.tradeAcc * 0.08;
+      if (p.incomeTrade < 0.05) p.incomeTrade = 0;
+      p.tradeAcc = 0;
+      p.incomeCredits = p.incomeTerritory + p.incomeCities + p.incomeOil + p.incomeTrade;
       p.incomeMetal = 0.4 + healthy * 0.0008 + e.metal;
       p.incomeUranium = e.uranium;
-      p.credits += p.incomeCredits;
+      p.credits += p.incomeTerritory + p.incomeCities + p.incomeOil;
       p.metal += p.incomeMetal;
       p.uranium += p.incomeUranium;
-      p.maxTroops = 1200 + healthy * 10 + e.cities * 2500 + e.bunkers * 500;
+      p.maxTroops = 1200 + healthy * 10 + e.cities * 2500 + e.shelters * 500;
       const shelter = this.shelterFactor(p.id);
       p.troops = Math.max(0, p.troops - p.radSum * 0.4 * (1 - shelter));
       if (p.troops > p.maxTroops) p.troops -= (p.troops - p.maxTroops) * 0.05;
       p.regen = (10 + p.maxTroops * 0.045 * Math.max(0, 1 - p.troops / p.maxTroops)) * growth;
     }
 
-    this.detectTunnels();
+    if (this.phase === 'play') {
+      this.updateMarket();
+      this.dispatchCargos();
+    }
+    this.updateDiplomacy();
     this.checkVictory();
   }
 
@@ -1053,14 +1761,12 @@ export class Game {
 
   private checkVictory(): void {
     if (this.phase !== 'play') return;
+    // La partie ne s'arrête que lorsqu'il ne reste qu'une nation : tous ses ennemis sont anéantis.
     const alive = this.alivePlayers;
-    let winner: Player | null = null;
-    if (alive.length === 1) winner = alive[0];
-    for (const p of alive) if (p.tiles / this.map.landTiles >= VICTORY_SHARE) winner = p;
-    if (winner) {
-      this.phase = 'ended';
-      this.winner = winner.id;
-      this.log(`🏆 ${winner.name} domine le monde !`, { important: true, color: '#ffd166' });
-    }
+    if (alive.length > 1) return;
+    this.phase = 'ended';
+    const winner = alive[0];
+    this.winner = winner ? winner.id : 0;
+    if (winner) this.log(`🏆 ${winner.name} a anéanti toutes les autres nations !`, { important: true, color: '#ffd166' });
   }
 }

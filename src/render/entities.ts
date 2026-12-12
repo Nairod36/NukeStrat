@@ -1,0 +1,852 @@
+import * as THREE from 'three';
+import { AMD_RELOAD, BATTERY_RANGE, BOAT_SPEED, BUILDING_TYPES, CARGO_SPEED, NUKES, SILO_COOLDOWN, SILO_HATCH_TICKS, TPS, Terrain } from '../game/constants';
+import type { BuildingType, NukeType } from '../game/constants';
+import type { Structure } from '../game/game';
+import type { EntityLayerApi, SceneCtx } from './api';
+import { Effects } from './effects';
+import { buildBoat, buildCargo, buildMissile, buildScaffold, buildStructureModels } from './models';
+import type { ModelDef, PartDef } from './models';
+
+// ───────────────────────── outils ─────────────────────────
+
+const _m = new THREE.Matrix4();
+const _b = new THREE.Matrix4();
+const _bu = new THREE.Matrix4();
+const _l = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
+const _e = new THREE.Euler();
+const _p = new THREE.Vector3();
+const _s = new THREE.Vector3();
+const _one = new THREE.Vector3(1, 1, 1);
+const _z = new THREE.Vector3(0, 0, 1);
+const _d = new THREE.Vector3();
+const _sph = new THREE.Sphere();
+const _fr = new THREE.Frustum();
+const _pm = new THREE.Matrix4();
+const _right = new THREE.Vector3();
+
+const TAU = Math.PI * 2;
+const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
+const wrapPi = (a: number): number => {
+  a %= TAU;
+  if (a > Math.PI) a -= TAU;
+  else if (a < -Math.PI) a += TAU;
+  return a;
+};
+
+/** Lot d'instances d'une pièce : grandit à la demande. */
+class Batch {
+  mesh: THREE.InstancedMesh;
+  n = 0;
+  private cap: number;
+
+  constructor(private geo: THREE.BufferGeometry, private mat: THREE.Material, private team: boolean, private parent: THREE.Group, cap = 64, shadow = true) {
+    this.cap = cap;
+    this.mesh = this.make(cap);
+    this.mesh.castShadow = shadow;
+    this.mesh.receiveShadow = shadow;
+    parent.add(this.mesh);
+  }
+
+  private make(cap: number): THREE.InstancedMesh {
+    const m = new THREE.InstancedMesh(this.geo, this.mat, cap);
+    m.frustumCulled = false;
+    m.count = 0;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (this.team) {
+      m.setColorAt(0, new THREE.Color(1, 1, 1));
+      m.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+    }
+    return m;
+  }
+
+  begin(): void {
+    this.n = 0;
+  }
+
+  push(m: THREE.Matrix4, c?: THREE.Color): void {
+    if (this.n >= this.cap) this.grow();
+    const mesh = this.mesh;
+    mesh.setMatrixAt(this.n, m);
+    if (c && mesh.instanceColor) mesh.setColorAt(this.n, c);
+    this.n++;
+  }
+
+  private grow(): void {
+    const old = this.mesh;
+    const cap = this.cap * 2;
+    const m = this.make(cap);
+    (m.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array as Float32Array);
+    if (old.instanceColor && m.instanceColor) (m.instanceColor.array as Float32Array).set(old.instanceColor.array as Float32Array);
+    m.castShadow = old.castShadow;
+    m.receiveShadow = old.receiveShadow;
+    this.parent.remove(old);
+    old.dispose();
+    this.mesh = m;
+    this.cap = cap;
+    this.parent.add(m);
+  }
+
+  end(): void {
+    this.mesh.count = this.n;
+    this.mesh.visible = this.n > 0;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.parent.remove(this.mesh);
+    this.mesh.dispose();
+  }
+}
+
+interface SState {
+  y: number;
+  yaw: number;
+  aim: number;
+  sea: number;
+  open: number;
+  recoilT: number;
+  phase: number;
+  seen: number;
+  smokeAcc: number;
+}
+
+interface VState {
+  id: number;
+  owner: number;
+  x: number;
+  z: number;
+  yaw: number;
+  pos: number;
+  len: number;
+  fresh: boolean;
+  seen: number;
+  wakeAcc: number;
+  smokeAcc: number;
+  hit: boolean;
+  cargo: boolean;
+  sc: number;
+  t0: number;
+}
+
+interface MState {
+  id: number;
+  owner: number;
+  type: NukeType;
+  x: number;
+  y: number;
+  z: number;
+  seen: number;
+  dead: number;
+  trailAcc: number;
+  px: number;
+  py: number;
+  pz: number;
+  born: boolean;
+}
+
+interface PartBatch {
+  def: PartDef;
+  batch: Batch;
+}
+
+const MIN_PX_STRUCT = 34;
+const MAX_SC_STRUCT = 4.5;
+/** Étirement vertical des bâtiments : plus hauts qu'un conifère. */
+const VSTRETCH = 1.6;
+const MIN_PX_VESSEL = 22;
+const MAX_SC_VESSEL = 4.5;
+const MIN_PX_MISSILE = 28;
+const SINK_TIME = 4;
+
+/** Bâtiments, navires, cargos, missiles et effets en 3D. */
+export class EntityLayer implements EntityLayerApi {
+  private group = new THREE.Group();
+  private mat: THREE.MeshStandardMaterial;
+  private fx: Effects;
+  private models: Record<BuildingType, ModelDef>;
+  private sparts: Record<BuildingType, PartBatch[]>;
+  private scaffold: Batch;
+  private scaffoldGeo: THREE.BufferGeometry;
+  private boatDef: ModelDef;
+  private cargoDef: ModelDef;
+  private boatB: Batch[];
+  private cargoB: Batch[];
+  private missDef: Record<NukeType, ModelDef>;
+  private missB: Record<NukeType, Batch[]>;
+  private siloMiss: Batch[];
+  private gaugeGeo = new THREE.PlaneGeometry(1, 1);
+  private gaugeMat = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide });
+  private gaugeBg: Batch;
+  private gaugeFg: Batch;
+  private colors: THREE.Color[] = [];
+  private yellow = new THREE.Color(0xffd166);
+  private orange = new THREE.Color(0xff7a4a);
+  private dark = new THREE.Color(0x0b0e12);
+  private sstate = new Map<number, SState>();
+  private boats = new Map<number, VState>();
+  private cargos = new Map<number, VState>();
+  private sinking: (VState & { u: number })[] = [];
+  private missiles = new Map<number, MState>();
+  private mark = 0;
+  private tgx: number[] = [];
+  private tgz: number[] = [];
+  private tgo: number[] = [];
+  private allMats: THREE.Material[] = [];
+
+  constructor(public ctx: SceneCtx) {
+    this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.82, metalness: 0.08 });
+    this.allMats.push(this.mat, this.gaugeMat);
+    ctx.scene.add(this.group);
+    this.fx = new Effects(ctx);
+    this.models = buildStructureModels();
+    this.sparts = {} as Record<BuildingType, PartBatch[]>;
+    for (const t of BUILDING_TYPES) this.sparts[t] = this.models[t].parts.map((def) => ({ def, batch: new Batch(def.geo, this.mat, def.team, this.group, 32) }));
+    this.scaffoldGeo = buildScaffold();
+    this.scaffold = new Batch(this.scaffoldGeo, this.mat, false, this.group, 16);
+    this.boatDef = buildBoat();
+    this.cargoDef = buildCargo();
+    this.boatB = this.boatDef.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 16));
+    this.cargoB = this.cargoDef.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 32));
+    this.missDef = { tactical: buildMissile('tactical'), strategic: buildMissile('strategic') };
+    this.missB = {
+      tactical: this.missDef.tactical.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 8)),
+      strategic: this.missDef.strategic.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 8)),
+    };
+    this.siloMiss = this.missDef.strategic.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 8));
+    this.gaugeBg = new Batch(this.gaugeGeo, this.gaugeMat, true, this.group, 16, false);
+    this.gaugeFg = new Batch(this.gaugeGeo, this.gaugeMat, true, this.group, 16, false);
+    this.gaugeBg.mesh.renderOrder = 30;
+    this.gaugeFg.mesh.renderOrder = 31;
+    // Les lots de particules des effets servent aussi aux fumées et traînées.
+    this.group.add(this.fx.group);
+  }
+
+  // ───────────────────────── API ─────────────────────────
+
+  addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType): void {
+    if (kind === 'explosion') {
+      this.fx.explosion(x, y, r, nuke);
+      return;
+    }
+    // Altitude de l'interception : celle du missile suivi le plus proche.
+    const cx = x + 0.5;
+    const cz = y + 0.5;
+    let best: MState | null = null;
+    let bd = 36;
+    for (const m of this.missiles.values()) {
+      const d = (m.x - cx) ** 2 + (m.z - cz) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = m;
+      }
+    }
+    this.fx.intercept(x, y, best ? best.y : Math.max(0, this.ctx.heightAt(cx, cz)) + 12);
+  }
+
+  addShot(x1: number, y1: number, x2: number, y2: number, sunk: boolean): void {
+    const g = this.ctx.game;
+    const ax = x1 + 0.5;
+    const az = y1 + 0.5;
+    let bx = x2 + 0.5;
+    let bz = y2 + 0.5;
+    const d = Math.hypot(bx - ax, bz - az);
+    const T = Math.max(0.35, d / 34);
+    // Vise devant la cible en mouvement.
+    let near: VState | null = null;
+    let nd = 2.5;
+    for (const map of [this.cargos, this.boats]) {
+      for (const v of map.values()) {
+        const dd = Math.hypot(v.x - bx, v.z - bz);
+        if (dd < nd) {
+          nd = dd;
+          near = v;
+        }
+      }
+    }
+    if (near) {
+      const sp = near.cargo ? CARGO_SPEED : BOAT_SPEED;
+      bx = near.x + Math.sin(near.yaw) * sp * T;
+      bz = near.z + Math.cos(near.yaw) * sp * T;
+    }
+    // La batterie qui tire : recul et visée.
+    const sid = g.surfStruct[Math.floor(y1) * g.w + Math.floor(x1)];
+    const st = sid >= 0 ? this.sstate.get(sid) : undefined;
+    let muz = 1;
+    if (st) {
+      st.recoilT = this.ctx.time;
+      st.aim = Math.atan2(bx - ax, bz - az);
+      muz = 1.3 * this.structScale('battery');
+    }
+    this.fx.shot(x1, y1, x2, y2, sunk, bx, bz, muz, 0.9 * this.structScale('battery'));
+  }
+
+  addFloat(x: number, y: number, text: string, color?: string): void {
+    this.fx.floatText(x, y, text, color);
+  }
+
+  // ───────────────────────── mise à jour ─────────────────────────
+
+  update(interp: number, dt: number): void {
+    const ctx = this.ctx;
+    const time = ctx.time;
+    dt = clamp(dt, 0, 0.25);
+    this.mark++;
+    interp = clamp(interp, 0, 1);
+
+    const cam = ctx.camera;
+    cam.updateMatrixWorld();
+    _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    _fr.setFromProjectionMatrix(_pm);
+    _right.set(1, 0, 0).applyQuaternion(cam.quaternion);
+
+    this.fx.update(dt);
+
+    this.updateStructures(time, dt);
+    this.updateVessels(interp, dt, time);
+    this.updateMissiles(interp, dt, time);
+
+    this.fx.finish();
+  }
+
+  private color(owner: number): THREE.Color {
+    let c = this.colors[owner];
+    if (!c) {
+      const p = this.ctx.game.players[owner];
+      c = new THREE.Color();
+      if (p) c.setRGB(p.color[0] / 255, p.color[1] / 255, p.color[2] / 255, THREE.SRGBColorSpace);
+      else c.setRGB(0.6, 0.6, 0.6);
+      this.colors[owner] = c;
+    }
+    return c;
+  }
+
+  /** Altitude d'ancrage : sous l'empreinte, plutôt vers le bas (le socle descend sous le terrain). */
+  private groundY(cx: number, cz: number): number {
+    let mn = Infinity;
+    let sum = 0;
+    let n = 0;
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const h = Math.max(0, this.ctx.heightAt(cx + i * 0.9, cz + j * 0.9));
+        mn = Math.min(mn, h);
+        sum += h;
+        n++;
+      }
+    return Math.max(0.05, 0.5 * (mn + sum / n));
+  }
+
+  private structScale(type: BuildingType): number {
+    return clamp(MIN_PX_STRUCT / (Math.max(0.05, this.ctx.zoom) * this.models[type].size), 1, MAX_SC_STRUCT);
+  }
+
+  // ───────────────────────── structures ─────────────────────────
+
+  private updateStructures(time: number, dt: number): void {
+    const ctx = this.ctx;
+    const game = ctx.game;
+    const w = game.w;
+    const zoom = Math.max(0.05, ctx.zoom);
+    for (const t of BUILDING_TYPES) for (const pb of this.sparts[t]) pb.batch.begin();
+    this.scaffold.begin();
+    this.gaugeBg.begin();
+    this.gaugeFg.begin();
+    for (const b of this.siloMiss) b.begin();
+
+    const scales: Record<string, number> = {};
+    for (const t of BUILDING_TYPES) scales[t] = this.structScale(t);
+
+    // Cibles possibles des batteries (navires et cargos déjà synchronisés au tick précédent).
+    for (const s of game.structures) {
+      if (!s.alive) continue;
+      const type = s.type;
+      let st = this.sstate.get(s.id);
+      if (!st) {
+        const cx0 = s.x + 0.5;
+        const cz0 = s.y + 0.5;
+        st = {
+          y: this.groundY(cx0, cz0),
+          yaw: 0,
+          aim: 0,
+          sea: 0,
+          open: 0,
+          recoilT: -10,
+          phase: (s.id * 2.399) % TAU,
+          seen: 0,
+          smokeAcc: 0,
+        };
+        if (type === 'city' || type === 'mine' || type === 'bastion' || type === 'amd' || type === 'shelter' || type === 'oilwell') st.yaw = (s.id % 4) * (Math.PI / 2);
+        if (type === 'port' && s.dock >= 0) st.yaw = Math.atan2((s.dock % w) - s.x, ((s.dock / w) | 0) - s.y);
+        if (type === 'battery' || type === 'port') st.sea = this.seaAngle(s);
+        if (type === 'battery') st.aim = st.sea;
+        this.sstate.set(s.id, st);
+      }
+      st.seen = this.mark;
+      const cx = s.x + 0.5;
+      const cz = s.y + 0.5;
+      const sc = scales[type];
+      _sph.center.set(cx, st.y + 1, cz);
+      _sph.radius = 3.2 * sc + 2;
+      if (!_fr.intersectsSphere(_sph)) continue;
+
+      const building = s.progress < 1;
+      const sy = building ? 0.12 + 0.88 * s.progress : 1;
+      _q.setFromAxisAngle(_p.set(0, 1, 0), st.yaw);
+      _b.compose(_p.set(cx, st.y, cz), _q, _s.set(sc, sc * sy * VSTRETCH, sc));
+      _bu.compose(_p.set(cx, st.y, cz), _q, _s.set(sc, sc, sc));
+      const col = this.color(s.owner);
+      const parts = this.sparts[type];
+
+      // Silo : ouverture de la trappe.
+      let siloState = 0; // 0 fermé, 1 prêt, 2 tir récent
+      if (type === 'silo' && !building) {
+        const fired = s.cooldown > SILO_COOLDOWN - SILO_HATCH_TICKS;
+        siloState = fired ? 2 : s.cooldown > 0 ? 0 : 1;
+        const target = siloState === 0 ? 0 : 1;
+        st.open += clamp(target - st.open, -dt * 1.2, dt * 1.2);
+      }
+      // Batterie : visée sur la cible la plus proche, sinon le large.
+      let recoil = 0;
+      if (type === 'battery' && !building) {
+        let ta = st.sea;
+        let bd = BATTERY_RANGE * BATTERY_RANGE;
+        for (let i = 0; i < this.tgx.length; i++) {
+          const d = (this.tgx[i] - cx) ** 2 + (this.tgz[i] - cz) ** 2;
+          if (d < bd && this.tgo[i] !== s.owner && !game.areAllied(this.tgo[i], s.owner)) {
+            bd = d;
+            ta = Math.atan2(this.tgx[i] - cx, this.tgz[i] - cz);
+          }
+        }
+        st.aim += wrapPi(ta - st.aim) * (1 - Math.exp(-dt * 3));
+        recoil = 0.32 * Math.exp(-(time - st.recoilT) * 7) * (time - st.recoilT < 1.5 ? 1 : 0);
+      }
+
+      for (let i = 0; i < parts.length; i++) {
+        const pb = parts[i];
+        const def = pb.def;
+        const n = def.name;
+        const px = def.pivot[0];
+        const py = def.pivot[1];
+        const pz = def.pivot[2];
+        if (n === 'body' || n === 'team') {
+          pb.batch.push(_b, def.team ? col : undefined);
+          continue;
+        }
+        let rx = 0;
+        let ry = 0;
+        let rz = 0;
+        let ox = 0;
+        let oy = 0;
+        let oz = 0;
+        if (!building) {
+          switch (n) {
+            case 'wheel':
+              rz = time * 1.4 + st.phase;
+              break;
+            case 'beam':
+              rx = Math.sin(time * 1.7 + st.phase) * 0.32;
+              break;
+            case 'crane':
+              ry = Math.sin(time * 0.45 + st.phase) * 0.9;
+              break;
+            case 'turret':
+            case 'turretTeam':
+              ry = st.aim;
+              break;
+            case 'barrel':
+              ry = st.aim;
+              ox = -Math.sin(st.aim) * recoil;
+              oz = -Math.cos(st.aim) * recoil;
+              break;
+            case 'radar':
+              ry = time * (s.cooldown > 0 ? 0.7 : 2.2) + st.phase;
+              break;
+            case 'hatchL':
+              rz = st.open * 1.45;
+              break;
+            case 'hatchR':
+              rz = -st.open * 1.45;
+              break;
+          }
+        } else if (n === 'turret' || n === 'turretTeam' || n === 'barrel') ry = st.aim;
+        _e.set(rx, ry, rz, 'YXZ');
+        _q2.setFromEuler(_e);
+        _l.compose(_p.set(px + ox, (py + oy) * VSTRETCH * sy, pz + oz), _q2, _one);
+        _m.multiplyMatrices(_bu, _l);
+        pb.batch.push(_m, def.team ? col : undefined);
+      }
+
+      // Chantier : échafaudage et jauge.
+      if (building) {
+        const ss = (this.models[type].size / 2.1) * sc;
+        _q.setFromAxisAngle(_p.set(0, 1, 0), st.yaw);
+        _m.compose(_p.set(cx, st.y, cz), _q, _s.set(ss, ss * 1.3, ss));
+        this.scaffold.push(_m);
+        this.gauge(cx, st.y + 2.3 * 1.5 * sc, cz, s.progress, this.yellow);
+      } else if (type === 'silo') {
+        this.updateSilo(s, st, siloState, cx, cz, sc, time, dt, zoom);
+      } else if (type === 'amd' && s.cooldown > 0) {
+        // Rechargement de la défense : petite jauge.
+        this.gauge(cx, st.y + 2.3 * 1.5 * sc, cz, 1 - s.cooldown / AMD_RELOAD, this.yellow);
+      }
+    }
+
+    for (const t of BUILDING_TYPES) for (const pb of this.sparts[t]) pb.batch.end();
+    this.scaffold.end();
+    this.gaugeBg.end();
+    this.gaugeFg.end();
+    for (const b of this.siloMiss) b.end();
+
+    if (this.sstate.size > game.structures.length * 1.5 + 20) {
+      for (const [id, st] of this.sstate) if (st.seen !== this.mark) this.sstate.delete(id);
+    }
+  }
+
+  private updateSilo(s: Structure, st: SState, state: number, cx: number, cz: number, sc: number, time: number, dt: number, zoom: number): void {
+    const gy = st.y;
+    const mine = s.owner === this.ctx.game.human.id;
+    if (state === 1) {
+      // Missile armé qui sort du puits.
+      const rise = clamp(st.open, 0, 1);
+      if (rise > 0.05) {
+        _q.setFromAxisAngle(_p.set(1, 0, 0), -Math.PI / 2);
+        const k = 1.15 * sc;
+        const yy = gy + (-1.0 + 2.1 * (rise * rise * (3 - 2 * rise))) * sc;
+        _m.compose(_p.set(cx, yy, cz), _q, _s.set(k, k, k));
+        this.siloMiss[0].push(_m);
+        this.siloMiss[1].push(_m, this.color(s.owner));
+      }
+      // Halo de disponibilité.
+      const pulse = 0.5 + 0.5 * Math.sin(time * 2.6 + st.phase);
+      const g = this.fx.fire;
+      const hs = Math.max(2.6 * sc, 26 / zoom);
+      if (mine) g.put(cx, gy + 0.4, cz, hs, 0.16, 0.85, 0.42, 0.4 + 0.2 * pulse);
+      else g.put(cx, gy + 0.4, cz, hs, 0.95, 0.28, 0.14, 0.4 + 0.2 * pulse);
+    } else if (state === 2) {
+      // Tir : puits vide, fumée et lueur.
+      st.smokeAcc += dt * 16;
+      while (st.smokeAcc >= 1) {
+        st.smokeAcc--;
+        const a = Math.random() * TAU;
+        const sp = 0.4 * sc;
+        this.fx.smoke.spawn(cx + Math.cos(a) * 0.3 * sc, gy + 0.3 * sc, cz + Math.sin(a) * 0.3 * sc, Math.cos(a) * sp * 0.4, (1.4 + Math.random() * 1.6) * sc, Math.sin(a) * sp * 0.4, 1.6 + Math.random(), 0.45 * sc, 1.9 * sc, [0.8, 0.77, 0.74], [0.35, 0.34, 0.33], 0.6, 0.5);
+      }
+      this.fx.fire.put(cx, gy + 0.3 * sc, cz, 1.6 * sc, 1, 0.55, 0.18, 0.6);
+    } else {
+      // Rechargement : jauge orange.
+      const k = 1 - Math.min(1, s.cooldown / SILO_COOLDOWN);
+      this.gauge(cx, gy + 2.3 * 1.5 * sc, cz, k, this.orange);
+    }
+  }
+
+  private gauge(x: number, y: number, z: number, frac: number, color: THREE.Color): void {
+    const cam = this.ctx.camera;
+    const dist = _d.set(x, y, z).distanceTo(cam.position);
+    const u = this.fx.upp(dist);
+    const W = 44 * u;
+    const H = 6 * u;
+    _m.compose(_p.set(x, y, z), cam.quaternion, _s.set(W + 2 * u, H + 2 * u, 1));
+    this.gaugeBg.push(_m, this.dark);
+    const f = Math.max(0.02, frac) * W;
+    _p.set(x, y, z).addScaledVector(_right, -W / 2 + f / 2);
+    _m.compose(_p, cam.quaternion, _s.set(f, H, 1));
+    this.gaugeFg.push(_m, color);
+  }
+
+  /** Angle (autour de Y, depuis +Z) vers la mer la plus proche. */
+  private seaAngle(s: Structure): number {
+    const g = this.ctx.game;
+    const ter = g.map.terrain;
+    for (let r = 1; r <= 10; r++) {
+      let best = -1;
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * TAU;
+        const x = Math.round(s.x + Math.sin(a) * r);
+        const y = Math.round(s.y + Math.cos(a) * r);
+        if (x < 0 || y < 0 || x >= g.w || y >= g.h) continue;
+        const t = ter[y * g.w + x];
+        if (t === Terrain.Water || t === Terrain.DeepWater) {
+          best = a;
+          break;
+        }
+      }
+      if (best >= 0) return best;
+    }
+    return 0;
+  }
+
+  // ───────────────────────── navires et cargos ─────────────────────────
+
+  private updateVessels(interp: number, dt: number, time: number): void {
+    const game = this.ctx.game;
+    this.tgx.length = 0;
+    this.tgz.length = 0;
+    this.tgo.length = 0;
+    for (const b of this.boatB) b.begin();
+    for (const b of this.cargoB) b.begin();
+
+    this.syncVessels(this.boats, game.boats, false, interp, dt);
+    this.syncVessels(this.cargos, game.cargos, true, interp, dt);
+
+    const sinkNow = this.sinking;
+    // Dessin.
+    for (const v of this.boats.values()) if (v.seen === this.mark) this.drawVessel(v, time, 0, dt, v.hit);
+    for (const v of this.cargos.values()) if (v.seen === this.mark) this.drawVessel(v, time, 0, dt, v.hit);
+    for (let i = sinkNow.length - 1; i >= 0; i--) {
+      const v = sinkNow[i];
+      v.u += dt / SINK_TIME;
+      if (v.u >= 1) {
+        sinkNow.splice(i, 1);
+        continue;
+      }
+      this.drawVessel(v, time, v.u, dt, true);
+    }
+    for (const b of this.boatB) b.end();
+    for (const b of this.cargoB) b.end();
+  }
+
+  private syncVessels(map: Map<number, VState>, list: { id: number; owner: number; path: number[]; pos: number; hitTick: number }[], cargo: boolean, interp: number, dt: number): void {
+    const game = this.ctx.game;
+    const w = game.w;
+    const speed = cargo ? CARGO_SPEED : BOAT_SPEED;
+    const mark = this.mark;
+    for (const b of list) {
+      const path = b.path;
+      if (path.length < 2) continue;
+      let v = map.get(b.id);
+      const idx = Math.min(path.length - 1, b.pos + interp * (speed / TPS));
+      const k = Math.min(path.length - 2, Math.floor(idx));
+      const f = idx - k;
+      const a = path[k];
+      const c = path[k + 1];
+      const ax = (a % w) + 0.5;
+      const az = ((a / w) | 0) + 0.5;
+      const cx = (c % w) + 0.5;
+      const cz = (((c / w) | 0)) + 0.5;
+      const x = ax + (cx - ax) * f;
+      const z = az + (cz - az) * f;
+      // Cap : vers quelques pas devant, pour adoucir les angles du chemin.
+      const la = Math.min(path.length - 1, idx + 1.2);
+      const lk = Math.min(path.length - 2, Math.floor(la));
+      const lf = la - lk;
+      const l0 = path[lk];
+      const l1 = path[lk + 1];
+      const lx = ((l0 % w) + 0.5) + (((l1 % w) - (l0 % w))) * lf;
+      const lz = (((l0 / w) | 0) + 0.5) + ((((l1 / w) | 0) - ((l0 / w) | 0))) * lf;
+      let dx = lx - x;
+      let dz = lz - z;
+      if (dx * dx + dz * dz < 1e-4) {
+        dx = cx - ax;
+        dz = cz - az;
+      }
+      const ty = Math.atan2(dx, dz);
+      if (!v) {
+        v = { id: b.id, owner: b.owner, x, z, yaw: ty, pos: idx, len: path.length, fresh: true, seen: mark, wakeAcc: 0, smokeAcc: 0, hit: false, cargo, sc: 1, t0: 0 };
+        map.set(b.id, v);
+      } else {
+        v.yaw += wrapPi(ty - v.yaw) * (1 - Math.exp(-dt * 4.5));
+        v.x = x;
+        v.z = z;
+        v.pos = idx;
+        v.seen = mark;
+      }
+      v.hit = b.hitTick >= 0 && game.tick - b.hitTick < 120;
+      this.tgx.push(x);
+      this.tgz.push(z);
+      this.tgo.push(b.owner);
+    }
+    // Disparus : coulés (sauf arrivée à destination).
+    for (const [id, v] of map) {
+      if (v.seen === mark) continue;
+      map.delete(id);
+      if (v.pos < v.len - 1.5) this.sinking.push({ ...v, u: 0 });
+    }
+  }
+
+  private drawVessel(v: VState, time: number, sink: number, dt: number, smoking: boolean): void {
+    const ctx = this.ctx;
+    const def = v.cargo ? this.cargoDef : this.boatDef;
+    const sc = clamp(MIN_PX_VESSEL / (Math.max(0.05, ctx.zoom) * def.size), 1, MAX_SC_VESSEL);
+    v.sc = sc;
+    _sph.center.set(v.x, 0.5, v.z);
+    _sph.radius = def.size * sc * 0.6 + 2;
+    if (!_fr.intersectsSphere(_sph)) return;
+    const ph = v.id * 1.7;
+    let pitch = Math.sin(time * 1.1 + ph) * 0.025;
+    let roll = Math.sin(time * 1.5 + ph * 1.3) * 0.045;
+    let y = 0.02 + Math.sin(time * 1.9 + ph) * 0.03;
+    if (sink > 0) {
+      pitch += sink * 0.55;
+      roll += sink * 0.4;
+      y -= sink * sink * 2.4 * sc * 0.5 + sink * 0.3;
+    }
+    _e.set(pitch, v.yaw, roll, 'YXZ');
+    _q.setFromEuler(_e);
+    _m.compose(_p.set(v.x, y, v.z), _q, _s.set(sc, sc, sc));
+    const batches = v.cargo ? this.cargoB : this.boatB;
+    const col = this.color(v.owner);
+    for (let i = 0; i < batches.length; i++) batches[i].push(_m, def.parts[i].team ? col : undefined);
+
+    if (sink === 0 && dt > 0) {
+      // Sillage : mousse blanche derrière la coque.
+      v.wakeAcc += dt * (v.cargo ? CARGO_SPEED : BOAT_SPEED);
+      const sx = Math.sin(v.yaw);
+      const sz = Math.cos(v.yaw);
+      const half = def.size * 0.5 * sc;
+      const step = 0.5 * Math.max(1, sc * 0.7);
+      let n = 0;
+      while (v.wakeAcc >= step && n++ < 4) {
+        v.wakeAcc -= step;
+        const side = (n & 1 ? 1 : -1) * 0.12 * sc;
+        this.fx.foam.spawn(v.x - sx * half * 0.8 + sz * side, 0.09, v.z - sz * half * 0.8 - sx * side, sz * side * 1.5, 0, -sx * side * 1.5, 2.0, 0.45 * sc, 1.7 * sc, [1, 1, 1], [0.7, 0.85, 0.95], 0.5, 0);
+      }
+      if (v.wakeAcc > 3 * step) v.wakeAcc = 0;
+    }
+    if (smoking) {
+      v.smokeAcc += dt * (sink > 0 ? 26 : 14);
+      let n = 0;
+      while (v.smokeAcc >= 1 && n++ < 6) {
+        v.smokeAcc--;
+        const hh = (sink > 0 ? 0.3 : 0.7) * sc;
+        this.fx.smoke.spawn(v.x + (Math.random() - 0.5) * 0.4 * sc, Math.max(0, y) + hh, v.z + (Math.random() - 0.5) * 0.4 * sc, 0.3, (1 + Math.random()) * sc * 0.7, 0.2, 2.2 + Math.random(), 0.55 * sc, 2.4 * sc, [0.14, 0.13, 0.13], [0.45, 0.43, 0.42], 0.85, 0.3);
+      }
+      if (sink > 0 && sink < 0.5 && Math.random() < dt * 10) this.fx.fire.spawn(v.x, hh2(y, sc), v.z, 0, 1, 0, 0.5, 0.8 * sc, 1.4 * sc, [1, 0.8, 0.4], [0.8, 0.2, 0.05], 0.8, 0.5);
+    }
+  }
+
+  // ───────────────────────── missiles ─────────────────────────
+
+  private updateMissiles(interp: number, dt: number, time: number): void {
+    const ctx = this.ctx;
+    const game = ctx.game;
+    const mark = this.mark;
+    for (const t of ['tactical', 'strategic'] as NukeType[]) for (const b of this.missB[t]) b.begin();
+
+    for (const m of game.missiles) {
+      const def = NUKES[m.type];
+      let st = this.missiles.get(m.id);
+      const f = Math.min(1, (m.traveled + interp * (def.speed / TPS)) / Math.max(1, m.dist));
+      if (!st) {
+        st = { id: m.id, owner: m.owner, type: m.type, x: 0, y: 0, z: 0, seen: mark, dead: -1, trailAcc: 0, px: 0, py: 0, pz: 0, born: false };
+        this.missiles.set(m.id, st);
+      }
+      st.seen = mark;
+      st.dead = -1;
+      const peak = Math.min(60, 5 + m.dist * 0.2);
+      const sx = m.sx + 0.5;
+      const sz = m.sy + 0.5;
+      const ex = m.tx + 0.5;
+      const ez = m.ty + 0.5;
+      const gS = Math.max(0, ctx.heightAt(sx, sz));
+      const gT = Math.max(0, ctx.heightAt(ex, ez));
+      this.arc(f, sx, sz, ex, ez, gS, gT, peak, _p);
+      const x = _p.x;
+      const y = _p.y;
+      const z = _p.z;
+      const f2 = f > 0.995 ? f - 0.005 : f + 0.005;
+      this.arc(f2, sx, sz, ex, ez, gS, gT, peak, _s);
+      _d.copy(_s).sub(_p);
+      if (f > 0.995) _d.negate();
+      if (_d.lengthSq() < 1e-8) _d.set(0, 1, 0);
+      _d.normalize();
+      st.x = x;
+      st.y = y;
+      st.z = z;
+
+      const mdef = this.missDef[m.type];
+      const sc = clamp(MIN_PX_MISSILE / (Math.max(0.05, ctx.zoom) * mdef.size), 1, 4);
+      _q.setFromUnitVectors(_z, _d);
+      _m.compose(_p.set(x, y, z), _q, _s.set(sc, sc, sc));
+      const col = this.color(m.owner);
+      const bs = this.missB[m.type];
+      for (let i = 0; i < bs.length; i++) bs[i].push(_m, mdef.parts[i].team ? col : undefined);
+
+      // Départ : souffle au pied du silo.
+      if (!st.born) {
+        st.born = true;
+        if (f < 0.1) {
+          for (let i = 0; i < 22; i++) {
+            const a = Math.random() * TAU;
+            const sp = 1 + Math.random() * 3;
+            this.fx.smoke.spawn(sx, gS + 0.4, sz, Math.cos(a) * sp, 0.5 + Math.random() * 1.5, Math.sin(a) * sp, 2 + Math.random() * 1.5, 0.9, 3.4, [0.85, 0.82, 0.78], [0.5, 0.5, 0.5], 0.7, 0.8);
+          }
+          this.fx.fire.spawn(sx, gS + 0.5, sz, 0, 3, 0, 0.7, 2.4, 3.6, [1, 0.9, 0.6], [0.9, 0.3, 0.08], 1, 1.5);
+        }
+        st.px = x; st.py = y; st.pz = z;
+      }
+      // Flamme et traînée de fumée.
+      const tx = x - _d.x * mdef.size * 0.5 * sc;
+      const ty = y - _d.y * mdef.size * 0.5 * sc;
+      const tz = z - _d.z * mdef.size * 0.5 * sc;
+      const fl = 1 + 0.25 * Math.sin(time * 40 + m.id);
+      this.fx.fire.put(tx, ty, tz, 1.5 * sc * fl, 1, 0.65, 0.22, 0.95);
+      this.fx.fire.put(tx - _d.x * 0.5 * sc, ty - _d.y * 0.5 * sc, tz - _d.z * 0.5 * sc, 0.9 * sc, 1, 0.95, 0.8, 0.9);
+      const dxp = tx - st.px;
+      const dyp = ty - st.py;
+      const dzp = tz - st.pz;
+      const dist = Math.hypot(dxp, dyp, dzp);
+      const spacing = 0.8 * Math.max(1, sc * 0.55);
+      st.trailAcc += dist;
+      if (dist > 0 && dist < 40) {
+        let n = 0;
+        const total = st.trailAcc;
+        while (st.trailAcc >= spacing && n++ < 40) {
+          st.trailAcc -= spacing;
+          const k = 1 - (st.trailAcc + 0) / Math.max(total, 1e-6);
+          const kk = clamp(k, 0, 1);
+          this.fx.smoke.spawn(st.px + dxp * kk, st.py + dyp * kk, st.pz + dzp * kk, (Math.random() - 0.5) * 0.3, 0.15, (Math.random() - 0.5) * 0.3, 3.4, 0.45 * sc, 2.4 * sc, [0.95, 0.93, 0.9], [0.55, 0.55, 0.56], 0.5, 0.4);
+        }
+      } else st.trailAcc = 0;
+      st.px = tx; st.py = ty; st.pz = tz;
+    }
+    // Disparus : conservés un instant (pour situer une interception).
+    const now = this.ctx.time;
+    for (const [id, st] of this.missiles) {
+      if (st.seen === mark) continue;
+      if (st.dead < 0) st.dead = now;
+      else if (now - st.dead > 1.5 || now < st.dead) this.missiles.delete(id);
+    }
+    for (const t of ['tactical', 'strategic'] as NukeType[]) for (const b of this.missB[t]) b.end();
+  }
+
+  /** Point de la trajectoire balistique à l'avancement f (écrit dans `out`). */
+  private arc(f: number, sx: number, sz: number, ex: number, ez: number, gS: number, gT: number, peak: number, out: THREE.Vector3): void {
+    const x = sx + (ex - sx) * f;
+    const z = sz + (ez - sz) * f;
+    const base = gS + (gT - gS) * f;
+    const a = Math.sin(Math.PI * f);
+    const h = base + peak * Math.pow(Math.max(0, a), 0.8);
+    const ground = Math.max(0, this.ctx.heightAt(x, z)) + 0.8;
+    out.set(x, Math.max(h, ground), z);
+  }
+
+  // ───────────────────────── fin ─────────────────────────
+
+  dispose(): void {
+    for (const t of BUILDING_TYPES) for (const pb of this.sparts[t]) {
+      pb.batch.dispose();
+      pb.def.geo.dispose();
+    }
+    this.scaffold.dispose();
+    this.scaffoldGeo.dispose();
+    for (const b of [...this.boatB, ...this.cargoB, ...this.missB.tactical, ...this.missB.strategic, ...this.siloMiss]) b.dispose();
+    for (const d of [this.boatDef, this.cargoDef, this.missDef.tactical, this.missDef.strategic]) for (const p of d.parts) p.geo.dispose();
+    this.gaugeBg.dispose();
+    this.gaugeFg.dispose();
+    this.gaugeGeo.dispose();
+    for (const m of this.allMats) m.dispose();
+    this.fx.dispose();
+    this.ctx.scene.remove(this.group);
+    this.sstate.clear();
+    this.boats.clear();
+    this.cargos.clear();
+    this.missiles.clear();
+    this.sinking.length = 0;
+  }
+}
+
+function hh2(y: number, sc: number): number {
+  return Math.max(0, y) + 0.5 * sc;
+}

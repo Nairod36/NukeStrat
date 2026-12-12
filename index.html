@@ -4,94 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NukeStrat</title>
-    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <canvas id="game"></canvas>
-
-    <!-- Menu principal -->
-    <div id="menu" class="overlay">
-      <div class="panel menu-panel">
-        <h1>☢ NukeStrat</h1>
-        <p class="tagline">Conquête, ressources et guerre atomique. Sous terre, on survit.</p>
-        <label>Nom de votre nation <input id="opt-name" maxlength="20" value="République d'Atome" /></label>
-        <label>Adversaires : <b id="opt-bots-val">9</b><input id="opt-bots" type="range" min="2" max="15" value="9" /></label>
-        <label>Difficulté
-          <select id="opt-diff">
-            <option value="easy">Facile</option>
-            <option value="normal" selected>Normal</option>
-            <option value="hard">Difficile</option>
-          </select>
-        </label>
-        <label>Taille de la carte
-          <select id="opt-size">
-            <option value="small">Petite</option>
-            <option value="medium" selected>Moyenne</option>
-            <option value="large">Grande</option>
-          </select>
-        </label>
-        <label>Graine (vide = aléatoire) <input id="opt-seed" placeholder="ex : 1234" /></label>
-        <button id="btn-play" class="primary">Jouer</button>
-        <details class="howto">
-          <summary>Comment jouer</summary>
-          <ul>
-            <li><b>Clic gauche</b> sur une terre neutre ou un voisin : vous l'attaquez avec le pourcentage de troupes choisi en bas.</li>
-            <li><b>Glisser</b> pour déplacer la carte, <b>molette</b> pour zoomer, <b>clic droit</b> pour le menu d'actions.</li>
-            <li><b>Tab</b> bascule entre la <b>surface</b> et le <b>sous-sol</b>. Les filons profonds, bunkers, mines profondes, silos enterrés et tunnels sont sous terre.</li>
-            <li>Construisez des <b>mines</b> sur les gisements (gris = métal, vert = uranium). L'uranium est indispensable aux bombes.</li>
-            <li>Un <b>silo</b> permet de lancer des bombes (touches A/Z/E). Les <b>défenses antimissiles</b> peuvent les intercepter.</li>
-            <li>Les <b>bunkers</b> protègent votre territoire des bombes, réduisent les pertes et l'hiver nucléaire, et servent de départ aux <b>tunnels</b> (touche 9) pour attaquer par surprise, même au-delà de la mer.</li>
-            <li>Chaque explosion nourrit l'<b>hiver nucléaire</b> qui ralentit l'économie de tous… sauf de ceux qui sont bien enterrés.</li>
-            <li>Victoire : contrôler 60 % des terres, ou être le dernier survivant.</li>
-          </ul>
-        </details>
-      </div>
-    </div>
-
-    <!-- HUD -->
-    <div id="hud" class="hidden">
-      <div id="res" class="panel"></div>
-      <div id="topbar" class="panel"></div>
-      <div id="leaderboard" class="panel"></div>
-      <div id="log"></div>
-      <div id="tunnels" class="panel hidden"></div>
-      <div id="bottombar" class="panel">
-        <div class="row">
-          <div class="ratio">
-            <span>Troupes envoyées</span>
-            <input id="ratio" type="range" min="5" max="100" value="40" />
-            <b id="ratio-val">40%</b>
-          </div>
-          <button id="btn-view" class="view-btn" title="Tab">🌍 Surface</button>
-          <div id="speed">
-            <button data-speed="0" title="P">⏸</button>
-            <button data-speed="1" class="on">1×</button>
-            <button data-speed="2">2×</button>
-            <button data-speed="4">4×</button>
-          </div>
-        </div>
-        <div class="row" id="actions"></div>
-      </div>
-      <div id="spawnbox" class="panel hidden">
-        <div id="spawn-text"></div>
-        <button id="btn-start" class="primary hidden">Commencer maintenant</button>
-      </div>
-      <div id="modebox" class="hidden"></div>
-    </div>
-
-    <div id="tooltip" class="hidden"></div>
-    <div id="ctxmenu" class="panel hidden"></div>
-    <div id="toast"></div>
-
-    <div id="endscreen" class="overlay hidden">
-      <div class="panel menu-panel">
-        <h1 id="end-title"></h1>
-        <p id="end-text"></p>
-        <button id="btn-continue">Continuer à regarder</button>
-        <button id="btn-restart" class="primary">Nouvelle partie</button>
-      </div>
-    </div>
-
-    <script type="module" src="/src/main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
