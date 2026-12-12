@@ -80,7 +80,7 @@ export function HelpBody() {
           bas. Seules les troupes disponibles défendent le territoire. Le total inclut aussi les troupes au front et en mer.
         </p>
         <p>
-          Le repère indique les survivants au front. Cliquez sur <b>↶</b> ou <b>Retraite</b> dans Votre nation pour les rappeler
+          Le compteur reste sur la cible ou la plage de débarquement et indique les survivants. Cliquez sur <b>↶</b> ou <b>Retraite</b> dans Votre nation pour les rappeler
           sans rendre les cases conquises. Cliquez sur le nom de l’opération pour la retrouver sur la carte.
           Un nouveau clic sur la même nation ou les terres neutres renforce et réoriente le front.
         </p>

@@ -1,14 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/game';
+import { Terrain } from '../src/game/constants';
 import { advance, execute, fingerprint, validCommand } from '../src/net/protocol';
 import { buildRes } from '../src/ui/snapshot';
 
-function game(view = 1) {
-  const g = new Game({
+function createGame(view = 1) {
+  return new Game({
     width: 320, height: 200, seed: 42, mapType: 'mixed', difficulty: 'normal', playerName: 'A',
     bots: 0, seats: [{ name: 'A', color: 2 }, { name: 'B', color: 0 }],
   }, view);
+}
+
+function game(view = 1) {
+  const g = createGame(view);
   g.startPlay();
   return g;
 }
@@ -78,7 +83,10 @@ test('les troupes embarquées occupent des places et seules les survivantes revi
   assert.ok(g.sendBoat(1, dest, 1).ok);
   const boat = g.boats[0];
   assert.equal(buildRes(g).attacks[0].kind, 'boat');
-  g.update();
+  const startTile = buildRes(g).attacks[0].tile;
+  run(g, 5);
+  assert.notEqual(buildRes(g).attacks[0].tile, startTile);
+  assert.equal(buildRes(g).attacks[0].markerTile, boat.target);
   assert.equal(p.troops, 0);
   p.peakTiles = 300;
   assert.ok(!g.recover(1, 'people').ok);
@@ -130,4 +138,60 @@ test('un impact sur une ville réduit aussi un front engagé à 100 % et le rapp
   assert.ok(g.retreat(1, g.attacks[0].id).ok);
   assert.equal(p.troops, total);
   for (const id of [1, 2]) assert.ok(g.events.some((e) => e.kind === 'log' && e.to === id && e.text.includes('1 bâtiment détruit')));
+});
+
+// Isoler la forme de l'expansion des côtes, montagnes et ressources de la carte.
+function plain() {
+  const g = createGame();
+  const center = 100 * g.w + 160;
+  g.map.terrain.fill(Terrain.Plains);
+  g.map.spawnable.fill(1);
+  g.map.landmass.fill(0);
+  assert.ok(g.chooseSpawn(1, center).ok);
+  assert.ok(g.chooseSpawn(2, 1).ok);
+  g.startPlay();
+  g.human.troops = 12000;
+  return g;
+}
+
+test('un clic lointain oriente une vague compacte dans les quatre directions et en diagonale', () => {
+  for (const [dx, dy] of [[90, 0], [-90, 0], [0, 85], [0, -85], [80, 80]]) {
+    const g = plain();
+    const center = g.human.spawnTile;
+    assert.ok(g.attackTile(1, center + dx + dy * g.w, 1).ok);
+    run(g, 40);
+    const xs = g.human.tileList.map(t => t % g.w - center % g.w);
+    const ys = g.human.tileList.map(t => Math.floor(t / g.w) - Math.floor(center / g.w));
+    const w = Math.max(...xs) - Math.min(...xs) + 1;
+    const h = Math.max(...ys) - Math.min(...ys) + 1;
+    const label = `cible (${dx}, ${dy}), emprise ${w} × ${h}`;
+    assert.ok(g.human.tiles > 500, label);
+    assert.ok(Math.max(w, h) < 2 * Math.min(w, h), label);
+    assert.ok(g.human.tiles > w * h * 0.45, label);
+    if (dx) assert.ok(xs.reduce((sum, x) => sum + x, 0) * Math.sign(dx) > 2 * xs.length, label);
+    if (dy) assert.ok(ys.reduce((sum, y) => sum + y, 0) * Math.sign(dy) > 2 * ys.length, label);
+  }
+});
+
+test('la retraite garde son point de clic pendant que le front avance et après un renfort', () => {
+  const g = plain();
+  const first = g.human.spawnTile + 50;
+  const second = g.human.spawnTile + 50 * g.w;
+  assert.ok(g.attackTile(1, first, 0.5).ok);
+  const op = buildRes(g).attacks[0];
+  for (const target of [first, second]) {
+    if (target === second) assert.ok(g.attackTile(1, second, 0.5).ok);
+    const positions = new Set<number>();
+    for (let i = 0; i < 20; i++) {
+      g.update();
+      const current = buildRes(g).attacks[0];
+      assert.equal(current.id, op.id);
+      assert.equal(current.markerTile, target);
+      assert.equal(g.owner[current.tile], 1);
+      positions.add(current.tile);
+    }
+    assert.ok(positions.size > 1);
+  }
+  assert.ok(g.retreat(1, op.id).ok);
+  assert.equal(buildRes(g).attacks.length, 0);
 });

@@ -30,7 +30,9 @@ export interface ResSlice {
   income: { territory: number; cities: number; oil: number; trade: number; total: number; cargos: number; ports: number; wells: number };
   attacks: {
     id: number; kind: 'attack' | 'expand' | 'boat' | 'incoming';
-    name: string; troops: string; tile: number;
+    name: string; troops: string;
+    tile: number; // Position actuelle pour le recentrage.
+    markerTile: number; // Point fixe de la commande de retraite.
   }[];
 }
 

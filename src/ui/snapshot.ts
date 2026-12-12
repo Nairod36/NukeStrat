@@ -32,10 +32,11 @@ export function buildRes(g: Game): ResSlice {
     const out = a.attacker === me;
     if (!out && a.target !== me) continue;
     const other = out ? a.target : a.attacker;
+    const tile = a.front ?? g.players[a.attacker]!.labelTile;
     attacks.push({
       id: a.id, kind: !out ? 'incoming' : a.target ? 'attack' : 'expand',
       name: other ? g.players[other]!.name : 'Expansion', troops: fmt(a.troops),
-      tile: a.front ?? g.players[a.attacker]!.labelTile,
+      tile, markerTile: out ? a.focus ?? a.origin ?? tile : tile,
     });
   }
   for (const b of g.boats) {
@@ -43,9 +44,11 @@ export function buildRes(g: Game): ResSlice {
     const pos = g.boatPos(b);
     attacks.push({
       id: b.id, kind: 'boat', name: g.player(g.owner[b.target])?.name ?? 'Côte neutre',
-      troops: fmt(b.troops), tile: Math.round(pos.y) * g.w + Math.round(pos.x),
+      troops: fmt(b.troops), tile: Math.round(pos.y) * g.w + Math.round(pos.x), markerTile: b.target,
     });
   }
+  // Les nouveaux repères et les alertes mobiles ne déplacent pas les commandes déjà visibles.
+  attacks.sort((a, b) => Number(a.kind === 'incoming') - Number(b.kind === 'incoming') || a.id - b.id);
   const deployed = g.deployedTroops(me);
   const total = h.troops + deployed;
   return {

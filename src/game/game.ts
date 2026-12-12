@@ -44,9 +44,11 @@ export interface Attack {
   target: number; // 0 = neutre
   troops: number;
   focus?: number;
+  /** Point de ralliement fixe si l'ordre n'a pas de cible précise (débarquement, IA). */
+  origin?: number;
   /** Dernière case conquise, ou point visé avant le premier tick. */
   front?: number;
-  heap: MinHeap;
+  heap: MinHeap<{ tile: number; depth: number }>;
   acc: number;
 }
 
@@ -299,9 +301,12 @@ export class Game {
 
   private nb: number[] = [];
 
+  // Le calcul de priorité peut être imbriqué dans un parcours de this.nb.
+  private readonly supportNeighbors: number[] = [];
+
   private countNeighborsOwned(i: number, pid: number): number {
     let c = 0;
-    for (const n of this.neighbors4(i, this.nb)) if (this.owner[n] === pid) c++;
+    for (const n of this.neighbors4(i, this.supportNeighbors)) if (this.owner[n] === pid) c++;
     return c;
   }
 
@@ -529,23 +534,25 @@ export class Game {
 
   // ───────────────────────── attaques ─────────────────────────
 
-  private attackPriority(i: number, a: Attack): number {
-    const { focus, attacker } = a;
-    // Un clic précis favorise ce front. L’ordre sans cible continue à étendre toute la frontière.
-    const distance = focus === undefined ? 0 : Math.abs(i % this.w - focus % this.w) + Math.abs(Math.floor(i / this.w) - Math.floor(focus / this.w));
-    return distance * 0.75 + this.tick + this.rng.next() * 2.5 + TERRAIN_COST[this.map.terrain[i]] - this.countNeighborsOwned(i, attacker) * 0.7;
+  private queueTile(a: Attack, tile: number, depth: number): void {
+    // Chaque pas depuis la frontière coûte plus que le gain maximal vers la cible.
+    // Le front s'élargit donc aussi quand plusieurs cases sont prises au même tick.
+    const { focus } = a;
+    const distance = focus === undefined ? 0 :
+      Math.sqrt((tile % this.w - focus % this.w) ** 2 + (Math.floor(tile / this.w) - Math.floor(focus / this.w)) ** 2);
+    const support = this.countNeighborsOwned(tile, a.attacker);
+    const priority = depth + distance * 0.55 + TERRAIN_COST[this.map.terrain[tile]] + this.rng.next() * 1.5 - support * 0.7;
+    a.heap.push(priority, { tile, depth });
   }
 
-  private seedAttack(a: Attack, seeds?: number[]): void {
-    const owner = this.owner;
-    if (seeds) {
-      for (const s of seeds) {
-        for (const n of this.neighbors4(s, this.nb)) {
-          if (owner[n] === a.target && this.isLand(n)) a.heap.push(this.attackPriority(n, a), n);
-        }
-      }
-      return;
+  private extendFront(a: Attack, from: number, depth: number): void {
+    for (const n of this.neighbors4(from, this.nb)) {
+      if (this.owner[n] === a.target && this.isLand(n)) this.queueTile(a, n, depth);
     }
+  }
+
+  private seedAttack(a: Attack): void {
+    const owner = this.owner;
     const w = this.w;
     const terrain = this.map.terrain;
     for (let i = 0; i < this.N; i++) {
@@ -557,7 +564,7 @@ export class Game {
         (i >= w && owner[i - w] === a.attacker) ||
         (i < this.N - w && owner[i + w] === a.attacker)
       ) {
-        a.heap.push(this.attackPriority(i, a), i);
+        this.queueTile(a, i, 0);
       }
     }
   }
@@ -598,7 +605,8 @@ export class Game {
 
     const existing = this.attacks.find((a) => a.attacker === pid && a.target === target);
     const a: Attack = existing ?? { id: this.nextId++, attacker: pid, target, troops: 0, heap: new MinHeap(), acc: 0 };
-    if (existing && focus !== undefined && focus !== a.focus) a.heap = new MinHeap();
+    // Un renfort repart de la frontière actuelle, sans mélanger deux origines de profondeur.
+    if (existing) a.heap = new MinHeap();
     if (focus !== undefined) a.focus = a.front = focus;
     this.seedAttack(a);
     if (!existing && a.heap.size === 0) return fail(target === 0 ? 'Aucune terre neutre adjacente' : 'Aucune frontière commune');
@@ -651,11 +659,12 @@ export class Game {
       a.acc += speed;
       let finished = false;
       while (a.acc >= 1 && a.troops > 0) {
-        const t = a.heap.pop();
-        if (t < 0) {
+        const next = a.heap.pop();
+        if (!next) {
           finished = true;
           break;
         }
+        const t = next.tile;
         if (this.owner[t] !== a.target || this.countNeighborsOwned(t, a.attacker) === 0) continue;
         const cost = this.conquestCost(a.attacker, a.target, t);
         if (cost > a.troops) {
@@ -666,12 +675,11 @@ export class Game {
         a.troops -= cost;
         if (def) def.troops = Math.max(0, def.troops - (def.troops / Math.max(1, def.tiles)) * 0.7);
         this.setOwner(t, a.attacker);
+        a.origin ??= t;
         a.front = t;
         a.acc -= 1;
         if (!att.alive) break;
-        for (const n of this.neighbors4(t, this.nb)) {
-          if (this.owner[n] === a.target && this.isLand(n)) a.heap.push(this.attackPriority(n, a), n);
-        }
+        this.extendFront(a, t, next.depth + 1);
         if (def && !def.alive) {
           finished = true;
           break;
@@ -1498,8 +1506,9 @@ export class Game {
     const existing = this.attacks.find((a) => a.attacker === b.owner && a.target === target);
     const a: Attack = existing ?? { id: this.nextId++, attacker: b.owner, target, troops: 0, heap: new MinHeap(), acc: 0 };
     a.troops += b.troops - cost;
+    a.origin ??= t;
     a.front = t;
-    this.seedAttack(a, [t]);
+    this.extendFront(a, t, 0);
     if (!existing) this.attacks.push(a);
     if (def) {
       this.log(`⛵ ${p.name} débarque sur vos côtes !`, { to: target, important: true, color: '#ff8a65' });
