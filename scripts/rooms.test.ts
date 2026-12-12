@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { invitationLink, roomCode } from '../src/ui/rooms';
+import { invitationLink, readRoomMessage, roomCode } from '../src/ui/rooms';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
@@ -83,6 +83,41 @@ test('salon privé, hôte, quatre places, ordres synchronisés et départ', { ti
 });
 
 const options = { kind: 'create', size: 'small', seed: 7, bots: 2, color: 2, difficulty: 'easy', mapType: 'mixed' };
+
+test('les réponses anciennes ou incomplètes ne parviennent pas à la salle d’attente', () => {
+  const legacy = { kind: 'lobby', code: 'ABC123', names: ['A'], host: true, bots: 0 };
+  const lobby = { ...options, ...legacy, public: true, seat: 0, colors: [0] };
+  assert.deepEqual(readRoomMessage(JSON.stringify(lobby)), lobby);
+  for (const message of [legacy, null, { ...lobby, colors: [] }, { ...lobby, colors: [99] },
+    { ...lobby, size: 'inconnue' }, { ...lobby, seat: 1 }, { ...lobby, seed: undefined },
+    { kind: 'rooms', rooms: [null] }, { kind: 'rooms', rooms: [{ code: 'ABC123' }] }]) {
+    assert.equal(readRoomMessage(JSON.stringify(message)), null);
+  }
+  assert.equal(readRoomMessage('réponse illisible'), null);
+});
+
+test('un visiteur peut vérifier l’annuaire puis créer un salon public sur la même connexion', { timeout: 10000 }, async (t) => {
+  const connect = await setup(t);
+  const guest = await connect();
+  guest.send({ kind: 'watch' });
+  await guest.next('rooms');
+  const host = await connect();
+  host.send({ kind: 'watch' });
+  const directory = await host.next('rooms');
+  assert.deepEqual(readRoomMessage(JSON.stringify(directory)), { kind: 'rooms', rooms: [] });
+  host.send({ ...options, name: 'A', public: true });
+  const first = await host.next('lobby');
+  assert.deepEqual(readRoomMessage(JSON.stringify(first)), first);
+  assert.equal(first.public, true);
+  const list = await guest.next('rooms');
+  assert.deepEqual(readRoomMessage(JSON.stringify(list)), list);
+  assert.deepEqual(list.rooms.map((room) => room.code), [first.code]);
+  guest.send({ kind: 'join', name: 'B', code: first.code });
+  const joined = await guest.next('lobby');
+  assert.deepEqual(readRoomMessage(JSON.stringify(joined)), joined);
+  assert.deepEqual(joined.names, ['A', 'B']);
+  assert.equal(joined.code, first.code);
+});
 
 test('annuaire en direct, salons privés invisibles, changement d’hôte et fermeture', { timeout: 10000 }, async (t) => {
   const connect = await setup(t);

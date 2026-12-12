@@ -10,7 +10,7 @@ Le menu permet de faire tourner les neuf maquettes Three.js et de comparer leurs
 npm ci
 npm run dev        # http://localhost:5173 avec les salons WebSocket
 npm test           # règles, synchronisation et salon à quatre joueurs
-npm run build      # vérification des types + build de production dans dist/
+npm run build      # site dans dist/ et serveur Node dans dist-server/
 npm run sim        # simulation sans affichage (IA contre IA) pour équilibrer
 npm run sim -- 600 42 archipelago large 12   # durée (s), graine, carte (continents | mixed | archipelago), taille (small | medium | large | huge), bots
 ```
@@ -31,7 +31,13 @@ Le serveur attribue les nations et ordonne les commandes à 10 ticks par seconde
 
 Avec Node 24, `npm run dev` et `npm run preview` intègrent les salons. Pour un essai à deux sur la même machine, ouvrez deux onglets. Pour un essai sur le réseau local de confiance, lancez `npm run dev -- --host 0.0.0.0` et ouvrez l’adresse réseau indiquée par Vite.
 
-En production, le solo fonctionne avec `dist/` seul. Pour les salons, lancez en complément `npm run server` depuis le dépôt avec les dépendances de développement installées (tsx). Le serveur écoute sur `127.0.0.1:8787` par défaut, modifiable via `PORT`. Utilisez la même révision pour le client et le serveur. Dans le bloc HTTPS de nginx, ajoutez cette route WebSocket puis validez la configuration avant de la recharger.
+En production, le solo fonctionne avec `dist/` seul. Pour les salons, publiez **le site et le serveur de la même compilation**. Une ancienne version du serveur peut accepter une création sans publier le salon et renvoyer une liste de joueurs sans couleurs. Le menu signale alors que le serveur doit être mis à jour.
+
+1. Exécutez `npm ci` puis `npm run build`. Copiez `dist-server/` hors de la racine web. Ce dossier contient le serveur et les licences de ses dépendances.
+2. Faites exécuter `node /chemin/vers/dist-server/server.mjs` par votre service Node 24. Avec un service qui utilise déjà `npm run server`, vous pouvez aussi mettre à jour le dépôt et ses dépendances de développement. Dans les deux cas, **redémarrez le service** après la mise à jour. Attendez la fin des parties en cours car le redémarrage ferme les salons en mémoire.
+3. Publiez le contenu de `dist/` dans la racine du site. Ouvrez deux fenêtres, créez un salon public dans la première et rejoignez-le depuis la seconde.
+
+Le serveur écoute sur `127.0.0.1:8787` par défaut, modifiable via `PORT`. Dans le bloc HTTPS de nginx, ajoutez cette route WebSocket si elle manque puis validez la configuration avant de la recharger.
 
 ```nginx
 location = /play {
