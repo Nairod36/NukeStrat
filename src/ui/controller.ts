@@ -267,8 +267,7 @@ export class GameController {
       } else if (e.kind === 'intercept') {
         sound.play('intercept');
         r.addEffect('intercept', e.x, e.y, 0, undefined, e.missile);
-      }
-      else if (e.kind === 'shot') r.addShot(e.x1, e.y1, e.x2, e.y2, e.sunk);
+      } else if (e.kind === 'shot') r.addShot(e.x1, e.y1, e.x2, e.y2, e.sunk);
       else if (e.kind === 'income') {
         if (e.to === g.human.id) r.addFloat(e.x, e.y, '+' + fmt(e.amount), GOLD);
       } else if (e.kind === 'log') {

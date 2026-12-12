@@ -113,7 +113,13 @@ export function Showcase({ color }: { color: string }) {
       const o = options.current;
       team.color.setStyle(o.color);
       water.visible = o.type === 'port';
-      const center = o.type === 'city' && o.level >= 3 ? 1.23 : 0.64;
+      const skyline = o.type === 'city' && o.level >= 3;
+      const center = skyline ? 1.29 : 0.64;
+      const zoom = skyline ? 0.89 : 1;
+      if (camera.zoom !== zoom) {
+        camera.zoom = zoom;
+        camera.updateProjectionMatrix();
+      }
       camera.position.set(0, 5 + center, 8);
       camera.lookAt(0, center, 0);
       for (const piece of pieces) {
