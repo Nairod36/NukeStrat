@@ -250,6 +250,10 @@ void main() {
     float lum = dot(alb, vec3(0.3, 0.55, 0.15));
     vec3 tint = pc * (0.30 + 1.0 * lum);
     alb = mix(alb, tint, 0.40);
+    if ((bits & 64) != 0) {
+      float stripe = smoothstep(0.65, 0.82, sin((P.x + P.z) * 2.1));
+      alb = mix(alb, vec3(1., 0.55, 0.12), 0.08 + 0.32 * stripe);
+    }
   }
 
   // Gisements : taches discrètes au centre de la tuile.

@@ -1,8 +1,9 @@
+import { CRUISER } from '../game/navy';
 import { SeaRoutes } from './routes';
 import { Debris } from './debris';
 import { Landmarks } from './landmarks';
 import * as THREE from 'three';
-import { BATTERY_RANGE, SHELTER_RADIUS, Terrain, samRadius } from '../game/constants';
+import { batteryRange, SHELTER_RADIUS, Terrain, samRadius } from '../game/constants';
 import type { NukeType } from '../game/constants';
 import type { Game } from '../game/game';
 import type { Insets, Preview, RendererApi, SceneCtx } from './api';
@@ -24,6 +25,7 @@ export { fmt } from './labels';
  */
 export class Renderer implements RendererApi {
   preview: Preview = { kind: 'none' };
+  selectedCruiser: number | null = null;
   seaPreview: number[] | null = null;
   private routes: SeaRoutes;
   hoverTile = -1;
@@ -341,9 +343,16 @@ export class Renderer implements RendererApi {
         m.response?.x === s.x && m.response.y === s.y || (m.tx - s.x) ** 2 + (m.ty - s.y) ** 2 <= samRadius(s.level) ** 2))) {
         const friendly = s.owner === me || g.areAllied(s.owner, me);
         zones.push({ s, distance, radius: samRadius(s.level), code: s.cooldown ? 5 : friendly ? 3 : 4 });
-      } else if (s.type === 'battery' && hover) zones.push({ s, distance, radius: BATTERY_RANGE, code: 2 });
+      } else if (s.type === 'battery' && hover) zones.push({ s, distance, radius: batteryRange(s.level), code: 2 });
       else if (s.type === 'shelter' && (hover || this.preview.kind === 'build' && this.preview.type === 'shelter' && s.owner === me))
         zones.push({ s, distance, radius: SHELTER_RADIUS, code: 1 });
+    }
+    for (const ship of g.cruisers) {
+      const s = g.boatPos(ship);
+      const distance = (s.x - hx) ** 2 + (s.y - hy) ** 2;
+      if (distance < near * near || ship.id === this.selectedCruiser) {
+        zones.push({ s, distance, radius: CRUISER.radius, code: ship.owner === me || g.areAllied(ship.owner, me) ? 3 : 4 });
+      }
     }
     if (zones.length > MAX_ZONES) zones.sort((a, b) => a.distance - b.distance);
     const n = Math.min(zones.length, MAX_ZONES);

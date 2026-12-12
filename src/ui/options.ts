@@ -19,7 +19,7 @@ export const SETTINGS_KEY = 'nukestrat-settings';
 export type SizeKey = MapSize;
 
 /** Nombre maximal d'adversaires par taille de carte (16 noms et 15 couleurs distinctes côté simulation). */
-export const MAX_BOTS: Record<SizeKey, number> = { small: 9, medium: 12, large: 15, huge: 15 };
+export const MAX_BOTS: Record<SizeKey, number> = { small: 9, medium: 12, large: 15, huge: 15, atlas: 15 };
 export const MIN_BOTS = 2;
 export const DEFAULT_BOTS = 9;
 
@@ -102,7 +102,8 @@ export function restartOptions(): GameOptions | null {
     const width = Number(o.width);
     const height = Number(o.height);
     const seed = Number(o.seed);
-    if (!(width >= 40 && width <= 1000 && height >= 40 && height <= 1000) || !Number.isFinite(seed)) return null;
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 40 || height < 40 ||
+        width > MAP_SIZES.atlas.w || height > MAP_SIZES.atlas.h || !Number.isFinite(seed)) return null;
     return {
       width,
       height,

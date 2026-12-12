@@ -4,6 +4,13 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.0
+
+- Survolez un bâtiment et appuyez sur **U**, ou faites **Maj + clic** pour lancer son amélioration. En mode visée, U conserve sa fonction de changement de parabole.
+- Les enclaves hachurées en orange coûtent 55 % de moins à conquérir. Une liaison terrestre vers une côte, une case neutre ou un allié suffit à lever l’encerclement au prochain bilan d’une seconde.
+- **Créer mon profil** enregistre votre nation et sa couleur sur le serveur. Le jeu reste accessible en invité. L’onglet **Admin** est réservé au compte désigné sur le serveur.
+- [Installer l’API Go et configurer le suivi](deploy/README.md). La compilation du site et la compilation Go sont indépendantes.
+
 ## Lancer
 
 ```bash
@@ -11,13 +18,14 @@ npm ci
 npm run dev        # http://localhost:5173 avec les salons WebSocket
 npm test           # règles, synchronisation et salon à quatre joueurs
 npm run build      # site dans dist/ et serveur Node dans dist-server/
+npm run playtest -- 720   # six parties reproductibles, dont Atlas
 npm run sim        # simulation sans affichage (IA contre IA) pour équilibrer
-npm run sim -- 600 42 archipelago large 12   # durée (s), graine, carte (continents | mixed | archipelago), taille (small | medium | large | huge), bots
+npm run sim -- 600 42 archipelago large 12   # durée (s), graine, carte (continents | mixed | archipelago), taille (small | medium | large | huge | atlas), bots
 ```
 
-La galerie donne un accès direct aux neuf maquettes et le guide est organisé par chapitre. Pour régénérer le panorama et les icônes de la barre d’actions depuis la scène du jeu, exécutez `blender -b art/NukeStrat.blend --python-exit-code 1 --python art/menu.py` avec Blender 4.3.
+La galerie donne un accès direct aux neuf maquettes et le guide est organisé par chapitre. Le bandeau est une illustration vectorielle dans `src/ui/Horizon.tsx`. Pour régénérer les icônes de la barre d’actions depuis la scène du jeu, exécutez `blender -b art/NukeStrat.blend --python-exit-code 1 --python art/menu.py` avec Blender 4.3.
 
-La taille Grande (640 × 400) est proposée au premier lancement. Les préférences déjà enregistrées sont conservées. Le menu propose trois types de carte (continents, continent et îles, archipel), quatre tailles (de 320×200 à 800×500 tuiles), le nombre d'adversaires, la difficulté, la couleur et la graine, avec un aperçu de la carte qui sera jouée.
+La taille Grande (640 × 400) est proposée au premier lancement. Les préférences déjà enregistrées sont conservées. Le menu propose trois types de carte (continents, continent et îles, archipel), cinq tailles (de 320 × 200 à 1 280 × 800 cases sur Atlas), le nombre d'adversaires, la difficulté, la couleur et la graine, avec un aperçu de la carte qui sera jouée.
 
 ## Version du site
 
@@ -44,7 +52,7 @@ Avec Node 24, `npm run dev` et `npm run preview` intègrent les salons. Pour un 
 En production, le solo fonctionne avec `dist/` seul. Pour les salons, publiez **le site et le serveur de la même compilation**. Un ancien processus peut continuer à appliquer les règles précédentes même après le remplacement du fichier sur disque.
 
 1. Exécutez `npm ci` puis `npm run build`. Copiez `dist-server/` hors de la racine web. Ce dossier contient le serveur et les licences de ses dépendances.
-2. Faites exécuter `node /chemin/vers/dist-server/server.mjs` par votre service Node 24. Avec un service qui utilise déjà `npm run server`, vous pouvez aussi mettre à jour le dépôt et ses dépendances de développement. Dans les deux cas, **redémarrez le service** après la mise à jour. Attendez la fin des parties en cours car le redémarrage ferme les salons en mémoire.
+2. Faites exécuter `node /chemin/vers/dist-server/server.mjs` par votre service Node 24. Si le service charge déjà `server.cjs`, utilisez la sortie autonome du même nom. Avec un service qui utilise déjà `npm run server`, vous pouvez aussi mettre à jour le dépôt et ses dépendances de développement. Dans les deux cas, **redémarrez le service** après la mise à jour. Attendez la fin des parties en cours car le redémarrage ferme les salons en mémoire.
 3. Dans le dépôt, exécutez `npm run check:server` avec le même `PORT` que le service. Cette commande compare le fichier `dist/version.json` au serveur local en cours d’exécution, sans ouvrir de salon. Elle renvoie un code non nul si le serveur est incompatible ou inaccessible.
 4. Publiez le contenu de `dist/` dans la racine du site. Pour vérifier le répertoire publié, utilisez `npm run check:server -- /chemin/du/site`. Actualisez les onglets déjà ouverts, puis testez le placement avec deux fenêtres.
 
@@ -83,7 +91,7 @@ location = /play {
 - **Effectifs et retraite** — Le total inclut les troupes disponibles, au front et en mer. Le curseur porte sur les disponibles. Les ordres terrestres se regroupent par cible, avec un seul front pour les terres neutres. Le front progresse par vagues dans la direction choisie. Le bouton de retraite reste fixé sur la case visée ou la plage de débarquement et le compteur indique les survivants. Cliquez sur le nom de l’opération pour la localiser, puis sur **Retraite** ou **↶** pour rappeler les survivants. En mer, ils restent embarqués jusqu’au retour. Les cases conquises restent acquises. Le clic droit sur la cible permet aussi de rappeler le front terrestre.
 - **Attaque subie** — Le compteur rouge reste au point d’entrée de l’attaque. Cliquez dessus ou sur **Contrer** dans **Votre nation** pour engager au maximum la part choisie avec le curseur. Chaque troupe engagée neutralise une troupe adverse. Le surplus reste disponible. Cliquez sur le nom de l’adversaire dans le panneau pour voir la position actuelle du front.
 - **Pertes** — La destruction ou la capture d’un bâtiment terminé réduit les effectifs de l’ancien propriétaire, y compris en mission, selon la part de capacité perdue. Pour un bâtiment sans capacité, la perte est de 2 % par niveau. Les dégâts de zone touchent les troupes restées en défense après cette réduction. Les chantiers initiaux ne provoquent pas de perte supplémentaire.
-- **Troupes** : se régénèrent plus vite quand vous êtes loin du maximum. Le maximum dépend du territoire sain, des villes et des abris.
+- **Troupes** — 1 200 places de base et 6 par case saine jusqu’à 300 cases. Une ville ajoute 2 500 places, puis 1 250 par niveau. Les abris et les batteries apportent au plus 1 000 places cumulées. Les unités déployées comptent dans le plafond. La perte d’une ville réduit proportionnellement les effectifs disponibles, embarqués et engagés.
 - **Ressources** :
   - 💰 crédits : territoire, villes, puits de pétrole, cargos des ports, ventes au marché, butin des nations éliminées ;
   - ⚙️ métal : mines sur les gisements gris ;
@@ -97,7 +105,8 @@ location = /play {
 - **Salve** — Choisissez ×1, ×2 ou ×3, puis la bombe et la cible. Tous les missiles de la salve partent au même instant vers cette case. Les prix affichés couvrent toute la salve. Les silos les plus proches participent selon leur stock. Pour viser plusieurs cases, choisissez ×1 et maintenez Maj en cliquant sur les cases successives.
 - **Bombes** — Le rayon de la bombe A est de 13 cases et celui de la bombe H de 28 cases. Elles rasent les bâtiments, tuent des troupes et irradient la zone. Les SAM neutralisent chacun un projectile par charge. La visée affiche les portées de 24, 30 ou 36 cases, en cyan pour votre camp et orange pour les adversaires. Les pointillés indiquent une recharge (8, 7 ou 6 secondes).
 - **Abri antiatomique** : dans son rayon (10), le territoire résiste aux explosions et la population perd deux fois moins de troupes. Il ne tombe que sous une frappe très proche, ajoute +500 troupes max et atténue l'hiver nucléaire.
-- **Batterie côtière** : à 3 cases de la mer au plus. Elle canonne toutes les 2 s le navire non allié le plus proche à portée (16) et peut le couler.
+- **Batterie côtière** — Elle protège en priorité les côtes visées par un débarquement, puis les croiseurs adverses. Les niveaux couvrent 20, 23 et 26 cases.
+- **Croiseur** — Depuis un port terminé, choisissez Créer un croiseur (3 200 crédits et 90 métal). Cliquez en mer pour fixer sa destination. Il tient sa position, protège sa zone et récupère près d’un port ami de votre nation hors combat. Sélectionnez le croiseur ou son port pour changer de cap. Limite d’un par port et de trois par nation.
 - **Alliances** : clic droit sur une nation → « Proposer une alliance ». Les demandes reçues s'acceptent ou se refusent dans le panneau Diplomatie (30 s pour répondre). Une alliance dure 5 min, se prolonge dans la dernière minute, et on ne peut ni attaquer ni bombarder un allié. Deux alliés au plus. Rompre une alliance (ou bombarder un allié) fait de vous un traître pendant 2 min : les IA s'en souviennent.
 - **Navigation.** Le bouton Flotte affiche le trajet et la durée de la traversée. Jusqu’à cinq navires peuvent voyager simultanément, chacun avec au moins 50 troupes. Cliquez sur un bateau ou sa ligne dans les opérations pour lui donner un nouveau cap. Le rappel trace le trajet de retour. Le clic direct sur une terre sans frontière commune reste disponible.
 - **Hiver nucléaire** : chaque explosion réduit la croissance et les revenus de tous. Les nations protégées par des abris en souffrent moins.

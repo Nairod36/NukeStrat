@@ -168,6 +168,13 @@ export function attachRooms(server: HttpServer) {
         if (room.public) publish();
       } else if (!room.game) {
         if (m.kind === 'start' && room.peers[0] === peer && room.peers.length >= 2) {
+          // Les très grands mondes partagent le même processus de simulation.
+          const cells = [...rooms.values()].reduce((n, r) => n + (r.game?.N ?? 0), 0);
+          const { width, height } = sizeDims(room.settings.size);
+          if (cells + width * height > 4_096_000) {
+            send(peer, { kind: 'error', reason: 'Serveur de parties chargé. Réessayez dans quelques instants.' });
+            return;
+          }
           start(room);
           if (room.public) publish();
         }
@@ -182,7 +189,12 @@ export function attachRooms(server: HttpServer) {
       }
     });
   });
+  let previous = performance.now(), lagMs = 0, peakLag = 0;
   const timer = setInterval(() => {
+    const now = performance.now();
+    lagMs = Math.max(0, Math.round(now - previous - TICK_MS));
+    peakLag = Math.max(peakLag, lagMs);
+    previous = now;
     for (const room of rooms.values()) {
       if (Date.now() > room.deadline) {
         for (const p of room.peers) {
@@ -197,5 +209,15 @@ export function attachRooms(server: HttpServer) {
     for (const ws of wss.clients) ws.terminate();
     wss.close();
   });
-  return wss;
+  // Aucune donnée individuelle, aucun code de salon dans les mesures.
+  return Object.assign(wss, { stats() {
+    const all = [...rooms.values()];
+    return {
+      ...multiplayer, waiting: all.filter(r => !r.game).length,
+      playing: all.filter(r => r.game && r.game.phase !== 'ended').length,
+      players: all.reduce((n, r) => n + r.peers.length, 0), viewers: viewers.size,
+      lagMs, peakLag, memoryMiB: Math.round(process.memoryUsage().rss / 1048576),
+      uptime: Math.floor(process.uptime()),
+    };
+  } });
 }

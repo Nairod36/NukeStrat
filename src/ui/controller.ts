@@ -1,3 +1,4 @@
+import { CRUISER } from '../game/navy';
 import { sound } from './audio';
 import type { Session } from './App';
 import { Lockstep } from '../net/lockstep';
@@ -6,7 +7,7 @@ import type { Command, Message } from '../net/protocol';
 import { BENEFIT, CITY_RANKS, cityCapacity, cityIncome, maxLevel, upgradeCost } from '../game/upgrades';
 import { flushSync } from 'react-dom';
 import {
-  ARCS, BOAT_MIN_TROOPS, BOAT_SPEED, Terrain, samRadius, ALLIANCE_SECONDS, BATTERY_RANGE, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_COST, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
+  ARCS, BOAT_MIN_TROOPS, BOAT_SPEED, Terrain, samRadius, ALLIANCE_SECONDS, batteryRange, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_COST, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
 } from '../game/constants';
 import type { Arc, BuildingType, MarketRes, NukeType } from '../game/constants';
 import { Game } from '../game/game';
@@ -568,6 +569,11 @@ export class GameController {
       e.preventDefault();
       return this.cycleArc();
     }
+    if (k === 'u' && !e.altKey && this.mode.kind === 'none' && this.game.phase === 'play') {
+      const tile = this.store.get().ctx?.info.tile ?? this.renderer.hoverTile;
+      if (tile >= 0) this.quickUpgrade(tile);
+      return;
+    }
     for (const t of BUILDING_TYPES) {
       if (BUILDINGS[t].key === e.code) {
         this.selectBuild(t);
@@ -672,7 +678,7 @@ export class GameController {
     const done = (r: ReturnType<typeof execute>) => {
       this.report(r, success);
       if (!r.ok) sound.play('fail');
-      else if (r.naval || cmd.kind === 'boat' || cmd.kind === 'redirect') sound.play('sail');
+      else if (r.naval || cmd.kind === 'sail' || cmd.kind === 'cruiser' || cmd.kind === 'boat' || cmd.kind === 'redirect') sound.play('sail');
       else if (cmd.kind === 'attack' || cmd.kind === 'counter') sound.play('march');
       else if (cmd.kind === 'trade') sound.play('trade');
       else if (cmd.kind === 'build' || cmd.kind === 'upgrade') sound.play('build');
@@ -812,6 +818,7 @@ export class GameController {
 
   private setMode(m: Mode): void {
     this.mode = m;
+    this.renderer.selectedCruiser = m.kind === 'fleet' ? m.cruiser ?? null : null;
     this.routeTile = -1;
     this.renderer.seaPreview = null;
     if (m.kind === 'none') this.renderer.preview = { kind: 'none' };
@@ -834,6 +841,16 @@ export class GameController {
     this.order({ kind: 'break', other });
   }
 
+  private quickUpgrade(tile: number): void {
+    const g = this.game;
+    const site = g.structById.get(g.surfStruct[tile]);
+    if (!site || site.owner !== g.human.id) return;
+    const check = g.canUpgrade(site.owner, site.id);
+    if (!check.ok) return this.report(check);
+    this.hideCtx();
+    this.order({ kind: 'upgrade', id: site.id }, BUILDINGS[site.type].name + ' · niveau ' + (site.level + 1) + ' en chantier');
+  }
+
   private onClick(tile: number, shift: boolean): void {
     const g = this.game;
     if (tile < 0) return;
@@ -841,6 +858,7 @@ export class GameController {
     const m = this.mode;
     const clear = () => { if (!shift && m === this.mode) this.setMode({ kind: 'none' }); };
     if (m.kind === 'fleet') {
+      if (m.cruiser) return this.order({ kind: 'sail', id: m.cruiser, tile }, 'Cap confirmé', () => this.setMode({ kind: 'none' }));
       if (m.id !== undefined) return this.order({ kind: 'redirect', id: m.id, tile }, 'Nouveau cap', () => this.setMode({ kind: 'none' }));
       return this.order({ kind: 'boat', tile, ratio: this.ratio }, 'Flotte en route', clear);
     }
@@ -859,20 +877,23 @@ export class GameController {
     }
     const target = g.owner[tile];
     if (target === g.human.id) {
+      if (shift && g.surfStruct[tile] >= 0) return this.quickUpgrade(tile);
       if (g.surfStruct[tile] >= 0) this.openCtx(tile, this.mouse.x, this.mouse.y);
       return;
     }
     if (!g.isLand(tile)) {
       let nearest = 16;
       let id: number | undefined;
-      for (const boat of g.boats) {
-        if (boat.owner !== g.human.id || boat.returning) continue;
+      let cruiser: number | undefined;
+      for (const boat of [...g.cruisers, ...g.boats]) {
+        if (boat.owner !== g.human.id || ('returning' in boat && boat.returning)) continue;
         const pos = g.boatPos(boat);
         const point = this.renderer.tileToScreen(Math.round(pos.y) * g.w + Math.round(pos.x));
         if (!point) continue;
         const d = Math.hypot(point.x - this.mouse.x, point.y - this.mouse.y);
-        if (d < nearest) { nearest = d; id = boat.id; }
+        if (d < nearest) { nearest = d; id = boat.id; cruiser = 'port' in boat ? id : undefined; }
       }
+      if (cruiser) return this.setMode({ kind: 'fleet', cruiser });
       if (id !== undefined) this.selectFleet(id);
       return;
     }
@@ -975,6 +996,16 @@ export class GameController {
       }
       const site = g.structById.get(g.surfStruct[tile]);
       if (site && o === me) {
+        if (site.type === 'port' && site.progress >= 1) {
+          const ship = g.cruisers.find(c => c.port === site.id && c.owner === me);
+          if (ship) add(emo('⚓'), 'Déplacer le croiseur', ship.hp + '/' + CRUISER.hp + ' PV', { ok: true }, () =>
+            this.setMode({ kind: 'fleet', cruiser: ship.id }));
+          else add(emo('⚓'), 'Créer un croiseur', costStr(CRUISER.credits, CRUISER.metal, 0), g.canCommission(me, site.id), () =>
+            this.order({ kind: 'cruiser', id: site.id }, 'Croiseur en service', () => {
+              const c = g.cruisers.find(c => c.port === site.id && c.owner === me);
+              if (c) this.setMode({ kind: 'fleet', cruiser: c.id });
+            }));
+        }
         if (site.level < maxLevel(site.type)) {
           const cost = upgradeCost(site);
           add(emo('↑'), 'Améliorer au niveau ' + (site.level + 1), costStr(cost.credits, cost.metal, 0), g.canUpgrade(me, site.id),
@@ -1010,6 +1041,13 @@ export class GameController {
     const rows: TileInfo['rows'] = [];
     const relay = g.relays.indexOf(tile);
     if (relay >= 0) rows.push({ emo: '◇', text: 'Relais ' + 'ABC'[relay] });
+    if (!g.isLand(tile)) for (const ship of g.cruisers) {
+      const pos = g.boatPos(ship);
+      if (Math.hypot(pos.x - tile % g.w, pos.y - Math.floor(tile / g.w)) <= 2.5)
+        rows.push({ text: 'Croiseur · ' + g.players[ship.owner]!.name + ' · ' + ship.hp + '/' + CRUISER.hp + ' PV' +
+          (ship.owner === g.human.id ? ' · Cliquer pour déplacer' : '') });
+    }
+    if (g.enclaves.owner[tile]) rows.push({ text: 'Enclave · coût de conquête réduit de 55 %' });
     if (g.scars[tile] > 80) rows.push({ emo: '◉', text: 'Cratère' });
     if (g.map.terrain[tile] === Terrain.Mountains)
       rows.push({ text: 'Coût de conquête × ' + TERRAIN_COST[Terrain.Mountains].toLocaleString('fr-FR') + ' par rapport à la plaine' });
@@ -1030,7 +1068,7 @@ export class GameController {
         else if (s.owner === g.human.id && s.level < maxLevel(s.type) && s.progress >= 1) {
           const cost = upgradeCost(s);
           rows.push({ emo: '↑', text: BENEFIT[s.type] + ' · ' + cost.seconds + ' s de base' });
-          rows.push({ text: costStr(cost.credits, cost.metal, 0) + ' · Cliquer pour améliorer' });
+          rows.push({ text: costStr(cost.credits, cost.metal, 0) + ' · U ou Maj + clic pour améliorer' });
         }
         if (s.type === 'city') {
           rows.push({ text: CITY_RANKS[s.level - 1] + ' · +' + cityIncome(s.level) + ' crédits/s de base · +' + fmt(cityCapacity(s.level)) + ' places' });
@@ -1040,8 +1078,11 @@ export class GameController {
           const next = s.cooldown ? ` · +1 dans ${Math.ceil(s.cooldown / TPS)} s` : '';
           const state = s.progress < 1 ? 'en construction' : `${s.siloStock}/${SILO_CAPACITY} tirs${next}`;
           rows.push({ emo: '🚀', text: `Silo : ${state}` });
+        } else if (s.type === 'port' && s.progress >= 1 && s.owner === g.human.id) {
+          const c = g.cruisers.find(v => v.port === s.id && v.owner === s.owner);
+          rows.push({ text: c ? 'Déplacer le croiseur · ' + c.hp + '/' + CRUISER.hp + ' PV' : 'Cliquer pour créer un croiseur' });
         } else if (s.type === 'battery' && s.progress >= 1) {
-          rows.push({ emo: '🎯', text: `Portée : ${BATTERY_RANGE} tuiles` });
+          rows.push({ emo: '🎯', text: 'Portée ' + batteryRange(s.level) + ' cases · ' + (s.cooldown ? (s.cooldown / TPS).toFixed(1) + ' s' : 'prête') });
         }
       }
     }
@@ -1092,6 +1133,7 @@ export class GameController {
     const pinned = this.store.get().touchAim;
     const tile = m.kind === 'nuke' && pinned >= 0 ? pinned : this.renderer.hoverTile;
     const me = g.human.id;
+    if (m.kind === 'fleet' && m.cruiser && !g.cruisers.some(c => c.id === m.cruiser && c.owner === me)) return this.setMode({ kind: 'none' });
     if (m.kind === 'fleet' && m.id !== undefined && !g.boats.some((b) => b.id === m.id && !b.returning)) return this.setMode({ kind: 'none' });
     if (m.kind === 'none' || tile < 0) {
       this.routeTile = -1;
@@ -1107,6 +1149,12 @@ export class GameController {
     let voyageSeconds = null;
     if (m.kind === 'fleet') {
       this.renderer.preview = { kind: 'none' };
+      if (m.cruiser) {
+        this.renderer.seaPreview = null;
+        const reason = g.isLand(tile) ? 'Choisissez une case en mer' : '';
+        if (this.store.get().modeWhy !== reason) this.set({ modeWhy: reason });
+        return;
+      }
       // Limiter la recherche de chemin pendant les mouvements rapides du curseur.
       const now = performance.now();
       if (this.routeTile === tile && g.tick - this.routeTick < 5) return;
@@ -1130,6 +1178,11 @@ export class GameController {
       const r = g.canLaunch(me, m.type, tile, this.store.get().actions.salvo);
       this.renderer.preview = { ...m, count: this.store.get().actions.salvo, tile, radius: NUKES[m.type].radius, ok: r.ok };
       why = r.ok ? '' : (r.reason ?? 'Impossible');
+      if (r.ok) {
+        const [site] = g.salvoSources(me, tile, this.store.get().actions.salvo);
+        const distance = Math.hypot(tile % g.w - site.x, Math.floor(tile / g.w) - site.y);
+        voyageSeconds = Math.max(1, Math.ceil(distance * TPS / NUKES[m.type].speed)) / TPS;
+      }
     }
     const state = this.store.get();
     if (why !== state.modeWhy || voyageSeconds !== state.voyageSeconds) this.set({ modeWhy: why, voyageSeconds });

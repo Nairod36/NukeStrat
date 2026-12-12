@@ -2,3 +2,8 @@ node_modules
 dist
 dist-server
 .DS_Store
+
+/api/data/
+/api/nukestrat-api
+/dist-api/
+/api/api

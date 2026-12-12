@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/game';
-import { Terrain, TPS, samRadius, samReload, SAM_FLIGHT } from '../src/game/constants';
+import { NUKES, Terrain, TPS, samRadius, samReload, SAM_FLIGHT } from '../src/game/constants';
 import { forestBonus } from '../src/game/strategy';
 import { buildRes } from '../src/ui/snapshot';
 import { execute, fingerprint, validCommand } from '../src/net/protocol';
@@ -27,6 +27,9 @@ function station(g: Game) {
   return g.structures[0];
 }
 
+const contactTick = (level: number) => Math.ceil((54 - samRadius(level)) * TPS / NUKES.tactical.speed);
+const impactTick = Math.ceil(54 * TPS / NUKES.tactical.speed);
+
 function wave(g: Game, count: number, owner = 2) {
   const { x, y } = g.structures[0];
   const sign = x < g.w / 2 ? 1 : -1;
@@ -41,12 +44,12 @@ test('la zone en cases correspond à la portée de chaque niveau et la réponse 
     const site = station(g);
     site.level = level;
     wave(g, 1);
-    advance(g, (54 - samRadius(level)) / 3 - 1);
+    advance(g, contactTick(level) - 1);
     assert.equal(g.missiles[0].response, undefined);
     g.update();
     assert.ok(g.missiles[0].response);
     assert.equal(site.cooldown, samReload(level));
-    advance(g, SAM_FLIGHT - 1);
+    advance(g, Math.min(SAM_FLIGHT, impactTick - contactTick(level)) - 1);
     assert.equal(g.missiles.length, 1);
     g.update();
     assert.equal(g.missiles.length, 0);
@@ -62,7 +65,7 @@ test('salve et recharge produisent le même résultat depuis deux clients', () =
   for (const g of games) {
     station(g);
     wave(g, 3);
-    advance(g, 10);
+    advance(g, contactTick(1));
     assert.equal(g.missiles.filter((m) => m.response).length, 1);
   }
   assert.equal(fingerprint(games[0]), fingerprint(games[1]));
@@ -82,7 +85,7 @@ test('les stations amies, alliées ou en chantier ne répondent pas', () => {
   for (const owner of [1, 2, 3]) {
     if (owner === 3) s.progress = 0;
     wave(g, 1, owner);
-    advance(g, 12);
+    advance(g, impactTick - 1);
     assert.equal(g.missiles[0].response, undefined);
     assert.equal(s.cooldown, 0);
     g.missiles.length = 0;

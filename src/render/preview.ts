@@ -6,14 +6,18 @@ import { OCEAN_BG, surfaceColors } from './palette';
  * centré et mis à l'échelle de sa taille actuelle (attributs width/height).
  */
 export function renderMapPreview(canvas: HTMLCanvasElement, map: GameMap): void {
+  drawPreview(canvas, map.w, map.h, surfaceColors(map));
+}
+
+export function drawPreview(canvas: HTMLCanvasElement, width: number, height: number, colors: Uint32Array) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const src = document.createElement('canvas');
-  src.width = map.w;
-  src.height = map.h;
+  src.width = width;
+  src.height = height;
   const sctx = src.getContext('2d')!;
-  const img = sctx.createImageData(map.w, map.h);
-  new Uint32Array(img.data.buffer).set(surfaceColors(map));
+  const img = sctx.createImageData(width, height);
+  new Uint32Array(img.data.buffer).set(colors);
   sctx.putImageData(img, 0, 0);
 
   const W = canvas.width;
@@ -22,8 +26,8 @@ export function renderMapPreview(canvas: HTMLCanvasElement, map: GameMap): void 
   ctx.fillStyle = OCEAN_BG;
   ctx.fillRect(0, 0, W, H);
   // Couvre tout le cadre : les bords de carte sont de l'océan, on peut rogner.
-  const s = Math.max(W / map.w, H / map.h);
+  const s = Math.max(W / width, H / height);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(src, (W - map.w * s) / 2, (H - map.h * s) / 2, map.w * s, map.h * s);
+  ctx.drawImage(src, (W - width * s) / 2, (H - height * s) / 2, width * s, height * s);
 }

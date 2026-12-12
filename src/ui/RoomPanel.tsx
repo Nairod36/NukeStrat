@@ -3,7 +3,7 @@ import { MAP_SIZES, MAP_TYPES, PLAYER_COLORS } from '../game/constants';
 import { generateMap } from '../game/map';
 import { ROOM_CAPACITY } from '../net/protocol';
 import type { Lobby, RoomSettings } from '../net/protocol';
-import { renderMapPreview } from '../render/preview';
+import { renderMapPreview, drawPreview } from '../render/preview';
 import { Horizon } from './Horizon';
 import { Icon } from './MenuIcon';
 import { sizeDims } from './options';
@@ -17,11 +17,26 @@ const mapName = (r: RoomSettings) => MAP_TYPES.find((m) => m.type === r.mapType)
 export function MapPreview({ mapType, size, seed }: Pick<Lobby, 'mapType' | 'size' | 'seed'>) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
+    let worker: Worker | undefined;
+    let cancelled = false;
+    const { width, height } = sizeDims(size);
+    const fallback = () => {
+      if (!cancelled && ref.current) renderMapPreview(ref.current, generateMap(width, height, seed, mapType));
+    };
     const timer = setTimeout(() => {
-      const { width, height } = sizeDims(size);
-      if (ref.current) renderMapPreview(ref.current, generateMap(width, height, seed, mapType));
-    }, 150);
-    return () => clearTimeout(timer);
+      if (!ref.current) return;
+      if (typeof Worker === 'undefined' || location.protocol === 'file:') return fallback();
+      try {
+        worker = new Worker(new URL('./map.worker.ts', import.meta.url), { type: 'module' });
+        worker.onmessage = ({ data }: MessageEvent<Uint32Array>) => {
+          if (!cancelled && ref.current) drawPreview(ref.current, width, height, data);
+          worker?.terminate();
+        };
+        worker.onerror = event => { event.preventDefault(); worker?.terminate(); fallback(); };
+        worker.postMessage({ width, height, seed, mapType });
+      } catch { fallback(); }
+    }, 120);
+    return () => { cancelled = true; clearTimeout(timer); worker?.terminate(); };
   }, [mapType, size, seed]);
   return <canvas ref={ref} width={480} height={300} aria-label="Aperçu de la carte" />;
 }
@@ -60,9 +75,9 @@ export function Directory({ directory, join, busy, create, children }: {
     {!rooms.length ? <div className="empty-rooms" role="status">
       <Radar/>
       <div>
-        {status === 'online' ? <><strong>Aucun salon ouvert</strong>
-          <p>Invitez vos amis ou ouvrez le premier salon.</p>
-          <button className="first-room" onClick={create} disabled={busy}><Icon name="plus" size={16}/> Créer un salon public</button></> :
+        {status === 'online' ? <><strong>La mer est calme</strong>
+          <p>Aucun salon public pour le moment.</p>
+          <button className="first-room" onClick={create} disabled={busy}><Icon name="plus" size={16}/> Ouvrir un salon public</button></> :
           status === 'loading' ? <strong>Recherche de salons…</strong> :
           status === 'incompatible' ? <><strong>Versions incompatibles</strong>
             <p>Actualisez le jeu. Si le problème persiste, le serveur de salons doit être mis à jour.</p>

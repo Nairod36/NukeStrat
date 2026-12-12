@@ -212,6 +212,23 @@ export function buildBoat(): ModelDef {
   return { parts: [part('body', b), part('team', t, true)], size: 1.8 };
 }
 
+/** Silhouette basse avec double chevron et pavillon aux couleurs de la nation. */
+export function buildCruiser(): ModelDef {
+  const b = new GB(), t = new GB();
+  const hull: [number, number][] = [[-0.32,-1.44],[0.32,-1.44],[0.44,-0.6],[0.39,0.65],[0.2,1.26],[0,1.63],[-0.2,1.26],[-0.39,0.65],[-0.44,-0.6]];
+  b.hull(hull, -0.15, 0.19, 0x253444);
+  t.hull(hull, 0.19, 0.26, 0xffffff);
+  b.box(0,0.26,-0.15,0.6,0.25,1.25,0x849dae);
+  b.box(0,0.5,0.06,0.53,0.29,0.5,0xe4e9e9);
+  b.box(0,0.69,0.06,0.55,0.12,0.54,0x202935);
+  t.box(0,0.81,0.06,0.5,0.075,0.53,0xffffff);
+  b.cyl(0,0.85,0,0.03,0.04,0.53,0xf6e6c6,6);
+  t.box(0.18,1.16,0,0.4,0.23,0.05,0xffffff);
+  for (const z of [-1.03,0.72]) b.cyl(0,0.26,z,0.16,0.23,0.16,0xd4e1f3,8);
+  for (const sign of [-1,1]) b.box(sign * 0.09,0.275,1.12,0.26,0.03,0.075,0xfffcdf,[0,sign*0.78,0]);
+  return { parts: [part('body', b), part('team', t, true)], size: 3.1 };
+}
+
 /** Porte-conteneurs (≈ 2,7 tuiles). */
 export function buildCargo(): ModelDef {
   const b = new GB(), t = new GB();

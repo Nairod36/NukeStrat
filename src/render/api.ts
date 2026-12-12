@@ -30,6 +30,7 @@ export interface RendererApi {
   readonly game: Game;
   /** Aperçu de construction ou de frappe sous le curseur. */
   preview: Preview;
+  selectedCruiser: number | null;
   seaPreview: number[] | null;
   /** Tuile survolée (−1 : aucune). */
   hoverTile: number;

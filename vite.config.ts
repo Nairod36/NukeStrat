@@ -11,9 +11,13 @@ export default defineConfig(({ isSsrBuild }) => isSsrBuild ? {
   build: {
     outDir: 'dist-server',
     license: { fileName: 'LICENSES.md' },
-    rolldownOptions: { output: { entryFileNames: 'server.mjs' } },
+    rolldownOptions: { output: [
+      { format: 'es', entryFileNames: 'server.mjs' },
+      { format: 'cjs', entryFileNames: 'server.cjs' },
+    ] },
   },
 } : {
+  server: { proxy: { '/api/': 'http://127.0.0.1:8788' } },
   define: { __RELEASE__: JSON.stringify(release) },
   plugins: [{
     name: 'nukestrat-version',

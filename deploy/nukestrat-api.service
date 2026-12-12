@@ -1,0 +1,32 @@
+[Unit]
+Description=NukeStrat - profils et supervision
+After=network.target
+
+[Service]
+ExecStart=/opt/nukestrat/nukestrat-api
+EnvironmentFile=/etc/nukestrat/api.env
+Environment=NS_DB=/var/lib/nukestrat-api/profiles.db
+Environment=NS_TRUST_PROXY=1
+Environment=GOMEMLIMIT=192MiB
+StateDirectory=nukestrat-api
+StateDirectoryMode=0700
+DynamicUser=yes
+UMask=0077
+Restart=on-failure
+RestartSec=3
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=256M
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

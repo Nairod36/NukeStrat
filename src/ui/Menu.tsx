@@ -1,3 +1,4 @@
+import { api, ProfileForm, Monitor, type Profile } from './Account';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { MAP_SIZES, MAP_SIZE_KEYS, MAP_TYPES, PLAYER_COLORS } from '../game/constants';
@@ -17,9 +18,9 @@ import {
 } from './options';
 
 const tabs = [
-  ['home', 'play', 'Jouer'], ['models', 'box', 'Bâtiments'], ['help', 'book', 'Guide'],
+  ['home', 'Jouer'], ['models', 'Bâtiments'], ['help', 'Guide'],
 ] as const;
-type Tab = typeof tabs[number][0];
+type Tab = typeof tabs[number][0] | 'admin';
 const colors = ['Bleu', 'Rouge', 'Or', 'Violet', 'Menthe', 'Rose', 'Orange', 'Cyan', 'Citron vert', 'Brun',
   'Gris', 'Indigo', 'Corail', 'Vert', 'Lilas', 'Sable'];
 
@@ -30,7 +31,7 @@ function Dialog({ children, close }: { children: ReactNode; close: () => void })
     el.showModal();
     return () => el.close();
   }, []);
-  return <dialog ref={ref} aria-labelledby="setup-title" onCancel={close}>
+  return <dialog ref={ref} aria-labelledby="setup-title" onCancel={e => {e.preventDefault(); close();}}>
     <button className="close-dialog" aria-label="Fermer" onClick={close}><Icon name="close"/></button>
     {children}
   </dialog>;
@@ -56,6 +57,9 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
   const menu = useRef<HTMLElement>(null);
   const [tab, setTab] = useState<Tab>('home');
   const [mode, setMode] = useState<'solo' | 'create'>();
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [account, setAccount] = useState<'login' | 'register'>();
+  const [saving, setSaving] = useState(false);
   const [botsOnline, setBotsOnline] = useState(0);
   const [isPublic, setPublic] = useState(true);
   const [code, setCode] = useState('');
@@ -77,6 +81,28 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
     store(SETTINGS_KEY, JSON.stringify(n));
     setSt(n);
   }
+
+  function applyProfile(p: Profile | null) {
+    setProfile(p);
+    if (p) {
+      setName(p.nation);
+      store(NAME_KEY, p.nation);
+      patch({ colorIndex: p.color });
+    } else if (tab === 'admin') setTab('home');
+    setAccount(undefined);
+  }
+
+  useEffect(() => {
+    if (location.protocol === 'file:') return;
+    let active = true;
+    const initialName = savedName();
+    void api<Profile | null>('me').then(p => {
+      if (!active || !p) return;
+      if (initialName === savedName() && !document.querySelector('dialog[open]')) applyProfile(p);
+      else setProfile(p);
+    }).catch(() => { /* Le jeu invité reste autonome. */ });
+    return () => {active = false;};
+  }, []);
 
   function join(value: string) {
     const code = roomCode(value);
@@ -130,26 +156,30 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
           {[0, 120, 240].map((a) => <path key={a} transform={`rotate(${a} 32 32)`} d="M37 40.66 L47 58 A30 30 0 0 1 17 58 L27 40.66 A10 10 0 0 0 37 40.66 Z" />)}
         </svg>NUKE<span>STRAT</span></h1>
         </div>
-        <nav aria-label="Menu principal">{tabs.map(([v, icon, label]) =>
+        <nav aria-label="Menu principal">{tabs.map(([v, label]) =>
           <button key={v} disabled={waiting && v !== 'home'} aria-pressed={tab === v}
             onClick={() => { setTab(v); setError(''); }}>
-            <Icon name={icon}/>{label}</button>)}
+            {label}</button>)}
+          {profile?.admin && <button aria-pressed={tab === 'admin'} disabled={waiting} onClick={() => setTab('admin')}>Admin</button>}
         </nav>
         <div className={'server-status ' + status} role="status">
           {status === 'online' ? 'En ligne' : status === 'loading' ? 'Connexion…' : status === 'incompatible' ? 'Incompatible' : 'Hors ligne'}
         </div>
         <SoundControl />
+        <button className="account-link" aria-label={profile?.username ?? "Connexion"} disabled={waiting} onClick={() => setAccount('login')}>
+          <Icon name="user" size={17}/><span>{profile?.username ?? 'Connexion'}</span>
+        </button>
       </div>
     </header>
     <div className="menu-width command-shell">
-      {tab === 'help' ? <Guide/> : tab === 'models' ? <Showcase color={color}/> :
+      {tab === 'admin' && profile?.admin ? <Monitor close={() => setTab('home')}/> : tab === 'help' ? <Guide/> : tab === 'models' ? <Showcase color={color}/> :
         lobby ? <WaitingRoom room={lobby} start={start} leave={() => leave()}/> : <>
           <section className="banner">
             <Horizon/>
             <div className="banner-content">
               <div className="eyebrow">Stratégie en temps réel</div>
               <h2>Nouvelle partie</h2>
-              <p>Affrontez l’IA en solo ou jouez à 2–4 en ligne.</p>
+              <p>Seul face à l’IA ou à 2–4 joueurs en ligne.</p>
               <div className="hero-actions">
                 <button className="primary" disabled={busy} onClick={() => { setMode('solo'); setError(''); }}>
                   <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 1 15 8 2 15Z"/></svg>
@@ -165,7 +195,10 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
           <div className="menu-grid home-grid">
             <section className="card profile">
               <div className="card-head"><h2><Icon name="flag"/> Votre nation</h2></div>
-              {!mode && identity}
+              {!mode && !account && identity}
+              <button className="profile-link" disabled={busy} onClick={() => setAccount(profile ? 'login' : 'register')}>
+                {profile ? 'Gérer mon profil' : 'Créer mon profil'} <Icon name="arrow" size={16}/>
+              </button>
             </section>
             <Directory directory={directory} join={join} busy={busy} create={() => { setPublic(true); create(); }}>
               <form className="join" onSubmit={(e) => { e.preventDefault(); if (canConnect) join(code); }}>
@@ -181,6 +214,9 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
         {tab !== 'help' && !waiting && <button onClick={() => setTab('help')}><Icon name="book" size={16}/> Comment jouer</button>}
       </footer>
     </div>
+    {account && <Dialog close={() => { if (!saving) setAccount(undefined); }}>
+      <ProfileForm initial={account} profile={profile} nation={name} color={st.colorIndex} identity={identity} pending={setSaving} done={applyProfile} />
+    </Dialog>}
     {busy && <Dialog close={() => leave()}>
       <div className="setup"><h2 id="setup-title">Connexion au salon…</h2><button onClick={() => leave()}>Annuler</button></div>
     </Dialog>}
@@ -222,6 +258,7 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
           </div>
           <Seg id="opt-size" label="Taille" items={MAP_SIZE_KEYS.map((k) => [k, MAP_SIZES[k].name, MAP_SIZES[k].desc])}
             value={st.size} onPick={(size) => patch({ size })} />
+          {st.size === 'atlas' && <span className="map-hint">1 024 000 cases · ordinateur conseillé</span>}
           <div className="seed-row">
             <label htmlFor="opt-seed">Graine</label>
             <input id="opt-seed" placeholder="Graine" value={seedText} onChange={(e) => {

@@ -1,8 +1,10 @@
+import { CRUISER, updateNavy, type Cruiser } from './navy';
+import { Enclaves } from './enclaves';
 import { cityCapacity, cityIncome, maxLevel, upgradeCost } from './upgrades';
 import {
   ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, SAM_FLIGHT, samRadius, samReload, BASTION_RADIUS, BATTERY_COAST_DIST,
-  BATTERY_RANGE, BATTERY_RELOAD, BOAT_MIN_TROOPS, BOAT_SPEED, BOT_NAMES, BUILDINGS, CARGO_ALLY_MUL, CARGO_BASE, CARGO_DEST_SHARE,
-  CARGO_HP, CARGO_LOOT, CARGO_MAX_DIST, CARGO_OWN_MUL, CARGO_PER_TILE, CARGO_SPEED, ELIMINATION_LOOT, LANDING_COST_MUL, MARKET,
+  BOAT_MIN_TROOPS, BOAT_SPEED, BOT_NAMES, BUILDINGS, CARGO_ALLY_MUL, CARGO_BASE, CARGO_DEST_SHARE,
+  CARGO_HP, CARGO_MAX_DIST, CARGO_OWN_MUL, CARGO_PER_TILE, CARGO_SPEED, ELIMINATION_LOOT, LANDING_COST_MUL, MARKET,
   MARKET_FEE, MARKET_FEE_PORT, MARKET_HISTORY, MARKET_MAX_QTY, MARKET_RES, MAX_ALLIES, MAX_BOATS, NUKES, OIL_RADIUS, OIL_YIELD,
   PLAYER_COLORS, PORT_COAST_DIST, PORT_INTERVAL, PORT_MIN_SEA, Res, SHELTER_HARDNESS, SHELTER_RADIUS, SILO_CAPACITY, SILO_COOLDOWN,
   SPAWN_RADIUS, SPAWN_SECONDS, TERRAIN_COST, TPS, TRAITOR_SECONDS, Terrain, nukeCost, validSalvo,
@@ -166,6 +168,7 @@ export class Game {
   h: number;
   N: number;
   owner: Uint8Array;
+  readonly enclaves: Enclaves;
   rad: Float32Array;
   /** Empreinte durable du relief. Le bord surélevé et la cuvette restent des terres jouables. */
   scars: Uint8Array;
@@ -182,6 +185,7 @@ export class Game {
   missiles: Missile[] = [];
   boats: Boat[] = [];
   cargos: Cargo[] = [];
+  cruisers: Cruiser[] = [];
   /** Étendue d'eau par tuile (identifiant ≥ 0, −1 sur terre) et taille de chacune. */
   seaId: Int32Array;
   seaSize: number[] = [];
@@ -222,6 +226,7 @@ export class Game {
     this.h = this.map.h;
     this.N = this.w * this.h;
     this.owner = new Uint8Array(this.N);
+    this.enclaves = new Enclaves(this.N);
     this.scars = new Uint8Array(this.N);
     this.rad = new Float32Array(this.N);
     this.surfStruct = new Int32Array(this.N).fill(-1);
@@ -288,7 +293,7 @@ export class Game {
     return this.players.filter((p): p is Player => !!p && p.alive);
   }
 
-  private markDirty(i: number): void {
+  markDirty(i: number): void {
     if (!this.dirtyFlag[i]) {
       this.dirtyFlag[i] = 1;
       this.dirtyList.push(i);
@@ -446,6 +451,7 @@ export class Game {
     const old = this.owner[i];
     if (old === newOwner) return;
     this.owner[i] = newOwner;
+    this.enclaves.changed(i);
     const op = this.players[old];
     const np = this.players[newOwner];
     if (op) op.tiles--;
@@ -467,7 +473,7 @@ export class Game {
     const prev = s.owner;
     this.loseStructure(s);
     s.owner = newOwner;
-    this.players[newOwner]!.maxTroops += this.capacity(s);
+    this.addCapacity(s, this.capacity(s));
     if (s.type === 'silo' || s.type === 'city') {
       const np = this.players[newOwner];
       const op = this.players[prev];
@@ -487,6 +493,27 @@ export class Game {
     return 0;
   }
 
+  // Les premières terres permettent de s'installer. Au-delà, la croissance
+  // dépend des villes. Les bâtiments auxiliaires ne remplacent pas une ville.
+  private manpower(p: Player): number {
+    return 1200 + Math.min(1800, 6 * Math.max(0, p.tiles - p.irradiated))
+      + Math.min(1000, p.supportCapacity) + p.citySlots;
+  }
+
+  private addCapacity(s: Structure, delta: number): void {
+    if (!delta) return;
+    const p = this.players[s.owner]!;
+    if (s.type === 'city') p.citySlots = Math.max(0, p.citySlots + delta);
+    else p.supportCapacity = Math.max(0, p.supportCapacity + delta);
+    p.maxTroops = this.manpower(p);
+  }
+
+  private scaleForces(p: Player, factor: number): void {
+    p.troops *= factor;
+    for (const a of this.attacks) if (a.attacker === p.id) a.troops *= factor;
+    for (const b of this.boats) if (b.owner === p.id) b.troops *= factor;
+  }
+
   /** Les effectifs en mission restent comptés dans la capacité nationale. */
   deployedTroops(pid: number): number {
     let n = 0;
@@ -504,11 +531,13 @@ export class Game {
     const p = this.players[s.owner];
     if (!p?.alive || s.progress < 1) return;
     const capacity = this.capacity(s);
-    const fraction = capacity ? Math.min(1, capacity / p.maxTroops) : 0.02 * s.level;
-    p.maxTroops = Math.max(1200, p.maxTroops - capacity);
-    p.troops *= 1 - fraction;
-    for (const a of this.attacks) if (a.attacker === p.id) a.troops *= 1 - fraction;
-    for (const b of this.boats) if (b.owner === p.id) b.troops *= 1 - fraction;
+    const previous = p.maxTroops;
+    this.addCapacity(s, -capacity);
+    const keep = capacity ? Math.min(1, p.maxTroops / previous) : 1 - 0.02 * s.level;
+    this.scaleForces(p, keep);
+    if (s.type === 'city' && !p.citySlots && p.tiles > 0) {
+      this.log('Dernière ville perdue · capacité réduite à ' + p.maxTroops + '. Reconstruisez une ville.', { to: p.id, important: true });
+    }
   }
 
   private destroyStructure(s: Structure): void {
@@ -527,6 +556,7 @@ export class Game {
     this.attacks = this.attacks.filter((a) => a.attacker !== p.id);
     this.boats = this.boats.filter((b) => b.owner !== p.id);
     this.cargos = this.cargos.filter((c) => c.owner !== p.id);
+    this.cruisers = this.cruisers.filter(c => c.owner !== p.id);
     for (const k of [...this.allianceUntil.keys()]) if (k >> 8 === p.id || (k & 255) === p.id) this.allianceUntil.delete(k);
     this.allianceRequests = this.allianceRequests.filter((r) => r.from !== p.id && r.to !== p.id);
     this.diploVersion++;
@@ -592,7 +622,7 @@ export class Game {
     const y = (i / this.w) | 0;
     let mul = 1;
     for (const s of this.defensive) {
-      if (s.owner !== defender) continue;
+      if (!s.alive || s.owner !== defender) continue;
       if ((s.x - x) ** 2 + (s.y - y) ** 2 <= BASTION_RADIUS * BASTION_RADIUS) mul *= 2.2 + (s.level - 1) * 0.5;
     }
     return Math.min(mul, 4);
@@ -603,10 +633,12 @@ export class Game {
   conquestCost(attacker: number, target: number, i: number): number {
     const tc = TERRAIN_COST[this.map.terrain[i]];
     const radMul = 1 + this.rad[i] * 3;
-    if (target === 0) return tc * 3.5 * radMul;
+    if (target === 0) return tc * 2.8 * radMul;
     const def = this.players[target]!;
     const garrison = def.troops / Math.max(1, def.tiles);
-    return tc * radMul * this.defenseMultiplier(target, i) * (5 + garrison * 2.2);
+    const isolated = this.enclaves.owner[i] === target;
+    const cost = tc * radMul * this.defenseMultiplier(target, i) * (5 + garrison * 2.2);
+    return isolated ? cost * 0.45 : cost;
   }
 
   attack(pid: number, target: number, ratio: number, focus?: number): Result {
@@ -693,7 +725,7 @@ export class Game {
         done.push(a);
         continue;
       }
-      const speed = Math.min(60, 1 + Math.sqrt(a.troops) / (a.target === 0 ? 9 : 18));
+      const speed = Math.min(60, 1 + Math.sqrt(a.troops) / (a.target === 0 ? 5 : 14));
       a.acc += speed;
       let finished = false;
       while (a.acc >= 1 && a.troops > 0) {
@@ -979,7 +1011,8 @@ export class Game {
     for (const m of this.missiles) {
       const def = NUKES[m.type];
       m.traveled += def.speed / TPS;
-      const f = Math.min(1, m.traveled / Math.max(1, m.dist));
+      if (m.dist - m.traveled < 1e-8) m.traveled = m.dist;
+      const f = m.dist > 0 ? Math.min(1, m.traveled / m.dist) : 1;
       const x = m.sx + (m.tx - m.sx) * f;
       const y = m.sy + (m.ty - m.sy) * f;
       // Règle d’arcade : une charge neutralise un projectile. Les autres stations
@@ -1014,6 +1047,7 @@ export class Game {
       this.coastLand.length = 0;
       for (let i = 0; i < this.N; i++) if (this.map.coast[i] === 1) this.coastLand.push(i);
       this.seaId.fill(-1);
+      this.routes.clear();
       this.seaSize.length = 0;
       this.labelSeas();
       this.coastChanged = false;
@@ -1151,18 +1185,16 @@ export class Game {
     this.floodCrater(center, Math.round(R * (high ? 0.57 : 0.46)), high);
 
     // Les navires pris dans l'explosion sont perdus.
-    const sunk = this.boats.filter((b) => {
-      const t = b.path[Math.min(b.path.length - 1, Math.floor(b.pos))];
-      return ((t % this.w) - cx) ** 2 + (((t / this.w) | 0) - cy) ** 2 <= R * R;
-    });
-    if (sunk.length) {
-      this.boats = this.boats.filter((b) => !sunk.includes(b));
-      for (const b of sunk) this.log('⛵ Un de vos navires a été vaporisé', { to: b.owner, color: '#f88' });
-    }
-    this.cargos = this.cargos.filter(c => {
-      const t = c.path[Math.min(c.path.length - 1, Math.floor(c.pos))];
-      return (t % this.w - cx) ** 2 + (Math.floor(t / this.w) - cy) ** 2 > R * R;
-    });
+    const outside = (v: Boat | Cargo | Cruiser) => {
+      const {x, y} = this.boatPos(v);
+      if ((x - cx) ** 2 + (y - cy) ** 2 > R * R) return true;
+      if ('port' in v) this.log('Croiseur perdu dans la zone d’impact', { to: v.owner, color: '#f88' });
+      if ('troops' in v) this.log('Transport perdu dans la zone d’impact', { to: v.owner, color: '#f88' });
+      return false;
+    };
+    this.boats = this.boats.filter(outside);
+    this.cargos = this.cargos.filter(outside);
+    this.cruisers = this.cruisers.filter(outside);
     for (const [pid, loss] of losses) {
       const lost = Math.round(loss.before - this.totalTroops(pid));
       const buildings = !loss.count ? 'Front touché' : loss.count === 1 ? '1 bâtiment détruit' : loss.count + ' bâtiments détruits';
@@ -1547,86 +1579,41 @@ export class Game {
     return found;
   }
 
-  /**
-   * Les batteries côtières canonnent le navire ennemi le plus proche à portée ; faute de navire de guerre,
-   * elles visent les cargos étrangers qui ne se rendent pas dans un port de leur camp.
-   */
-  private processBatteries(): void {
-    if (!this.boats.length && !this.cargos.length) return;
-    const sunk: Boat[] = [];
-    const sunkCargos: Cargo[] = [];
-    for (const s of this.structures) {
-      if (!s.alive || s.type !== 'battery' || s.progress < 1 || s.cooldown > 0) continue;
-      if (this.owner[s.tile] !== s.owner) continue;
-      let best: Boat | null = null;
-      let bx = 0;
-      let by = 0;
-      let bd = BATTERY_RANGE * BATTERY_RANGE;
-      for (const b of this.boats) {
-        if (b.troops <= 0 || b.owner === s.owner || this.areAllied(b.owner, s.owner)) continue;
-        const pt = this.boatPos(b);
-        const d = (pt.x - s.x) ** 2 + (pt.y - s.y) ** 2;
-        if (d <= bd) {
-          bd = d;
-          best = b;
-          bx = pt.x;
-          by = pt.y;
-        }
-      }
-      if (!best) {
-        let prey: Cargo | null = null;
-        for (const c of this.cargos) {
-          if (c.hp <= 0 || c.owner === s.owner || this.areAllied(c.owner, s.owner)) continue;
-          const dest = this.structById.get(c.to);
-          if (dest && (dest.owner === s.owner || this.areAllied(dest.owner, s.owner))) continue;
-          const pt = this.boatPos(c);
-          const d = (pt.x - s.x) ** 2 + (pt.y - s.y) ** 2;
-          if (d <= bd) {
-            bd = d;
-            prey = c;
-            bx = pt.x;
-            by = pt.y;
-          }
-        }
-        if (!prey) continue;
-        s.cooldown = BATTERY_RELOAD;
-        prey.hp--;
-        prey.hitTick = this.tick;
-        const down = prey.hp <= 0;
-        this.events.push({ kind: 'shot', x1: s.x, y1: s.y, x2: bx, y2: by, sunk: down });
-        if (down) {
-          sunkCargos.push(prey);
-          const sp = this.players[s.owner];
-          const cp = this.players[prey.owner];
-          const loot = Math.round(prey.value * CARGO_LOOT);
-          if (sp) {
-            sp.credits += loot;
-            sp.tradeAcc += loot;
-            sp.tradeTotal += loot;
-            this.events.push({ kind: 'income', x: Math.round(bx), y: Math.round(by), amount: loot, to: sp.id });
-            this.log(`🏴‍☠️ Votre batterie coule un cargo de ${cp?.name} : +${loot} crédits saisis`, { to: sp.id, color: '#8f8' });
-          }
-          if (cp) this.log(`🎯 Une batterie de ${sp?.name} a coulé un de vos cargos`, { to: cp.id, color: '#f88' });
-        }
-        continue;
-      }
-      s.cooldown = BATTERY_RELOAD;
-      best.troops = Math.max(0, Math.floor(best.troops * 0.65 - 40));
-      best.hitTick = this.tick;
-      const isSunk = best.troops <= 0;
-      this.events.push({ kind: 'shot', x1: s.x, y1: s.y, x2: bx, y2: by, sunk: isSunk });
-      if (isSunk) {
-        sunk.push(best);
-        const bp = this.players[best.owner];
-        const sp = this.players[s.owner];
-        this.log(`🎯 Une batterie de ${sp?.name} coule un navire de ${bp?.name}`, {
-          important: best.owner === this.human.id || s.owner === this.human.id,
-          color: best.owner === this.human.id ? '#f88' : '#8f8',
-        });
-      }
-    }
-    if (sunk.length) this.boats = this.boats.filter((b) => !sunk.includes(b));
-    if (sunkCargos.length) this.cargos = this.cargos.filter((c) => !sunkCargos.includes(c));
+  canCommission(pid: number, id: number): Result {
+    const s = this.structById.get(id);
+    const p = this.player(pid);
+    if (this.phase !== 'play' || !p?.alive || !s?.alive || s.type !== 'port' || s.progress < 1 ||
+        s.owner !== pid || s.dock < 0 || this.isLand(s.dock)) return fail('Port opérationnel requis');
+    if (this.cruisers.some(c => c.owner === pid && c.port === id)) return fail('Ce port a déjà son croiseur');
+    if (this.cruisers.filter(c => c.owner === pid).length >= CRUISER.limit) return fail('Trois croiseurs maximum');
+    if (p.credits < CRUISER.credits || p.metal < CRUISER.metal) return fail('Crédits ou métal insuffisants');
+    return OK;
+  }
+
+  commission(pid: number, id: number): Result {
+    const check = this.canCommission(pid, id);
+    if (!check.ok) return check;
+    const p = this.players[pid]!;
+    const dock = this.structById.get(id)!.dock;
+    p.credits -= CRUISER.credits;
+    p.metal -= CRUISER.metal;
+    this.cruisers.push({ id: this.nextId++, port: id, owner: pid, hp: CRUISER.hp, path: [dock], pos: 0, cooldown: 0, hitTick: -1 });
+    return OK;
+  }
+
+  sail(pid: number, id: number, tile: number): Result {
+    const c = this.cruisers.find(v => v.id === id && v.owner === pid);
+    if (this.phase !== 'play' || !c || !this.player(pid)?.alive) return fail('Croiseur indisponible');
+    if (!Number.isInteger(tile) || tile < 0 || tile >= this.N || this.isLand(tile)) return fail('Indiquez une destination en mer');
+    const k = Math.ceil(c.pos);
+    const path = this.seaRoute(c.path[k], tile);
+    if (!path) return fail('Cette mer est inaccessible');
+    const partial = k !== c.pos;
+    const next = this.smoothSeaPath(path);
+    if (partial) next.unshift(c.path[k - 1]);
+    c.path = next;
+    c.pos = partial ? c.pos - (k - 1) : 0;
+    return OK;
   }
 
   /** Position (tuile, flottante) d'un navire ou d'un cargo le long de son trajet. */
@@ -1997,7 +1984,7 @@ export class Game {
         s.progress = Math.min(1, s.progress + pace / BUILDINGS[s.type].time);
         if (s.progress >= 1 - 1e-9) {
           s.progress = 1;
-          this.players[s.owner]!.maxTroops += this.capacity(s);
+          this.addCapacity(s, this.capacity(s));
           this.events.push({ kind: 'complete', owner: s.owner, tile: s.tile, level: s.level });
         }
       } else if (s.upgrade !== null) {
@@ -2006,7 +1993,7 @@ export class Game {
           const before = this.capacity(s);
           s.level++;
           this.events.push({ kind: 'complete', owner: s.owner, tile: s.tile, level: s.level });
-          this.players[s.owner]!.maxTroops += this.capacity(s) - before;
+          this.addCapacity(s, this.capacity(s) - before);
           s.upgrade = null;
           this.log(BUILDINGS[s.type].name + ' · niveau ' + s.level, { to: s.owner, color: '#81efe0' });
         }
@@ -2021,7 +2008,7 @@ export class Game {
     }
     this.processAttacks();
     this.processMissiles();
-    this.processBatteries();
+    updateNavy(this);
     this.processBoats();
     this.processCargos();
     for (const p of this.players) {
@@ -2087,16 +2074,20 @@ export class Game {
       }
     }
 
+    if (this.phase === 'play') this.enclaves.refresh(this);
+
     // Production des structures.
-    const prod = new Map<number, { cities: number; capacity: number; metal: number; uranium: number; oil: number }>();
+    const prod = new Map<number, { cities: number; citySlots: number; support: number; metal: number; uranium: number; oil: number }>();
     for (const s of this.structures) {
       if (s.progress < 1 || owner[s.tile] !== s.owner) continue;
       let e = prod.get(s.owner);
-      if (!e) prod.set(s.owner, (e = { cities: 0, capacity: 0, metal: 0, uranium: 0, oil: 0 }));
+      if (!e) prod.set(s.owner, (e = { cities: 0, citySlots: 0, support: 0, metal: 0, uranium: 0, oil: 0 }));
       const extra = s.level - 1;
       const factor = 1 + extra * 0.5;
-      if (s.type === 'city') e.cities += cityIncome(s.level);
-      e.capacity += this.capacity(s);
+      if (s.type === 'city') {
+        e.cities += cityIncome(s.level);
+        e.citySlots += this.capacity(s);
+      } else e.support += this.capacity(s);
       if (s.type === 'silo') e.metal += extra;
       e.metal += s.yieldMetal * factor;
       e.uranium += s.yieldUranium * factor;
@@ -2123,7 +2114,7 @@ export class Game {
         p.labelTile = best;
       }
       if (this.phase !== 'play') continue;
-      const e = prod.get(p.id) ?? { cities: 0, capacity: 0, metal: 0, uranium: 0, oil: 0 };
+      const e = prod.get(p.id) ?? { cities: 0, citySlots: 0, support: 0, metal: 0, uranium: 0, oil: 0 };
       p.peakTiles = Math.max(p.peakTiles, p.tiles);
       const healthy = Math.max(0, p.tiles - p.irradiated);
       const growth = this.growthFactor(p);
@@ -2144,12 +2135,15 @@ export class Game {
       p.credits += p.incomeTerritory + p.incomeCities + p.incomeForests + p.incomeOil;
       p.metal += p.incomeMetal;
       p.uranium += p.incomeUranium;
-      p.maxTroops = 1200 + healthy * 10 + e.capacity;
+      p.citySlots = e.citySlots;
+      p.supportCapacity = e.support;
+      p.maxTroops = this.manpower(p);
       const shelter = this.shelterFactor(p.id);
       p.troops = Math.max(0, p.troops - p.radSum * 0.4 * (1 - shelter));
-      const space = p.maxTroops - this.totalTroops(p.id);
-      if (space < 0) p.troops = Math.max(0, p.troops + space * 0.05);
-      p.regen = (10 + 0.045 * Math.max(0, space)) * growth;
+      const total = this.totalTroops(p.id);
+      if (total > p.maxTroops) this.scaleForces(p, p.maxTroops / total);
+      const space = Math.max(0, p.maxTroops - total);
+      p.regen = (10 + (p.citySlots ? 0.055 : 0.032) * space) * growth;
     }
 
     if (this.phase === 'play') {

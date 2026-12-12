@@ -11,7 +11,7 @@ export const ModeBox = memo(function ModeBox() {
   const why = useUi((s) => s.modeWhy);
   const seconds = useUi((s) => s.voyageSeconds);
   if (mode.kind === 'none') return null;
-  const what = mode.kind === 'fleet' ? (mode.id ? 'Changer de destination' : 'Flotte · choisir une côte')
+  const what = mode.kind === 'fleet' ? (mode.cruiser ? 'Croiseur · choisir une position en mer' : mode.id ? 'Changer de destination' : 'Flotte · choisir une côte')
     : mode.kind === 'build' ? BUILDINGS[mode.type].name + (mode.type === 'amd' ? ' · rayon 24 cases' : '')
     : `${NUKES[mode.type].name} ×${salvo} · rayon ${NUKES[mode.type].radius} cases`;
   return (
@@ -32,7 +32,7 @@ export const ModeBox = memo(function ModeBox() {
         <button type="button" onClick={() => ctl.selectNuke(mode.type)}>Annuler</button>
         <button type="button" className="primary" disabled={!!why} onClick={() => ctl.confirmTouchAim()}>Confirmer ×{salvo}</button>
       </div>}
-      {seconds !== null && <div className="mode-why">Traversée · {seconds} s</div>}
+      {seconds !== null && <div className="mode-why">{mode.kind === 'nuke' ? 'Premier impact prévu' : 'Traversée'} · {seconds.toLocaleString('fr-FR')} s</div>}
       {why ? <div className="mode-why">{why}</div> : null}
     </div>
   );

@@ -14,6 +14,8 @@ export class Player {
 
   troops = 0;
   maxTroops = 1200;
+  supportCapacity = 0;
+  citySlots = 0;
   regen = 0; // troupes / seconde
   credits = 1500;
   metal = 100;
