@@ -117,3 +117,20 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
   .marker .retreat { width: 40px; height: 40px }
   .marker .counter { height: 40px }
 }
+
+.salvo {
+  display: flex; align-items: center; gap: 4px; order: 2; align-self: center;
+  font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.salvo button { padding: 5px 6px; font-size: 13px; font-weight: 700 }
+.salvo button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: #ffba6224 }
+.salvo strong { min-width: 25px; margin-left: 3px; color: var(--accent-2) }
+.salvo .reload { min-width: 49px; color: var(--accent) }
+#bottombar .act.nuke { min-width: 68px }
+#bottombar .act.nuke:last-child { min-width: 104px }
+@media (max-width: 550px) {
+  #bottombar .tools:has(.salvo) { flex-wrap: wrap; gap: 3px }
+  #bottombar:has(.salvo) .ratio { flex: 1 1 100% }
+  :root:has(.salvo) { --bar-h: 152px }
+  #hud:has(.salvo) #log { bottom: var(--bar-h) }
+}

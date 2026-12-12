@@ -90,7 +90,8 @@ export interface ActionInfo {
 
 export interface ActionsSlice {
   play: boolean;
-  hasSilo: boolean;
+  salvo: number;
+  stock: { ready: number; capacity: number; reloadSeconds: number };
   build: Record<string, ActionInfo>;
   nuke: Record<string, ActionInfo>;
 }

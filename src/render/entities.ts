@@ -166,6 +166,7 @@ export class EntityLayer implements EntityLayerApi {
   private mat: THREE.MeshStandardMaterial;
   private fx: Effects;
   private models: Record<BuildingType, ModelDef>;
+  private heights = {} as Record<BuildingType, number[]>;
   private sparts: Record<BuildingType, PartBatch[]>;
   private crane: Batch[];
   private craneGeo = siteCrane();
@@ -192,6 +193,7 @@ export class EntityLayer implements EntityLayerApi {
   private cargos = new Map<number, VState>();
   private sinking: (VState & { u: number })[] = [];
   private missiles = new Map<number, MState>();
+  private launchFlashes = new Set<number>();
   private mark = 0;
   private tgx: number[] = [];
   private tgz: number[] = [];
@@ -205,7 +207,15 @@ export class EntityLayer implements EntityLayerApi {
     this.fx = new Effects(ctx);
     this.models = buildStructureModels();
     this.sparts = {} as Record<BuildingType, PartBatch[]>;
-    for (const t of BUILDING_TYPES) this.sparts[t] = this.models[t].parts.map((def) => ({ def, batch: new Batch(def.geo, this.mat, def.team, this.group, 32) }));
+    for (const t of BUILDING_TYPES) {
+      const parts = this.models[t].parts;
+      this.sparts[t] = parts.map((def) => ({ def, batch: new Batch(def.geo, this.mat, def.team, this.group, 32) }));
+      // Le volume cliquable suit la hauteur du modèle Blender à chaque niveau.
+      for (const p of parts) p.geo.computeBoundingBox();
+      this.heights[t] = [1, 2, 3].map((level) => Math.max(...parts
+        .filter((p) => (p.tier ?? 1) <= level)
+        .map((p) => p.pivot[1] + p.geo.boundingBox!.max.y)));
+    }
     this.crane = this.craneGeo.map((geo) => new Batch(geo, this.mat, false, this.group, 16));
     this.scaffoldGeo = buildScaffold();
     this.scaffold = new Batch(this.scaffoldGeo, this.mat, false, this.group, 16);
@@ -425,15 +435,15 @@ export class EntityLayer implements EntityLayerApi {
       const pick = this.pickBoxes[this.visibleBuildings++] ??= { tile: -1, box: new THREE.Box3() };
       pick.tile = s.tile;
       const radius = sc * this.models[type].size * 0.48;
-      const high = sc * sy * VSTRETCH * (type === 'city' ? 2 + (s.level - 1) * 0.63 : 1.4);
+      const high = sc * sy * VSTRETCH * this.heights[type][s.level - 1];
       pick.box.min.set(cx - radius, st.y, cz - radius);
       pick.box.max.set(cx + radius, st.y + high, cz + radius);
 
       // Silo : ouverture de la trappe.
       let siloState = 0; // 0 fermé, 1 prêt, 2 tir récent
       if (type === 'silo' && !building) {
-        const fired = s.cooldown > SILO_COOLDOWN - SILO_HATCH_TICKS;
-        siloState = fired ? 2 : s.cooldown > 0 ? 0 : 1;
+        const fired = s.lastLaunch !== null && game.tick - s.lastLaunch < SILO_HATCH_TICKS;
+        siloState = fired ? 2 : s.siloStock > 0 ? 1 : 0;
         const target = siloState === 0 ? 0 : 1;
         st.open += clamp(target - st.open, -dt * 1.2, dt * 1.2);
       }
@@ -566,15 +576,20 @@ export class EntityLayer implements EntityLayerApi {
     const gy = st.y;
     const mine = s.owner === this.ctx.game.human.id;
     if (state === 1) {
-      // Missile armé qui sort du puits.
+      // Une silhouette par tir encore disponible, espacées dans le puits.
       const rise = clamp(st.open, 0, 1);
       if (rise > 0.05) {
         _q.setFromAxisAngle(_p.set(1, 0, 0), -Math.PI / 2);
-        const k = 1.15 * sc;
-        const yy = gy + (-1.0 + 2.1 * (rise * rise * (3 - 2 * rise))) * sc;
-        _m.compose(_p.set(cx, yy, cz), _q, _s.set(k, k, k));
-        this.siloMiss[0].push(_m);
-        this.siloMiss[1].push(_m, this.color(s.owner));
+        const k = sc * (s.siloStock === 1 ? 1 : 0.84);
+        const yy = gy + (-1 + 2.14 * THREE.MathUtils.smoothstep(rise, 0, 1)) * sc;
+        for (let i = 0; i < s.siloStock; i++) {
+          const x = (i - (s.siloStock - 1) / 2) * 0.39 * sc;
+          const back = s.siloStock === 3 && i === 1;
+          const z = s.siloStock < 3 ? 0 : (back ? -0.3 : 0.18) * sc;
+          _m.compose(_p.set(cx + x, yy + (back ? 0.23 * sc : 0), cz + z), _q, _s.setScalar(k));
+          this.siloMiss[0].push(_m);
+          this.siloMiss[1].push(_m, this.color(s.owner));
+        }
       }
       // Halo de disponibilité.
       const pulse = 0.5 + 0.5 * Math.sin(time * 2.6 + st.phase);
@@ -592,8 +607,9 @@ export class EntityLayer implements EntityLayerApi {
         this.fx.smoke.spawn(cx + Math.cos(a) * 0.3 * sc, gy + 0.3 * sc, cz + Math.sin(a) * 0.3 * sc, Math.cos(a) * sp * 0.4, (1.4 + Math.random() * 1.6) * sc, Math.sin(a) * sp * 0.4, 1.6 + Math.random(), 0.45 * sc, 1.9 * sc, [0.8, 0.77, 0.74], [0.35, 0.34, 0.33], 0.6, 0.5);
       }
       this.fx.fire.put(cx, gy + 0.3 * sc, cz, 1.6 * sc, 1, 0.55, 0.18, 0.6);
-    } else {
-      // Rechargement : jauge orange.
+    }
+    if (s.cooldown > 0 && mine) {
+      // Recharge du prochain tir, même si le silo peut encore tirer.
       const k = 1 - Math.min(1, s.cooldown / SILO_COOLDOWN);
       this.gauge(cx, gy + 2.3 * 1.5 * sc, cz, k, this.orange);
     }
@@ -782,6 +798,7 @@ export class EntityLayer implements EntityLayerApi {
     const mark = this.mark;
     for (const t of ['tactical', 'strategic'] as NukeType[]) for (const b of this.missB[t]) b.begin();
 
+    this.launchFlashes.clear();
     for (const m of game.missiles) {
       const def = NUKES[m.type];
       let st = this.missiles.get(m.id);
@@ -799,12 +816,14 @@ export class EntityLayer implements EntityLayerApi {
       const ez = m.ty + 0.5;
       const gS = Math.max(0, ctx.heightAt(sx, sz));
       const gT = Math.max(0, ctx.heightAt(ex, ez));
-      this.arc(f, sx, sz, ex, ez, gS, gT, peak, _p);
+      // Séparer les traînées à l’écran tout en conservant les mêmes points de départ et d’arrivée.
+      const spread = (m.lane ?? 0) * clamp(18 / Math.max(0.1, ctx.zoom), 1.4, 6);
+      this.arc(f, sx, sz, ex, ez, gS, gT, peak, spread, _p);
       const x = _p.x;
       const y = _p.y;
       const z = _p.z;
       const f2 = f > 0.995 ? f - 0.005 : f + 0.005;
-      this.arc(f2, sx, sz, ex, ez, gS, gT, peak, _s);
+      this.arc(f2, sx, sz, ex, ez, gS, gT, peak, spread, _s);
       _d.copy(_s).sub(_p);
       if (f > 0.995) _d.negate();
       if (_d.lengthSq() < 1e-8) _d.set(0, 1, 0);
@@ -824,13 +843,15 @@ export class EntityLayer implements EntityLayerApi {
       // Départ : souffle au pied du silo.
       if (!st.born) {
         st.born = true;
-        if (f < 0.1) {
+        const site = m.sy * game.w + m.sx;
+        if (f < 0.1 && !this.launchFlashes.has(site)) {
+          this.launchFlashes.add(site);
           for (let i = 0; i < 22; i++) {
             const a = Math.random() * TAU;
             const sp = 1 + Math.random() * 3;
             this.fx.smoke.spawn(sx, gS + 0.4, sz, Math.cos(a) * sp, 0.5 + Math.random() * 1.5, Math.sin(a) * sp, 2 + Math.random() * 1.5, 0.9, 3.4, [0.85, 0.82, 0.78], [0.5, 0.5, 0.5], 0.7, 0.8);
           }
-          this.fx.fire.spawn(sx, gS + 0.5, sz, 0, 3, 0, 0.7, 2.4, 3.6, [1, 0.9, 0.6], [0.9, 0.3, 0.08], 1, 1.5);
+          this.fx.fire.spawn(sx, gS + 0.5, sz, 0, 3, 0, 0.7, 2.4, 3.6, [1, 0.9, 0.6], [0.9, 0.3, 0.08], 0.62, 1.5);
         }
         st.px = x; st.py = y; st.pz = z;
       }
@@ -839,8 +860,9 @@ export class EntityLayer implements EntityLayerApi {
       const ty = y - _d.y * mdef.size * 0.5 * sc;
       const tz = z - _d.z * mdef.size * 0.5 * sc;
       const fl = 1 + 0.25 * Math.sin(time * 40 + m.id);
-      this.fx.fire.put(tx, ty, tz, 1.5 * sc * fl, 1, 0.65, 0.22, 0.95);
-      this.fx.fire.put(tx - _d.x * 0.5 * sc, ty - _d.y * 0.5 * sc, tz - _d.z * 0.5 * sc, 0.9 * sc, 1, 0.95, 0.8, 0.9);
+      const intensity = 0.2 + 0.8 * THREE.MathUtils.smoothstep(f, 0, 0.09);
+      this.fx.fire.put(tx, ty, tz, 1.5 * sc * fl, 1, 0.65, 0.22, 0.95 * intensity);
+      this.fx.fire.put(tx - _d.x * 0.5 * sc, ty - _d.y * 0.5 * sc, tz - _d.z * 0.5 * sc, 0.9 * sc, 1, 0.95, 0.8, 0.9 * intensity);
       const dxp = tx - st.px;
       const dyp = ty - st.py;
       const dzp = tz - st.pz;
@@ -870,14 +892,14 @@ export class EntityLayer implements EntityLayerApi {
   }
 
   /** Point de la trajectoire balistique à l'avancement f (écrit dans `out`). */
-  private arc(f: number, sx: number, sz: number, ex: number, ez: number, gS: number, gT: number, peak: number, out: THREE.Vector3): void {
+  private arc(f: number, sx: number, sz: number, ex: number, ez: number, gS: number, gT: number, peak: number, spread: number, out: THREE.Vector3): void {
     const x = sx + (ex - sx) * f;
     const z = sz + (ez - sz) * f;
     const base = gS + (gT - gS) * f;
     const a = Math.sin(Math.PI * f);
     const h = base + peak * Math.pow(Math.max(0, a), 0.8);
     const ground = Math.max(0, this.ctx.heightAt(x, z)) + 0.8;
-    out.set(x, Math.max(h, ground), z);
+    out.set(x, Math.max(h, ground), z).addScaledVector(_right, a * spread);
   }
 
   // ───────────────────────── fin ─────────────────────────

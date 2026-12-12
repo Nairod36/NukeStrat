@@ -151,3 +151,26 @@ test('les commandes réseau hors limites sont rejetées', () => {
     { kind: 'build', type: 'city', tile: -1 }, { kind: 'trade', qty: 2.5, res: 'metal' }])
     assert.equal(validCommand(cmd, g), false);
 });
+
+test('export Blender complet, maillages indexés et articulations conservées', () => {
+  const models = buildStructureModels(false);
+  const mobile = {
+    mine: ['cart', 'wheel'], oilwell: ['beam', 'rod'], port: ['crane', 'hook'], amd: ['radar'],
+    silo: ['hatchL', 'hatchR'], battery: ['turret', 'turretTeam', 'barrel'],
+  };
+  for (const t of BUILDING_TYPES) {
+    const { parts } = models[t];
+    const expected = ['body', 'team', ...(mobile[t as keyof typeof mobile] ?? [])];
+    for (const name of expected) assert.ok(parts.some((p) => p.name === name), t + '.' + name);
+    assert.ok(parts.some((p) => p.team));
+    for (const p of parts) {
+      const pos = p.geo.getAttribute('position');
+      assert.ok(p.pivot.every(Number.isFinite));
+      assert.ok(pos.count && pos.array.every(Number.isFinite));
+      assert.equal(p.geo.getAttribute('color').count, pos.count);
+      const idx = p.geo.getIndex();
+      assert.ok(idx && idx.count && idx.count % 3 === 0);
+      assert.ok(idx.array.every((i) => i >= 0 && i < pos.count));
+    }
+  }
+});
