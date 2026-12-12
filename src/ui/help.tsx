@@ -77,7 +77,15 @@ export function HelpBody() {
         <h3>🗺️ Conquérir</h3>
         <p>
           Choisissez votre point de départ, puis <b>cliquez</b> sur une terre neutre ou un voisin pour l’attaquer avec la part de troupes réglée en
-          bas. Les troupes repoussent avec le territoire et les villes.
+          bas. Seules les troupes disponibles défendent le territoire. Le total inclut aussi les troupes au front et en mer.
+        </p>
+        <p>
+          Le repère indique les survivants au front. Cliquez sur <b>↶</b> ou <b>Retraite</b> dans Votre nation pour les rappeler
+          sans rendre les cases conquises. Cliquez sur le nom de l’opération pour la retrouver sur la carte.
+          Un nouveau clic sur la même nation ou les terres neutres renforce et réoriente le front.
+        </p>
+        <p>
+          La perte d’un bâtiment terminé réduit aussi les effectifs en mission. Les villes et les abris augmentent votre capacité de recrutement.
         </p>
         <p>
           Gagnez en restant la dernière nation en vie ou en tenant <b>deux relais sur trois pendant 90 secondes</b>.

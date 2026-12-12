@@ -51,6 +51,8 @@ location = /play {
 ## Règles
 
 - **Expansion** : clic gauche sur une terre neutre ou sur un voisin pour l'attaquer avec le pourcentage de troupes choisi. Les troupes envoyées ne défendent plus votre territoire. Deux offensives opposées s'annulent.
+- **Effectifs et retraite** — Le total inclut les troupes disponibles, au front et en mer. Le curseur porte sur les disponibles. Les ordres terrestres se regroupent par cible, avec un seul front pour les terres neutres. Le repère suit la dernière case conquise ou le navire. Cliquez sur le nom de l’opération pour la localiser, puis sur **Retraite** ou **↶** pour récupérer immédiatement les survivants. Les cases conquises restent acquises. Le clic droit sur la cible permet aussi de rappeler le front terrestre.
+- **Pertes** — La destruction ou la capture d’un bâtiment terminé réduit les effectifs de l’ancien propriétaire, y compris en mission, selon la part de capacité perdue. Pour un bâtiment sans capacité, la perte est de 2 % par niveau. Les dégâts de zone touchent les troupes restées en défense après cette réduction. Les chantiers initiaux ne provoquent pas de perte supplémentaire.
 - **Troupes** : se régénèrent plus vite quand vous êtes loin du maximum. Le maximum dépend du territoire sain, des villes et des abris.
 - **Ressources** :
   - 💰 crédits : territoire, villes, puits de pétrole, cargos des ports, ventes au marché, butin des nations éliminées ;

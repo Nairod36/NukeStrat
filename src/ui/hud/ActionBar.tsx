@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { BUILDINGS, BUILDING_TYPES, NUKES, NUKE_TYPES } from '../../game/constants';
 import type { BuildingType, NukeType } from '../../game/constants';
 import { buildingIconUrl, nukeIconUrl } from '../../render/icons';
+import { fmt } from '../../render/labels';
 import { Ico } from '../icons';
 import { costStr } from '../snapshot';
 import type { ActionInfo } from '../state';
@@ -85,10 +86,11 @@ function Ratio() {
   const ctl = useCtl();
   const ratio = useUi((s) => s.ratio);
   const pct = Math.round(ratio * 100);
+  const sent = useUi((s) => Math.floor(s.res.available * s.ratio));
   return (
-    <div className="ratio" title="Part des troupes envoyée à chaque attaque (↑ / ↓)">
-      <span>Troupes</span>
-      <input type="range" id="ratio" min={5} max={100} step={5} value={pct} onChange={(e) => ctl.setRatio(Number(e.target.value) / 100)} />
+    <div className="ratio" title="Part des troupes disponibles à envoyer (↑ / ↓)">
+      <span>Envoi · {fmt(sent)}</span>
+      <input type="range" aria-label="Part des troupes disponibles" id="ratio" min={5} max={100} step={5} value={pct} onChange={(e) => ctl.setRatio(Number(e.target.value) / 100)} />
       <b id="ratio-val">{pct}%</b>
     </div>
   );

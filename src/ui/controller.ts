@@ -747,6 +747,10 @@ export class GameController {
     });
   }
 
+  retreat(id: number): void {
+    this.order({ kind: 'retreat', id }, 'Retraite · les survivants sont de nouveau disponibles');
+  }
+
   private fleetText(target: number, troops: number): string {
     const p = this.game.players[target];
     return `⛵ Flotte envoyée vers ${p ? p.name : 'les terres neutres'} (${fmt(troops)} soldats)`;
@@ -800,6 +804,9 @@ export class GameController {
         } else {
           const border = g.hasLandBorder(me, o, tile);
           if (border) add(emo('⚔'), `${o ? 'Attaquer' : 'Coloniser'} ${name}`, troops, { ok: true }, () => this.order({ kind: 'attack', tile, ratio: this.ratio }));
+          const active = g.attacks.find((a) => a.attacker === me && a.target === o);
+          if (active) add(emo('↶'), o ? 'Battre en retraite' : 'Arrêter l’expansion',
+            fmt(active.troops) + ' engagées', { ok: true }, () => this.retreat(active.id));
           const boat = g.canSendBoat(me, tile);
           if (boat.ok || !border) {
             add(img(miscIconUrl('boat', 20)), 'Débarquer ici', `${troops} par la mer`, { ok: boat.ok, reason: boat.reason }, () => this.sendFleet(tile));
@@ -894,7 +901,13 @@ export class GameController {
     if (p && p.id !== g.human.id) {
       if (g.areAllied(g.human.id, p.id)) badges.push({ kind: 'ally', text: `🤝 Allié (${clock((g.allianceEnd(g.human.id, p.id) - g.tick) / TPS)})` });
       if (g.isTraitor(p.id)) badges.push({ kind: 'traitor', text: `💔 Traître (${clock((p.traitorUntil - g.tick) / TPS)})` });
-      foot = `Troupes : ${fmt(p.troops)} · ${((p.tiles / g.map.landTiles) * 100).toFixed(1)} % des terres`;
+      foot = `Total ${fmt(g.totalTroops(o))} · Défense ${fmt(p.troops)} · ${((p.tiles / g.map.landTiles) * 100).toFixed(1)} % des terres`;
+    }
+    if (g.phase === 'play' && g.human.alive && this.mode.kind === 'none' && g.isLand(tile) && o !== g.human.id && !g.areAllied(g.human.id, o)) {
+      const active = g.attacks.find((a) => a.attacker === g.human.id && a.target === o);
+      const sent = Math.floor(g.human.troops * this.ratio);
+      rows.push({ text: `Envoi ${fmt(sent)} · Restent en défense ${fmt(g.human.troops - sent)}` });
+      if (active) rows.push({ text: `${fmt(active.troops)} au front · Clic droit pour la retraite` });
     }
     return {
       tile,

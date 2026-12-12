@@ -9,7 +9,7 @@ export type Command =
   | { kind: 'attack' | 'boat'; tile: number; ratio: number }
   | { kind: 'build'; tile: number; type: BuildingType }
   | { kind: 'launch'; tile: number; type: NukeType }
-  | { kind: 'upgrade'; id: number }
+  | { kind: 'upgrade' | 'retreat'; id: number }
   | { kind: 'trade'; res: MarketRes; qty: number }
   | { kind: 'request' | 'break'; other: number }
   | { kind: 'respond'; other: number; accept: boolean }
@@ -33,7 +33,7 @@ export function validCommand(data: unknown, g: Game): data is Command {
     case 'attack': case 'boat': return 'tile' in c && Number.isFinite(c.ratio) && c.ratio >= 0.05 && c.ratio <= 1;
     case 'build': return 'tile' in c && BUILDING_TYPES.includes(c.type);
     case 'launch': return 'tile' in c && NUKE_TYPES.includes(c.type);
-    case 'upgrade': return Number.isSafeInteger(c.id);
+    case 'upgrade': case 'retreat': return Number.isSafeInteger(c.id) && c.id > 0;
     case 'trade': return MARKET_RES.includes(c.res) && Number.isInteger(c.qty) && Math.abs(c.qty) <= MARKET_MAX_QTY;
     case 'request': case 'break': return 'other' in c;
     case 'respond': return 'other' in c && typeof c.accept === 'boolean';
@@ -52,6 +52,7 @@ export function execute(g: Game, pid: number, c: Command): Result & { credits?: 
     case 'build': return g.build(pid, c.type, c.tile);
     case 'launch': return g.launchNuke(pid, c.type, c.tile);
     case 'upgrade': return g.upgrade(pid, c.id);
+    case 'retreat': return g.retreat(pid, c.id);
     case 'trade': return g.marketTrade(pid, c.res, c.qty);
     case 'request': return g.requestAlliance(pid, c.other);
     case 'respond': return g.respondAlliance(pid, c.other, c.accept);
@@ -80,12 +81,18 @@ export function fingerprint(g: Game): number {
   const mix = (n: number) => { hash = Math.imul(hash ^ n, 16777619); };
   for (const owner of g.owner) mix(owner);
   for (const p of g.players) if (p) {
-    for (const n of [p.troops, p.credits, p.metal, p.uranium, p.policyUntil]) mix(Math.round(n * 100));
+    for (const n of [p.troops, p.maxTroops, p.credits, p.metal, p.uranium, p.policyUntil]) mix(Math.round(n * 100));
     mix(Object.keys(POLICIES).indexOf(p.policy));
     mix(Number(p.reserveUsed));
   }
   for (const s of g.structures) {
     mix(s.id); mix(s.tile); mix(s.level); mix(Math.round((s.upgrade ?? s.progress) * 100));
+  }
+  for (const a of g.attacks) {
+    mix(a.id); mix(a.attacker); mix(a.target); mix(a.front ?? -1); mix(Math.round(a.troops * 100));
+  }
+  for (const b of g.boats) {
+    mix(b.id); mix(b.owner); mix(b.target); mix(Math.round(b.pos * 100)); mix(Math.round(b.troops * 100));
   }
   mix(g.heldTicks); mix(g.winner);
   return hash;

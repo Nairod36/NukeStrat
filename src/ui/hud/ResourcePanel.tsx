@@ -1,3 +1,5 @@
+import { fmt } from '../../render/labels';
+import { Operations } from './Operations';
 import { Strategy } from './Strategy';
 import { memo, useState } from 'react';
 import { useUi } from './context';
@@ -64,13 +66,17 @@ function Troops() {
   return (
     <>
       <div className="res-row">
-        <span className="lbl">Troupes</span>
+        <span className="lbl">Effectif</span>
         <span>
           <b>{r.troops}</b> / {r.maxTroops} <span className="inc">+{r.regen}/s</span>
         </span>
       </div>
       <div className="bar">
         <div style={{ width: `${r.troopsPct}%` }} />
+      </div>
+      <div className="force-split">
+        <span>Disponibles <b>{fmt(r.available)}</b></span>
+        <span>Engagées <b>{r.deployed}</b></span>
       </div>
     </>
   );
@@ -108,34 +114,16 @@ function Territory() {
   );
 }
 
-function Attacks() {
-  const attacks = useUi((s) => s.res.attacks);
-  if (!attacks.length) return null;
-  return (
-    <>
-      <div className="bar thin" />
-      {attacks.map((a, i) => (
-        <div className="res-row" key={i}>
-          <span style={{ color: a.out ? '#7ee787' : '#ff7b72' }}>
-            {a.out ? '⚔ →' : '⚠ ←'} {a.name}
-          </span>
-          <span>{a.troops}</span>
-        </div>
-      ))}
-    </>
-  );
-}
-
-export const ResourcePanel = memo(function ResourcePanel() {
+export const ResourcePanel = memo(function ResourcePanel({ closeDrawer }: { closeDrawer: () => void }) {
   return (
     <div id="res" className="panel">
       <div className="panel-title">Votre nation</div>
       <Troops />
+      <Operations closeDrawer={closeDrawer} />
       <Credits />
       <Stocks />
       <Territory />
       <Strategy />
-      <Attacks />
     </div>
   );
 });

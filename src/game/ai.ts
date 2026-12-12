@@ -24,7 +24,7 @@ export function botThink(g: Game, p: Player): void {
   if (g.phase !== 'play') return;
 
   const pressed = g.attacks.some((a) => a.target === p.id);
-  if (g.canRecover(p)) g.recover(p.id, pressed && p.troops < p.maxTroops * 0.7 ? 'people' : 'funds');
+  if (g.canRecover(p)) g.recover(p.id, pressed && g.totalTroops(p.id) < p.maxTroops * 0.7 ? 'people' : 'funds');
   if (g.tick >= p.policyUntil) {
     const policy = pressed ? 'rally' : p.metal < 80 || g.structuresOf(p.id).some((s) => s.progress < 1) ? 'industry' : 'growth';
     if (policy !== p.policy) g.changePolicy(p.id, policy);
