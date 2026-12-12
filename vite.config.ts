@@ -1,12 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { multiplayer } from './scripts/simulation';
 import { defineConfig } from 'vite';
 import { attachRooms } from './scripts/rooms';
 
-const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
-const release = { version, builtAt: new Date().toISOString() };
+const release = { ...multiplayer, builtAt: new Date().toISOString() };
 
 export default defineConfig(({ isSsrBuild }) => isSsrBuild ? {
   // Livrer le serveur de salons de la même révision, sans dépendre de tsx sur le VPS.
+  define: { __MULTIPLAYER__: JSON.stringify(multiplayer) },
   ssr: { noExternal: ['ws'] },
   build: {
     outDir: 'dist-server',

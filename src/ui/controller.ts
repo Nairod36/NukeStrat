@@ -1,6 +1,7 @@
 import { sound } from './audio';
 import type { Session } from './App';
-import { advance, execute, fingerprint } from '../net/protocol';
+import { Lockstep } from '../net/lockstep';
+import { execute, fingerprint } from '../net/protocol';
 import type { Command, Message } from '../net/protocol';
 import { BENEFIT, CITY_RANKS, cityCapacity, cityIncome, maxLevel, upgradeCost } from '../game/upgrades';
 import { flushSync } from 'react-dom';
@@ -634,28 +635,36 @@ export class GameController {
   }
 
   private connect(ws: WebSocket): void {
+    const sync = new Lockstep(this.game);
     let failed = false;
     const stop = (reason: string) => {
-      if (failed || this.disposed || this.game.phase === 'ended') return;
+      if (failed || this.disposed) return;
       failed = true;
       this.set({ connection: reason });
       ws.close();
     };
-    ws.onclose = () => stop('Connexion perdue. L’IA reprend votre nation.');
+    ws.onclose = () => {
+      if (this.game.phase !== 'ended') stop('Connexion perdue. L’IA reprend votre nation.');
+    };
     ws.onmessage = ({ data }) => {
       const msg: Message = JSON.parse(data);
       if (msg.kind === 'error') return stop(msg.reason);
       if (failed || msg.kind !== 'frame') return;
       const g = this.game;
-      if (msg.tick !== g.tick + 1) return stop('Synchronisation interrompue.');
-      advance(g, msg, (r) => this.pending.shift()?.(r));
+      const result = sync.receive(msg, (r) => this.pending.shift()?.(r));
+      if (result === 'gap') return stop('Synchronisation interrompue au tour ' + msg.tick + '.');
+      if (result === 'diverged') return stop('Désynchronisation au tour ' + msg.tick + '. Actualisez le jeu avant de relancer une partie.');
+      if (result === 'recovered') {
+        this.renderer.resync();
+        this.routeTile = -1;
+        this.toast('Partie resynchronisée', true);
+      }
       this.acc = 0;
-      if (msg.hash !== undefined && msg.hash !== fingerprint(g)) return stop('Désynchronisation de la partie.');
       if (this.store.get().connection) this.set({ connection: '' });
       this.drainEvents();
-      if (msg.orders.length || g.phase === 'ended') this.refresh();
+      if (msg.orders.length || result === 'recovered' || g.phase === 'ended') this.refresh();
     };
-    if (ws.readyState === WebSocket.OPEN) ws.send('{"kind":"ready"}');
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ kind: 'ready', hash: fingerprint(this.game) }));
     else stop('Connexion au salon perdue.');
   }
 

@@ -7,6 +7,7 @@ import type { GameOptions } from '../src/game/game';
 import { advance, fingerprint, ROOM_CAPACITY, validCommand } from '../src/net/protocol';
 import type { Directory, Frame, Message, Order, RoomSettings } from '../src/net/protocol';
 import { isDifficulty, isMapType, isSize, sizeDims } from '../src/ui/options';
+import { multiplayer } from './simulation';
 
 interface Peer {
   ws: WebSocket;
@@ -22,6 +23,7 @@ interface Room {
   seed: number;
   peers: Peer[];
   game?: Game;
+  initialHash?: number;
   orders: Order[];
   left: number[];
   deadline: number;
@@ -36,7 +38,7 @@ function lobby(room: Room) {
   const names = room.peers.map((p) => p.name);
   const colors = room.peers.map((p) => p.color);
   room.peers.forEach((p, i) => send(p, {
-    kind: 'lobby', ...room.settings, code: room.code, public: room.public, seed: room.seed,
+    kind: 'lobby', ...multiplayer, ...room.settings, code: room.code, public: room.public, seed: room.seed,
     names, colors, seat: i, host: i === 0,
   }));
 }
@@ -46,10 +48,11 @@ function start(room: Room) {
   const { size, ...settings } = room.settings;
   const opts: GameOptions = { ...sizeDims(size), ...settings, seed: room.seed, seats, playerName: seats[0].name };
   room.game = new Game(opts);
+  room.initialHash = fingerprint(room.game);
   room.deadline = Date.now() + 60_000;
   room.peers.forEach((p, i) => {
     p.id = i + 1;
-    send(p, { kind: 'start', opts, pid: p.id });
+    send(p, { kind: 'start', ...multiplayer, opts, pid: p.id });
   });
 }
 
@@ -76,7 +79,7 @@ export function attachRooms(server: HttpServer) {
       if (!room.public || room.game || !room.peers.length || Date.now() > room.deadline) continue;
       list.push({ ...room.settings, code: room.code, host: room.peers[0].name, players: room.peers.length });
     }
-    return { kind: 'rooms', rooms: list.reverse() };
+    return { kind: 'rooms', ...multiplayer, rooms: list.reverse() };
   }
   function publish() {
     if (!viewers.size) return;
@@ -133,6 +136,9 @@ export function attachRooms(server: HttpServer) {
           return;
         }
         viewers.delete(peer);
+        if (m.simulation !== multiplayer.simulation) {
+          return reject('Version du jeu incompatible avec le serveur v' + multiplayer.version + '. Actualisez le site avant de rejoindre un salon.');
+        }
         if (typeof m.name !== 'string' || !m.name.trim()) return reject('Choisissez un nom de nation');
         peer.name = m.name.trim().slice(0, 20);
         if (m.kind === 'create') {
@@ -166,6 +172,9 @@ export function attachRooms(server: HttpServer) {
           if (room.public) publish();
         }
       } else if (m.kind === 'ready') {
+        if (peer.ready) return;
+        // Aucun tick ne part avant que chaque navigateur ait généré la même carte.
+        if (m.hash !== room.initialHash) return reject('La carte diffère de celle du serveur. Actualisez le site et relancez une partie.');
         peer.ready = true;
       } else if (peer.ready && room.game.phase !== 'ended') {
         if (!validCommand(m, room.game) || room.orders.filter((o) => o.pid === peer.id).length >= 5) return reject('Commande invalide ou trop fréquente');

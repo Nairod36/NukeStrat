@@ -297,6 +297,14 @@ export class Renderer implements RendererApi {
   }
 
   // ───────────── événements relayés ─────────────
+  resync(): void {
+    this.territory.invalidate();
+    this.scarVersion = -1;
+    this.structLen = -1;
+    this.clearedStructs.clear();
+    this.seaPreview = null;
+  }
+
   clearImpactTrees(x: number, y: number, radius: number): void {
     this.trees.clear(x + 0.5, y + 0.5, radius);
   }

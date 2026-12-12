@@ -64,7 +64,10 @@ export function Directory({ directory, join, busy, create, children }: {
           <p>Invitez vos amis ou ouvrez le premier salon.</p>
           <button className="first-room" onClick={create} disabled={busy}><Icon name="plus" size={16}/> Créer un salon public</button></> :
           status === 'loading' ? <strong>Recherche de salons…</strong> :
-          <><strong>{status === 'incompatible' ? 'Serveur de salons à mettre à jour' : 'Serveur de salons indisponible'}</strong>
+          status === 'incompatible' ? <><strong>Versions incompatibles</strong>
+            <p>Actualisez le jeu. Si le problème persiste, le serveur de salons doit être mis à jour.</p>
+            <button onClick={() => location.reload()}>Actualiser le jeu</button></> :
+          <><strong>Serveur de salons indisponible</strong>
             <p>Le mode solo reste disponible.</p>
             <button onClick={refresh} disabled={busy}>Réessayer</button></>}
       </div>

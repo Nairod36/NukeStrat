@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { PLAYER_COLORS } from '../game/constants';
 import { ROOM_CAPACITY } from '../net/protocol';
 import type { GameOptions } from '../game/game';
-import type { Lobby, Message, PublicRoom, RoomSettings } from '../net/protocol';
+import type { Lobby, Message, Multiplayer, PublicRoom, RoomSettings } from '../net/protocol';
 import type { Session } from './App';
 import { isDifficulty, isMapType, isSize, NAME_KEY, store } from './options';
+
+declare const __RELEASE__: Multiplayer;
 
 export function invitationLink(href: string, code: string) {
   const url = new URL(href);
@@ -19,7 +21,7 @@ export function roomCode(value: string) {
   return /^[A-Z0-9]{6}$/.test(code) ? code : '';
 }
 
-const incompatible = 'Cette version du serveur ne prend pas en charge les salons actuels. Une mise à jour du serveur est nécessaire.';
+const incompatible = 'Le site et le serveur utilisent des règles différentes. Actualisez le site. Si le problème persiste, le serveur de salons doit être mis à jour.';
 const unavailable = 'Le serveur de salons est inaccessible. Vérifiez votre connexion ou réessayez plus tard.';
 
 function validSettings(r: RoomSettings) {
@@ -27,13 +29,14 @@ function validSettings(r: RoomSettings) {
     && Number.isInteger(r.bots) && r.bots >= 0 && r.bots <= 6;
 }
 
-// Les anciens serveurs envoient uniquement code, noms, hôte et nombre d’IA.
-// Refuser ces réponses avant que React ne lise une couleur ou une carte absente.
-export function readRoomMessage(data: unknown): Message | null {
+// Un annuaire lisible ne suffit pas. Les commandes et la simulation doivent aussi correspondre.
+export function readRoomMessage(data: unknown, simulation: string): Message | null {
   if (typeof data !== 'string') return null;
   let m: Message;
   try { m = JSON.parse(data); } catch { return null; }
   if (!m || typeof m !== 'object') return null;
+  if (m.kind === 'error') return typeof m.reason === 'string' ? m : null;
+  if (m.kind === 'frame' || !simulation || m.simulation !== simulation || typeof m.version !== 'string') return null;
   switch (m.kind) {
     case 'rooms':
       return Array.isArray(m.rooms) && m.rooms.every((r) => validSettings(r)
@@ -48,8 +51,8 @@ export function readRoomMessage(data: unknown): Message | null {
         && m.colors.every((color) => Number.isInteger(color) && !!PLAYER_COLORS[color])
         && Number.isInteger(m.seat) && m.seat >= 0 && m.seat < m.names.length
         && m.host === (m.seat === 0) ? m : null;
-    case 'error': return typeof m.reason === 'string' ? m : null;
-    case 'start': return m.opts && Number.isInteger(m.pid) ? m : null;
+    case 'start':
+      return Array.isArray(m.opts?.seats) && Number.isInteger(m.pid) && m.pid > 0 && m.pid <= m.opts.seats.length ? m : null;
     default: return null;
   }
 }
@@ -83,7 +86,7 @@ export function useDirectory(active: boolean) {
     let timer = window.setTimeout(() => ws.close(), 8000);
     ws.onopen = () => ws.send(JSON.stringify({ kind: 'watch' }));
     ws.onmessage = ({ data }) => {
-      const msg = readRoomMessage(data);
+      const msg = readRoomMessage(data, __RELEASE__.simulation);
       if (msg?.kind !== 'rooms') {
         outdated = true;
         ws.close();
@@ -139,31 +142,29 @@ export function useRoom(name: string, color: number, onStart: (opts: GameOptions
     const ws = connect();
     if (!ws) return leave(unavailable);
     socket.current = ws;
-    // Vérifier l’annuaire sur la même connexion avant de créer un salon public.
-    // Un ancien serveur ignorerait la visibilité et créerait un salon privé.
-    let checking = request.kind === 'create' && request.public;
+    // Vérifier sur la connexion qui va jouer, y compris pour un lien direct et un salon privé.
+    let checking = true;
     let admitted = false;
-    const sendRequest = () => ws.send(JSON.stringify({ ...request, name: playerName, color }));
+    const sendRequest = () => ws.send(JSON.stringify({ ...request, name: playerName, color, simulation: __RELEASE__.simulation }));
     timeout.current = window.setTimeout(() => leave('Aucune réponse du serveur de salons.'), 12000);
     ws.onopen = () => {
       if (socket.current !== ws) return;
-      if (checking) ws.send(JSON.stringify({ kind: 'watch' }));
-      else sendRequest();
+      ws.send(JSON.stringify({ kind: 'watch' }));
     };
     ws.onclose = () => {
       if (socket.current === ws) leave(admitted ? 'Connexion perdue ou salon fermé. Réessayez ou jouez en solo.' : unavailable);
     };
     ws.onmessage = ({ data }) => {
       if (socket.current !== ws) return;
-      const msg = readRoomMessage(data);
+      const msg = readRoomMessage(data, __RELEASE__.simulation);
       if (!msg) return leave(incompatible);
+      if (msg.kind === 'error') return leave(msg.reason);
       if (checking) {
         if (msg.kind !== 'rooms') return leave(incompatible);
         checking = false;
         sendRequest();
         return;
       }
-      if (msg.kind === 'error') return leave(msg.reason);
       if (msg.kind === 'lobby') {
         if (request.kind === 'create' ? msg.public !== request.public : msg.code !== request.code) return leave(incompatible);
         admitted = true;

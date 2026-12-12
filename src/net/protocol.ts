@@ -23,13 +23,14 @@ export type Frame = { kind: 'frame'; tick: number; orders: Order[]; left: number
 export const ROOM_CAPACITY = 4;
 export type RoomSettings = { size: MapSize; mapType: MapType; difficulty: Difficulty; bots: number };
 export type PublicRoom = RoomSettings & { code: string; host: string; players: number };
-export type Lobby = RoomSettings & {
+export type Multiplayer = { version: string; simulation: string };
+export type Lobby = RoomSettings & Multiplayer & {
   kind: 'lobby'; code: string; public: boolean; seed: number;
   names: string[]; colors: number[]; seat: number; host: boolean;
 };
-export type Directory = { kind: 'rooms'; rooms: PublicRoom[] };
+export type Directory = Multiplayer & { kind: 'rooms'; rooms: PublicRoom[] };
 export type Message = Directory | Lobby | Frame | { kind: 'error'; reason: string } |
-  { kind: 'start'; opts: GameOptions; pid: number };
+  (Multiplayer & { kind: 'start'; opts: GameOptions; pid: number });
 
 // Validation de la forme à la frontière réseau. La simulation vérifie ensuite coûts, phase et propriété.
 export function validCommand(data: unknown, g: Game): data is Command {
@@ -95,9 +96,12 @@ export function advance(g: Game, frame: Frame, onLocal?: (result: ReturnType<typ
 export function fingerprint(g: Game): number {
   let hash = g.tick;
   const mix = (n: number) => { hash = Math.imul(hash ^ n, 16777619); };
-  for (let i = 0; i < g.N; i++) mix(g.owner[i] | (g.map.terrain[i] << 8));
+  mix(g.spawnTicks);
+  mix(g.rng.state);
+  for (let i = 0; i < g.N; i++) mix(g.owner[i] | (g.map.terrain[i] << 8) | (g.map.surfRes[i] << 16));
   for (const p of g.players) if (p) {
     for (const n of [p.troops, p.maxTroops, p.credits, p.metal, p.uranium, p.forests]) mix(Math.round(n * 100));
+    mix(p.spawnTile); mix(Number(p.spawned)); mix(Number(p.isBot));
     mix(Number(p.reserveUsed));
     mix(Number(p.logging)); mix(p.wood); mix(p.rushUntil);
   }

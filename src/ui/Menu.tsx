@@ -97,7 +97,7 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
   const color = css(PLAYER_COLORS[st.colorIndex]);
   const map = MAP_TYPES.find(m => m.type === st.mapType)!;
   const size = MAP_SIZES[st.size];
-  const canConnect = !busy && location.protocol !== 'file:';
+  const canConnect = !busy && status !== 'incompatible' && location.protocol !== 'file:';
   const create = () => { setMode('create'); setError(''); };
   const identity = <div className="identity">
     <div className="name-row">
@@ -136,7 +136,7 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
             <Icon name={icon}/>{label}</button>)}
         </nav>
         <div className={'server-status ' + status} role="status">
-          {status === 'online' ? 'En ligne' : status === 'loading' ? 'Connexion…' : 'Hors ligne'}
+          {status === 'online' ? 'En ligne' : status === 'loading' ? 'Connexion…' : status === 'incompatible' ? 'Incompatible' : 'Hors ligne'}
         </div>
         <SoundControl />
       </div>
@@ -234,7 +234,7 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
         </div>
         <div className="setup-foot">
           <span>{map.name} · {size.name} · {bots} IA</span>
-          <button id="btn-play" className="primary big" onClick={play}>
+          <button id="btn-play" className="primary big" disabled={online && !canConnect} onClick={play}>
             {online ? isPublic ? 'Créer le salon public' : 'Créer le salon privé' : 'Lancer la partie'} <Icon name="arrow"/>
           </button>
         </div>

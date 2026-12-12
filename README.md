@@ -33,17 +33,20 @@ L’accueil affiche les salons publics en temps réel. Choisissez le nom et la c
 
 À partir de deux joueurs, l’hôte peut lancer la partie. Le salon accepte quatre humains au maximum. Chaque joueur dispose de 20 secondes pour choisir son départ. Le menu et l’aide ne suspendent pas la partie.
 
-Le serveur attribue les nations et ordonne les commandes à 10 ticks par seconde. Chaque client rejoue la même simulation et compare son empreinte à celle du serveur toutes les cinq secondes. En cas de divergence, il arrête la partie locale. Les salons sont en mémoire et une IA remplace les joueurs déconnectés. Cette version ne propose ni reconnexion en cours de partie, ni sauvegarde des salons.
+Avant de créer ou de rejoindre un salon, y compris par invitation, le navigateur et le serveur comparent une signature calculée à partir du code de la simulation et du protocole réseau. Chaque navigateur confirme aussi l’empreinte de sa carte initiale avant le premier tour. En cas d’incompatibilité, actualisez la page. Si le message persiste, vérifiez la version du serveur de salons.
+
+Le serveur attribue les nations et ordonne les commandes à 10 tours par seconde. Toutes les cinq secondes, chaque navigateur compare l’empreinte de sa partie à celle du serveur. Pendant la première minute, le navigateur peut reconstruire la partie une fois à partir de la graine, des commandes et des départs reçus. Il ne valide la reprise que si l’empreinte correspond. Si l’écart persiste, si une trame manque ou si la reprise est épuisée, la partie s’arrête sur ce navigateur et une IA reprend sa nation. Les salons restent en mémoire, sans sauvegarde ni reconnexion en cours de partie.
 
 ### Hébergement
 
 Avec Node 24, `npm run dev` et `npm run preview` intègrent les salons. Pour un essai à deux sur la même machine, ouvrez deux onglets. Pour un essai sur le réseau local de confiance, lancez `npm run dev -- --host 0.0.0.0` et ouvrez l’adresse réseau indiquée par Vite.
 
-En production, le solo fonctionne avec `dist/` seul. Pour les salons, publiez **le site et le serveur de la même compilation**. Une ancienne version du serveur peut accepter une création sans publier le salon et renvoyer une liste de joueurs sans couleurs. Le menu signale alors que le serveur doit être mis à jour.
+En production, le solo fonctionne avec `dist/` seul. Pour les salons, publiez **le site et le serveur de la même compilation**. Un ancien processus peut continuer à appliquer les règles précédentes même après le remplacement du fichier sur disque.
 
 1. Exécutez `npm ci` puis `npm run build`. Copiez `dist-server/` hors de la racine web. Ce dossier contient le serveur et les licences de ses dépendances.
 2. Faites exécuter `node /chemin/vers/dist-server/server.mjs` par votre service Node 24. Avec un service qui utilise déjà `npm run server`, vous pouvez aussi mettre à jour le dépôt et ses dépendances de développement. Dans les deux cas, **redémarrez le service** après la mise à jour. Attendez la fin des parties en cours car le redémarrage ferme les salons en mémoire.
-3. Publiez le contenu de `dist/` dans la racine du site. Ouvrez deux fenêtres, créez un salon public dans la première et rejoignez-le depuis la seconde.
+3. Dans le dépôt, exécutez `npm run check:server` avec le même `PORT` que le service. Cette commande compare le fichier `dist/version.json` au serveur local en cours d’exécution, sans ouvrir de salon. Elle renvoie un code non nul si le serveur est incompatible ou inaccessible.
+4. Publiez le contenu de `dist/` dans la racine du site. Pour vérifier le répertoire publié, utilisez `npm run check:server -- /chemin/du/site`. Actualisez les onglets déjà ouverts, puis testez le placement avec deux fenêtres.
 
 Le serveur écoute sur `127.0.0.1:8787` par défaut, modifiable via `PORT`. Dans le bloc HTTPS de nginx, ajoutez cette route WebSocket si elle manque puis validez la configuration avant de la recharger.
 

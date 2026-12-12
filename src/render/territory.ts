@@ -50,6 +50,14 @@ export class TerritoryTexture {
     return this.ally[id] === 1;
   }
 
+  invalidate(): void {
+    this.advance.clear();
+    this.uploaded = false;
+    this.lastTick = this.game.tick;
+    this.diploSeen = -1;
+    this.full = true;
+  }
+
   private syncDiplomacy(): void {
     const g = this.game;
     if (g.diploVersion === this.diploSeen && this.ally.length === g.players.length) return;
