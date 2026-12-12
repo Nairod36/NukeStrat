@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 import './ui/hud.css';
 import './ui/design.css';
+import './ui/menu.css';
 import { App } from './ui/App';
 import { restartOptions, urlOptions } from './ui/options';
 

@@ -1,6 +1,6 @@
 # ☢ NukeStrat
 
-Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou partagez un salon privé avec trois autres joueurs. Gagnez par conquête ou en gardant la majorité des relais.
+Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoignez un salon public ou privé avec trois autres joueurs. Gagnez par conquête ou en gardant la majorité des relais.
 
 Le menu permet de faire tourner les neuf maquettes Three.js et de comparer leurs trois niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
@@ -19,7 +19,11 @@ Le menu propose trois types de carte (continents, continent et îles, archipel),
 
 ## Multijoueur
 
-Dans **Multijoueur**, l’hôte choisit la carte, la graine et de zéro à six IA, puis crée un salon. Les invités saisissent le code à six caractères dans le même menu. À partir de deux joueurs, l’hôte peut lancer la partie. Le salon accepte quatre humains au maximum. Chaque joueur dispose de 20 secondes pour choisir son départ. Le menu et l’aide ne suspendent pas la partie.
+L’accueil affiche les salons publics en temps réel. Choisissez le nom et la couleur de votre nation, puis cliquez sur **Rejoindre**. Les salons complets restent visibles jusqu’au lancement. **Jouer en solo** fonctionne aussi sans serveur de salons.
+
+**Créer un salon** propose une visibilité publique par défaut. Sélectionnez **Privé** pour jouer uniquement sur invitation. L’hôte choisit la carte, sa taille, la graine et de zéro à six IA. Dans la salle d’attente, cliquez sur le code pour le copier ou sur **Copier le lien** pour partager une invitation directe. Ouvrir ce lien rejoint le salon avec la nation mémorisée. Tout détenteur du code ou du lien peut entrer tant qu’il reste une place. Les salons sans joueur sont fermés et les invitations expirent au lancement ou après quinze minutes d’attente.
+
+À partir de deux joueurs, l’hôte peut lancer la partie. Le salon accepte quatre humains au maximum. Chaque joueur dispose de 20 secondes pour choisir son départ. Le menu et l’aide ne suspendent pas la partie.
 
 Le serveur attribue les nations et ordonne les commandes à 10 ticks par seconde. Chaque client rejoue la même simulation et compare son empreinte à celle du serveur toutes les cinq secondes. En cas de divergence, il arrête la partie locale. Les salons sont en mémoire et une IA remplace les joueurs déconnectés. Cette version ne propose ni reconnexion en cours de partie, ni sauvegarde des salons.
 
