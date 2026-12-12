@@ -1,5 +1,5 @@
 import {
-  BOAT_SPEED, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, BUILDING_TYPES, MARKET, MARKET_MAX_QTY, MARKET_RES, NUKE_TYPES, TPS, nukeCost,
+  BOAT_SPEED, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, BUILDING_TYPES, MARKET, MARKET_MAX_QTY, MARKET_RES, NUKES, NUKE_TYPES, TPS, nukeCost,
 } from '../game/constants';
 import type { MarketRes } from '../game/constants';
 import type { Game } from '../game/game';
@@ -105,12 +105,23 @@ export function buildRes(g: Game): ResSlice {
 export function buildTop(g: Game): TopSlice {
   const me = g.human.id;
   const secs = Math.floor(g.tick / TPS);
+  let onMe = 0;
+  let threat: TopSlice['threat'] = null;
+  for (const m of g.phase === 'play' ? g.missiles : []) {
+    const tile = m.ty * g.w + m.tx;
+    if (m.owner === me || (m.target ?? g.owner[tile]) !== me) continue;
+    onMe++;
+    const seconds = Math.max(1, Math.ceil((m.dist - m.traveled) / NUKES[m.type].speed));
+    if (!threat || seconds < threat.seconds) {
+      threat = { tile, seconds, type: m.type, source: g.players[m.owner]?.name ?? 'Inconnu' };
+    }
+  }
   return {
     time: `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`,
     winterPct: Math.round(Math.min(100, (g.winter * 3.5) / 0.7)),
     winterLabel: Math.round(Math.min(70, g.winter * 3.5)),
     missiles: g.missiles.length,
-    onMe: g.missiles.filter((m) => g.owner[m.ty * g.w + m.tx] === me && m.owner !== me).length,
+    onMe, threat,
   };
 }
 

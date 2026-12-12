@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { Terrain } from '../game/constants';
+import { Terrain, TPS } from '../game/constants';
 import type { Game } from '../game/game';
 
 /**
  * Texture des territoires, w×h RGBA8, une tuile par texel (lecture exacte par texelFetch) :
  *  R = propriétaire, G = bits (1 nord, 2 sud, 4 ouest, 8 est : voisin terrestre d'un autre propriétaire ; 16 allié ; 32 vous),
- *  B = radiation (0..255 pour 0..1), A = 255.
+ *  B = radiation (0..255 pour 0..1), A = éclat temporaire du front (0..255).
  * Mise à jour partielle : seules les tuiles du `dirtyList` (et leurs voisines) sont recalculées, et seul
  * le rectangle englobant est envoyé au GPU.
  */
@@ -18,6 +18,8 @@ export class TerritoryTexture {
   private diploSeen = -1;
   private uploaded = false;
   private full = true;
+  private advance = new Map<number, number>();
+  private lastTick = -1;
 
   constructor(private game: Game) {
     const { w, h } = game;
@@ -79,7 +81,8 @@ export class TerritoryTexture {
     d[i * 4] = o;
     d[i * 4 + 1] = bits;
     d[i * 4 + 2] = r > 0 ? Math.min(255, Math.round(r * 255)) : 0;
-    d[i * 4 + 3] = 255;
+    const at = this.advance.get(i);
+    d[i * 4 + 3] = o && at !== undefined ? Math.round(255 * Math.max(0, 1 - (g.tick - at) / (TPS * 1.8))) : 0;
   }
 
   /** Recalcule les tuiles modifiées ; à appeler avant le rendu. `gl` sert à l'envoi partiel. */
@@ -88,6 +91,20 @@ export class TerritoryTexture {
     const { w, h, N } = g;
     this.syncDiplomacy();
     const dirty = g.dirtyList;
+    // Le sillage suit les cases réellement conquises, même sur deux fronts disjoints.
+    if (this.uploaded && g.phase === 'play') {
+      for (const i of dirty) {
+        if (g.owner[i] && g.owner[i] !== this.data[i * 4]) this.advance.set(i, g.tick);
+        if (!g.owner[i]) this.advance.delete(i);
+      }
+    }
+    if (this.lastTick !== g.tick) {
+      this.lastTick = g.tick;
+      for (const [i, at] of this.advance) {
+        if (!g.dirtyFlag[i]) { g.dirtyFlag[i] = 1; dirty.push(i); }
+        if (g.tick - at >= TPS * 1.8) this.advance.delete(i);
+      }
+    }
     let x0 = w;
     let x1 = -1;
     let y0 = h;

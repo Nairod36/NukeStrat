@@ -218,6 +218,44 @@ export function generateMap(w: number, h: number, seed: number, type: MapType = 
     }
   }
 
+  // Altitude normalisée pour le rendu. Le calcul des côtes reste réutilisable en partie.
+  for (let i = 0; i < N; i++) {
+    elev[i] = terrain[i] >= Terrain.Plains
+      ? Math.max(0.001, (elev[i] - sea) / (maxE - sea))
+      : Math.min(-0.001, (elev[i] - sea) / (sea - minE));
+  }
+
+  // Ressources : seuils par quantiles sur les terres.
+  const landIdx: number[] = [];
+  for (let i = 0; i < N; i++) if (terrain[i] >= Terrain.Plains) landIdx.push(i);
+  const mVals = new Float32Array(landIdx.length);
+  const uVals = new Float32Array(landIdx.length);
+  const oVals = new Float32Array(landIdx.length);
+  landIdx.forEach((i, k) => {
+    const x = i % w;
+    const y = (i / w) | 0;
+    const t = terrain[i];
+    const rugged = t === Terrain.Hills || t === Terrain.Mountains;
+    mVals[k] = metalN.fbm(x / 9, y / 9, 3) + (rugged ? 0.08 : 0);
+    uVals[k] = uraN.fbm(x / 8, y / 8, 3) + (t === Terrain.Desert || t === Terrain.Mountains ? 0.07 : 0);
+    // Pétrole : bassins des déserts et des plaines, jamais en montagne.
+    oVals[k] = oilN.fbm(x / 11, y / 11, 3) + (t === Terrain.Desert ? 0.1 : t === Terrain.Plains ? 0.03 : t === Terrain.Mountains ? -0.3 : 0);
+  });
+  const mT = quantile(mVals, 0.955);
+  const uT = quantile(uVals, 0.985);
+  const oT = quantile(oVals, 0.982);
+  const surfRes = new Uint8Array(N);
+  landIdx.forEach((i, k) => {
+    if (uVals[k] > uT) surfRes[i] = Res.Uranium;
+    else if (mVals[k] > mT) surfRes[i] = Res.Metal;
+    else if (oVals[k] > oT) surfRes[i] = Res.Oil;
+  });
+
+  return { w, h, terrain, shade, surfRes, elev, ...landRegions(w, h, terrain), type };
+}
+
+export function landRegions(w: number, h: number, terrain: Uint8Array) {
+  const N = w * h;
   // Composantes connexes : chaque masse terrestre reçoit un identifiant.
   const comp = new Int32Array(N).fill(-1);
   const sizes: number[] = [];
@@ -261,35 +299,6 @@ export function generateMap(w: number, h: number, seed: number, type: MapType = 
     if ((x > 0 && other(i - 1)) || (x < w - 1 && other(i + 1)) || (y > 0 && other(i - w)) || (y < h - 1 && other(i + w))) {
       coast[i] = land ? 1 : 2;
     }
-    // Altitude normalisée pour le rendu (relief, profondeur).
-    elev[i] = land ? Math.max(0.001, (elev[i] - sea) / (maxE - sea)) : Math.min(-0.001, (elev[i] - sea) / (sea - minE));
   }
-
-  // Ressources : seuils par quantiles sur les terres.
-  const landIdx: number[] = [];
-  for (let i = 0; i < N; i++) if (terrain[i] >= Terrain.Plains) landIdx.push(i);
-  const mVals = new Float32Array(landIdx.length);
-  const uVals = new Float32Array(landIdx.length);
-  const oVals = new Float32Array(landIdx.length);
-  landIdx.forEach((i, k) => {
-    const x = i % w;
-    const y = (i / w) | 0;
-    const t = terrain[i];
-    const rugged = t === Terrain.Hills || t === Terrain.Mountains;
-    mVals[k] = metalN.fbm(x / 9, y / 9, 3) + (rugged ? 0.08 : 0);
-    uVals[k] = uraN.fbm(x / 8, y / 8, 3) + (t === Terrain.Desert || t === Terrain.Mountains ? 0.07 : 0);
-    // Pétrole : bassins des déserts et des plaines, jamais en montagne.
-    oVals[k] = oilN.fbm(x / 11, y / 11, 3) + (t === Terrain.Desert ? 0.1 : t === Terrain.Plains ? 0.03 : t === Terrain.Mountains ? -0.3 : 0);
-  });
-  const mT = quantile(mVals, 0.955);
-  const uT = quantile(uVals, 0.985);
-  const oT = quantile(oVals, 0.982);
-  const surfRes = new Uint8Array(N);
-  landIdx.forEach((i, k) => {
-    if (uVals[k] > uT) surfRes[i] = Res.Uranium;
-    else if (mVals[k] > mT) surfRes[i] = Res.Metal;
-    else if (oVals[k] > oT) surfRes[i] = Res.Oil;
-  });
-
-  return { w, h, terrain, shade, surfRes, elev, landmass: comp, landmassSize: sizes, coast, spawnable, landTiles, type };
+  return { landmass: comp, landmassSize: sizes, coast, spawnable, landTiles };
 }

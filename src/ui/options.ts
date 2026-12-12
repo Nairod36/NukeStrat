@@ -69,7 +69,7 @@ export interface Settings {
   difficulty: Difficulty;
 }
 
-export const DEFAULTS: Settings = { colorIndex: 0, mapType: 'mixed', size: 'medium', bots: DEFAULT_BOTS, difficulty: 'normal' };
+export const DEFAULTS: Settings = { colorIndex: 0, mapType: 'mixed', size: 'large', bots: DEFAULT_BOTS, difficulty: 'normal' };
 
 export function loadSettings(): Settings {
   try {
@@ -123,7 +123,7 @@ export function urlOptions(): { opts: GameOptions; dev: DevOptions } | null {
   const q = new URLSearchParams(location.search);
   if (q.get('auto') !== '1') return null;
   const sizeParam = q.get('size');
-  const size: SizeKey = isSize(sizeParam) ? sizeParam : 'medium';
+  const size: SizeKey = isSize(sizeParam) ? sizeParam : DEFAULTS.size;
   const map = q.get('map');
   const diff = q.get('diff');
   const seed = q.get('seed');

@@ -9,13 +9,13 @@
  * Les événements du jeu (explosion, shot, income…) donnent des tuiles entières : le rendu ajoute 0.5.
  */
 import type * as THREE from 'three';
-import type { BuildingType, NukeType } from '../game/constants';
+import type { Arc, BuildingType, NukeType } from '../game/constants';
 import type { Game } from '../game/game';
 
 export type Preview =
   | { kind: 'none' }
   | { kind: 'build'; tile: number; radius: number; ok: boolean; type: BuildingType }
-  | { kind: 'nuke'; tile: number; radius: number; ok: boolean };
+  | { kind: 'nuke'; tile: number; radius: number; ok: boolean; arc: Arc; type: NukeType; count: number };
 
 export interface Insets {
   top: number;
@@ -46,6 +46,8 @@ export interface RendererApi {
   /** Libère les ressources GPU et les écouteurs (démontage du composant React). */
   dispose(): void;
 
+  /** Limites au sol de la partie visible de la carte, hors des panneaux. */
+  viewport(): { x: number; z: number }[];
   /** Centre d’une tuile en pixels CSS pour les repères du HUD. */
   tileToScreen(tile: number): { x: number; y: number } | null;
   /** Tuile sous le point écran (pixels CSS), −1 hors carte. */
@@ -89,7 +91,7 @@ export interface SceneCtx {
 /** Couche des unités et des effets, créée par Renderer : `new EntityLayer(ctx)`. */
 export interface EntityLayerApi {
   /** Avant chaque image : synchronise structures, navires, cargos et missiles avec `game`, anime les effets. `dt` en secondes. */
-  update(interp: number, dt: number): void;
+  update(interp: number, dt: number, preview: Preview): void;
   addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType, missile?: number): void;
   addShot(x1: number, y1: number, x2: number, y2: number, sunk: boolean): void;
   addFloat(x: number, y: number, text: string, color?: string): void;

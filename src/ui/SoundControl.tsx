@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { sound, type Channel } from './audio';
 
-const labels: Record<Channel, string> = { master: 'Général', effects: 'Effets', interface: 'Interface', music: 'Musique' };
+const labels: Record<Channel, string> = { master: 'Général', effects: 'Effets', alerts: 'Alertes', interface: 'Interface', music: 'Musique' };
 
 export function SoundControl() {
   const [open, setOpen] = useState(false);

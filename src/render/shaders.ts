@@ -12,7 +12,7 @@ export interface SharedUniforms {
   uFogNear: { value: number };
   uFogFar: { value: number };
   uHover: { value: THREE.Vector2 };
-  /** x, z (centre), rayon, genre (0 aucun, 1 construction, 2 frappe). */
+  /** x, z (centre), rayon, genre (0 aucun, 1 construction, 2 bombe A, 3 bombe H). */
   uPrev: { value: THREE.Vector4 };
   uPrevOk: { value: number };
   /** x, z, rayon, genre (1 abri, 2 batterie, 3 SAM ami, 4 adverse, 5 recharge). */
@@ -147,6 +147,10 @@ vec4 overlay(vec2 p, float pw) {
     } else {
       vec3 col = ok ? vec3(1.0, 0.45, 0.16) : vec3(0.75, 0.75, 0.75);
       vec3 rc = ok ? vec3(1.0, 0.62, 0.30) : vec3(1.0, 0.35, 0.35);
+      if (ok && uPrev.w > 2.5) {
+        col = vec3(0.74, 0.26, 1.0);
+        rc = vec3(0.95, 0.63, 1.0);
+      }
       float fill = mix(0.34, 0.10, smoothstep(0.0, R, d));
       ovAdd(acc, col, step(d, R) * fill * (0.8 + 0.2 * pulse));
       ovAdd(acc, rc, ovLine(abs(d - R), pw, 2.6) * 0.95);
@@ -301,6 +305,12 @@ void main() {
     if ((bits & 16) != 0 && (bits & 32) == 0) dash = step(0.5, fract((P.x + P.z) * 0.5));
     col = mix(col, pc * (0.5 + 0.7 * dot(col, vec3(0.33))) * 1.15, glow * 0.38);
     col = mix(col, bc, line * 0.93 * dash);
+  }
+
+  if (owned && tr.a > 0.0) {
+    float wave = smoothstep(0.0, 1.0, tr.a);
+    col = mix(col, pc, wave * 0.64);
+    col += vec3(0.17, 0.18, 0.16) * smoothstep(0.68, 1.0, tr.a);
   }
 
   // Survol, aperçus : au-dessus de l'eau seulement (l'eau dessine les siens).

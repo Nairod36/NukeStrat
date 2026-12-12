@@ -163,7 +163,7 @@ export function animatePart(name: string, time: number, phase: number, rot: THRE
       rot.y = 0.14 + Math.sin(time * 0.45 + phase) * 0.55;
       if (name === 'hook') rot.x = Math.sin(time * 1.35 + phase) * 0.055;
       break;
-    case 'radar': rot.y = time * 2.2 + phase; break;
+    case 'radar': rot.y = Math.sin(time * 0.62 + phase) * 0.83; break;
   }
 }
 
@@ -193,48 +193,52 @@ export function buildScaffold(): THREE.BufferGeometry {
 
 /** Péniche de débarquement (≈ 1,7 tuile). */
 export function buildBoat(): ModelDef {
-  const b = new GB();
+  const b = new GB(), t = new GB();
   b.hull([[-0.3, -0.8], [0.3, -0.8], [0.34, 0.3], [0.18, 0.78], [0, 0.95], [-0.18, 0.78], [-0.34, 0.3]], -0.14, 0.12, 0x56606a);
-  b.hull([[-0.26, -0.74], [0.26, -0.74], [0.29, 0.28], [0.15, 0.7], [0, 0.84], [-0.15, 0.7], [-0.29, 0.28]], 0.12, 0.17, 0x8a8f83);
+  t.hull([[-0.26, -0.74], [0.26, -0.74], [0.29, 0.28], [0.15, 0.7], [0, 0.84], [-0.15, 0.7], [-0.29, 0.28]], 0.12, 0.17, 0xffffff);
   b.box(0, 0.12, 0.95, 0.3, 0.03, 0.18, 0x4b5057, [-0.25, 0, 0]);
   b.box(0, 0.17, -0.55, 0.42, 0.34, 0.34, 0xd7dbde);
   b.box(0, 0.51, -0.55, 0.5, 0.04, 0.4, DARK);
   b.cyl(0.1, 0.55, -0.55, 0.02, 0.02, 0.25, 0xdddddd, 4);
   b.box(0, -0.14, 0, 0.7, 0.05, 1.5, 0x8c2f27);
-  const t = new GB();
-  t.box(0, 0.5, -0.55, 0.44, 0.045, 0.34, 0xffffff);
+  t.box(0, 0.55, -0.55, 0.49, 0.045, 0.38, 0xffffff);
+  t.box(-0.09, 0.71, -0.55, 0.38, 0.19, 0.045, 0xffffff);
+  for (const sign of [-1, 1]) b.box(sign * 0.088, 0.17, 0.48, 0.23, 0.021, 0.068, 0xffffff, [0, sign * 0.77, 0]);
   for (let i = 0; i < 8; i++) {
     const x = ((i % 4) - 1.5) * 0.12;
     const z = -0.05 + Math.floor(i / 4) * 0.16;
-    t.box(x, 0.17, z + 0.05, 0.07, 0.1, 0.07, 0xffffff);
+    b.box(x, 0.17, z + 0.05, 0.07, 0.1, 0.07, 0x25394b);
   }
   return { parts: [part('body', b), part('team', t, true)], size: 1.8 };
 }
 
 /** Porte-conteneurs (≈ 2,7 tuiles). */
 export function buildCargo(): ModelDef {
-  const b = new GB();
+  const b = new GB(), t = new GB();
   const out: [number, number][] = [[-0.32, -1.3], [0.32, -1.3], [0.38, 0.6], [0.3, 1.0], [0.0, 1.4], [-0.3, 1.0], [-0.38, 0.6]];
   b.hull(out, -0.22, 0.0, 0x8d2f2a);
-  b.hull(out.map(([x, z]) => [x * 0.98, z * 0.99] as [number, number]), 0.0, 0.24, 0x2f3a46);
+  t.hull(out.map(([x, z]) => [x * 0.98, z * 0.99] as [number, number]), 0.0, 0.24, 0xffffff);
   b.box(0, 0.24, 0.0, 0.7, 0.03, 2.2, 0x7b6b52);
   b.box(0, 0.24, 1.12, 0.36, 0.1, 0.4, 0x4a5058);
+  t.box(0, 0.34, 1.12, 0.35, 0.02, 0.4, 0xffffff);
   // Passerelle à l'arrière.
   b.box(0, 0.24, -1.0, 0.62, 0.5, 0.36, 0xeceff1);
   b.box(0, 0.74, -1.0, 0.68, 0.14, 0.4, 0xeceff1);
   b.box(0, 0.79, -0.82, 0.62, 0.07, 0.04, 0x2a4a68);
   b.cyl(0, 0.88, -1.0, 0.02, 0.02, 0.3, 0xdddddd, 4);
   // Conteneurs.
-  const cc = [0xc0392b, 0x2c6fb5, 0xe08a1e, 0x2e8b57, 0x8e8e93, 0xd9c34a, 0x6a4c93, 0xe8e8e8];
+  const cc = [0x617487, 0xf3e7d0, 0x95a6b0, 0x2b4057];
   let k = 0;
   for (let r = 0; r < 7; r++) {
     for (let c = 0; c < 3; c++) {
       const z = -0.55 + r * 0.31;
       const n = 1 + ((r * 3 + c * 5) % 3 === 0 ? 1 : 0) + (r > 1 && r < 5 ? 1 : 0);
-      for (let l = 0; l < n; l++) b.box((c - 1) * 0.215, 0.27 + l * 0.15, z, 0.2, 0.14, 0.28, cc[k++ % cc.length]);
+      for (let l = 0; l < n; l++) {
+        const flag = l === n - 1 && (c !== 1 || r % 2 === 0);
+        (flag ? t : b).box((c - 1) * 0.215, 0.27 + l * 0.15, z, 0.2, 0.14, 0.28, flag ? 0xffffff : cc[k++ % cc.length]);
+      }
     }
   }
-  const t = new GB();
   t.cyl(0, 0.88, -1.0, 0.1, 0.12, 0.2, 0xffffff, 8);
   t.box(0.325, 0.02, -0.2, 0.025, 0.14, 2.0, 0xffffff);
   t.box(-0.325, 0.02, -0.2, 0.025, 0.14, 2.0, 0xffffff);
@@ -244,22 +248,37 @@ export function buildCargo(): ModelDef {
 
 // ───────────────────────── missiles ─────────────────────────
 
-/** Missile le long de +Z, centré. Longueur 1,5 (tactique) ou 2,4 (stratégique). */
-export function buildMissile(type: NukeType): ModelDef {
-  const L = type === 'tactical' ? 1.5 : 2.4;
-  const r = type === 'tactical' ? 0.1 : 0.15;
-  const b = new GB();
-  const bodyL = L * 0.72;
-  b.add(new THREE.CylinderGeometry(r, r * 1.05, bodyL, 10), 0, 0, -L / 2 + bodyL / 2, 0xe4e7ea, [Math.PI / 2, 0, 0]);
-  b.add(new THREE.ConeGeometry(r, L * 0.3, 10), 0, 0, -L / 2 + bodyL + L * 0.15 - 0.02, type === 'tactical' ? 0x3d4249 : 0xc7342b, [Math.PI / 2, 0, 0]);
-  b.add(new THREE.CylinderGeometry(r * 0.7, r * 0.85, 0.12, 8), 0, 0, -L / 2 - 0.04, 0x2a2e33, [Math.PI / 2, 0, 0]);
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2 + Math.PI / 4;
-    b.add(new THREE.BoxGeometry(0.03, r * 2.2, L * 0.2), Math.cos(a) * r * 1.5, Math.sin(a) * r * 1.5, -L / 2 + L * 0.1, 0x2f343a, [0, 0, a - Math.PI / 2]);
+// Silhouettes de jeu sur +Z. Un fuseau ivoire et ambre, une capsule sombre à deux
+// anneaux violets et un éclat cristallin pour la défense.
+export function buildMissile(type: NukeType | 'response'): ModelDef {
+  const b = new GB(), team = new GB();
+  const heavy = type === 'strategic', guard = type === 'response';
+  const size = guard ? 1.26 : heavy ? 2.4 : 1.8;
+  const r = guard ? 0.107 : heavy ? 0.239 : 0.157;
+  const accent = guard ? 0x28efff : heavy ? 0xd057ff : 0xff8125;
+  const dark = 0x162336, white = 0xfff9ea;
+  const section = (start: number, end: number, a: number, c: number, color: number, mesh = b) =>
+    mesh.add(new THREE.CylinderGeometry(r * c, r * a, size * (end - start), 10),
+      0, 0, size * (start + end - 1) / 2, color, [Math.PI / 2, 0, 0]);
+  section(0, 0.08, 0.76, 1.03, dark);
+  section(0.08, 0.15, 1.03, 1.1, accent);
+  section(0.15, 0.54, 1.1, 1, heavy ? dark : white);
+  section(0.54, 0.65, 1.02, 1.02, 0xffffff, team);
+  section(0.65, 0.72, 1.02, 1, guard ? white : dark);
+  section(0.72, 0.86, 1, heavy ? 0.92 : 0.53, accent);
+  section(0.86, 1, heavy ? 0.92 : 0.53, 0.04, guard || heavy ? white : dark);
+  if (heavy) {
+    for (const z of [0.26, 0.39]) {
+      section(z, z + 0.065, 1.18, 1.18, white);
+      section(z + 0.015, z + 0.05, 1.21, 1.21, accent);
+    }
   }
-  const t = new GB();
-  t.add(new THREE.CylinderGeometry(r * 1.06, r * 1.06, L * 0.1, 10), 0, 0, -L / 2 + bodyL * 0.78, 0xffffff, [Math.PI / 2, 0, 0]);
-  return { parts: [part('body', b), part('team', t, true)], size: L };
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + Math.PI / 4;
+    b.add(new THREE.OctahedronGeometry(1), Math.cos(a) * r * 1.32, Math.sin(a) * r * 1.32, -size * 0.31,
+      guard ? 0x54faff : heavy ? 0x9775ff : dark, [0, 0, a], [r * (guard ? 1.58 : 0.96), r * 0.26, size * 0.19]);
+  }
+  return { parts: [part('body', b), part('team', team, true)], size };
 }
 
 /** Grue de chantier. Le fût est fixe et la flèche pivote indépendamment du câble de levage. */

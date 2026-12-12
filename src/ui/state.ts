@@ -1,8 +1,8 @@
-import type { BuildingType, MarketRes, NukeType } from '../game/constants';
+import type { Arc, BuildingType, MarketRes, NukeType } from '../game/constants';
 
 /** Types de l'état d'interface : tout est immuable et sérialisable, sauf les callbacks du menu contextuel. */
 
-export type Mode = { kind: 'fleet'; id?: number } | { kind: 'none' } | { kind: 'build'; type: BuildingType } | { kind: 'nuke'; type: NukeType };
+export type Mode = { kind: 'fleet'; id?: number } | { kind: 'none' } | { kind: 'build'; type: BuildingType } | { kind: 'nuke'; type: NukeType; arc: Arc };
 
 export interface ResSlice {
   strategy: {
@@ -44,6 +44,7 @@ export interface TopSlice {
   winterLabel: number;
   missiles: number;
   onMe: number;
+  threat: { tile: number; seconds: number; type: NukeType; source: string } | null;
 }
 
 export interface BoardRow {
@@ -201,6 +202,7 @@ export interface UiState {
   mode: Mode;
   /** Pourquoi l'action en cours est impossible sous le curseur (vide si possible). */
   modeWhy: string;
+  touchAim: number;
   voyageSeconds: number | null;
   wideMap: boolean;
   ratio: number;

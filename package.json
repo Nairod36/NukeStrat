@@ -1,12 +1,13 @@
 {
   "name": "nukestrat",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && vite build --ssr scripts/server.ts",
     "preview": "vite preview",
+    "stamp": "node scripts/stamp-release.mjs",
     "typecheck": "tsc --noEmit",
     "sim": "node --import tsx scripts/headless-sim.ts",
     "server": "node --import tsx scripts/server.ts",

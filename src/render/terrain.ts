@@ -232,15 +232,28 @@ export function applyScars(map: GameMap, scars: Uint8Array, field: HeightField, 
   const info = textures.info.image.data as Uint8Array;
   const height = textures.height.image.data as Uint16Array;
   const { w, h, y } = field;
+  let flooded = false;
   for (let i = 0; i < scars.length; i++) {
-    if (!scars[i] || info[4 * i + 3] === 255 - scars[i]) continue;
+    const land = isLandTerrain(map.terrain[i]);
+    const alpha = land ? 255 - scars[i] : 255;
+    if (!scars[i] || (info[4 * i + 3] === alpha && info[4 * i + 2] === map.terrain[i] * 42)) continue;
+    if (!land) {
+      flooded = true;
+      info[4 * i] = 255;
+      info[4 * i + 1] = 0;
+      info[4 * i + 2] = map.terrain[i] * 42;
+    }
     const t = scars[i] / 255;
     const rim = Math.exp(-(((t - 0.36) / 0.115) ** 2));
     const base = tileY(map.elev[i]);
-    y[i] = Math.max(0.055, base * (1 - Math.min(1, t * 1.18)) + rim * (0.78 + 0.38 * ihash(i % w, Math.floor(i / w))));
+    y[i] = !land ? base : Math.max(0.055, base * (1 - Math.min(1, t * 1.18)) + rim * (0.78 + 0.38 * ihash(i % w, Math.floor(i / w))));
     pos.setY((Math.floor(i / w) + 1) * (w + 2) + (i % w) + 1, y[i]);
     height[i] = THREE.DataUtils.toHalfFloat(y[i]);
-    info[4 * i + 3] = 255 - scars[i];
+    info[4 * i + 3] = alpha;
+  }
+  if (flooded) {
+    (textures.base.image.data as Uint8Array).set(albedoColors(map));
+    textures.base.needsUpdate = true;
   }
   for (let i = 0; i < scars.length; i++) {
     const x = i % w, z = Math.floor(i / w);

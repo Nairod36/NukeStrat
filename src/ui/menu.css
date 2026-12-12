@@ -201,3 +201,17 @@
   .banner-content { padding-inline: 12px }
   .card-head { padding-inline: 12px }
 }
+
+.brand { flex-shrink: 0 }
+.release { font-size: 11px; color: #a4bbcb; font-variant-numeric: tabular-nums; line-height: 1.4; display: flex; flex-wrap: wrap; align-items: center; gap: 5px }
+.release b { color: #80e6d5; font: 600 11px/1.35 ui-monospace, monospace }
+.brand .release { margin: 4px 0 0 1px; white-space: nowrap }
+#pausemenu .release { justify-content: center; margin: 15px 0 4px }
+#menu .release button { font: inherit; height: auto; min-height: 0; padding: 0; color: #ffce76; text-decoration: underline; text-underline-offset: 2px }
+@media (max-width: 930px) {
+  .brand .release, .brand .release b { font-size: 10px }
+}
+@media (max-width: 420px) {
+  .brand .release, .brand .release b { font-size: 9px }
+  .command-head .server-status { font-size: 10px; gap: 4px }
+}

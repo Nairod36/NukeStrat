@@ -499,31 +499,35 @@ def amd(m):
     b.cyl(0,-.121,1.102,.457,.294,steel,12,.324)
     b.cyl(0,-.121,1.366,.459,.114,bone,12)
     p=m.part('radar',(0,-.121,1.475))
-    # Deux modules asymétriques bleus et leurs repères lumineux.
-    for side in sides:
+    # Plateforme mobile. Les deux nacelles et le noyau turquoise se lisent de loin.
+    p.cyl(0,-.121,1.42,.51,.168,ink,12)
+    p.cyl(0,-.121,1.56,.445,.087,gold,12)
+    p.box(0,-.121,1.636,.39,.66,.617,iron,.075,.05)
+    p.box(0,-.121,2.24,.29,.45,.087,ice,.052,.022)
+    p.link((-.83,-.121,1.946),(.83,-.121,1.946),.26,zinc,8)
+    axis=Vector((0,.63,.777)).normalized()
+    up=Vector((0,-axis.z,axis.y))
+    for sign in sides:
+        mid=Vector((.617*sign,-.121,2.074))
+        def pt(along,x=0,y=0):
+            return mid+axis*along+Vector((x,0,0))+up*y
+        for a,z,width,color in [(-.82,.64,.768,iron),(-.725,.451,.816,white),
+                                (-.67,-.543,.842,blue),(.293,.447,.835,sea),
+                                (.5,.672,.807,ink),(.61,.676,.749,zinc)]:
+            p.link(pt(a),pt(z),width,color)
+        for x in (-.18,.18):
+            for y in (-.18,.18):
+                p.link(pt(.659,x,y),pt(.726,x,y),.336,ink,8)
+                p.link(pt(.704,x,y),pt(.78,x,y),.241,ice,8)
+                p.link(pt(.778,x,y),pt(.876,x,y),.203,glass,8,.084)
+        # Chevrons lumineux sur le dessus, verrou orange de chaque côté.
+        for x in (-.214,.214):
+            p.link(pt(.043,x,.422),pt(.194,0,.422),.073,blue,4)
+        p.link(pt(-.12,sign*.385,0),pt(-.12,sign*.47,0),.31,iron,8)
+        p.link(pt(-.12,sign*.465,0),pt(-.12,sign*.495,0),.185,gold,8)
+        b.box(sign*.916,-.24,.629,.153,1.134,.136,ink,.046)
         for i in range(3):
-            x,y = side*.98, -.58+.37*i
-            b.lathe(x,y,[(.48,.174),(.7,.163),(.81,.125)],ink,8)
-            b.cyl(x,y,.76,.158,.073,ice,8)
-            b.cyl(x,y,.84,.126,.041,sea,8)
-    # Grande parabole concave en panneaux bleus, jante et nervures.
-    center=Vector((0,-.121,2.018))
-    axis=Vector((0,.733,.68)).normalized()
-    def dish(r,a,depth):
-        return center+Vector((cos(a),-.68*sin(a),.733*sin(a)))*r+axis*depth
-    for i in range(16):
-        a,c=i*tau/16,(i+1)*tau/16
-        p.solid([[dish(r,u,d) for r,d in ((.075,0),(.478,.037),(.985,.261),(.985,.187),(.478,-.047),(.075,-.115))]
-                 for u in (a,c)],glass if i%2 else blue)
-        p.link(dish(.992,a,.251),dish(.992,c,.251),.079,white)
-        if i%2==0:
-            p.link(dish(.12,a,.003),dish(.874,a,.219),.039,sea)
-        if i%4==0:
-            p.link(dish(.878,a,.246),center+axis*.811,.034,bone)
-    p.link(center-axis*.293,center+axis*.09,.361,iron,10)
-    p.link(center+axis*.707,center+axis*.963,.174,gold,8)
-    for s in sides:
-        p.link((s*.277,-.121,1.451),center-axis*.188,.14,steel)
+            b.box(sign*.916,-.551+.316*i,.758,.126,.218,.048,ice,.021)
     m.flag(-.989,-.871,.227,1.34)
     for p,s,h,trim in [(m.two,-1,.904,sea),(m.three,1,1.295,gold)]:
         x=s*.86

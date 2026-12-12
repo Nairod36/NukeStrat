@@ -100,6 +100,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
 
 export const BUILDING_TYPES: BuildingType[] = ['city', 'mine', 'oilwell', 'port', 'bastion', 'battery', 'amd', 'shelter', 'silo'];
 
+export const ARCS = ['standard', 'haute', 'basse'] as const;
+export type Arc = typeof ARCS[number];
 export type NukeType = 'tactical' | 'strategic';
 
 export interface NukeDef {

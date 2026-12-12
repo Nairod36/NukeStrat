@@ -136,12 +136,12 @@ export class Effects {
     const cx = x + 0.5;
     const cz = y + 0.5;
     const cy = alt;
-    this.fire.spawn(cx, cy, cz, 0, 0, 0, 0.5, 3, 7, HOTW, ORANGE, 1, 0);
+    this.fire.spawn(cx, cy, cz, 0, 0, 0, 0.5, 3, 7, HOTW, [0.08, 0.76, 1], 1, 0);
     for (let i = 0; i < 30; i++) {
       const a = rnd() * 6.283;
       const e = (rnd() - 0.5) * 3.1;
       const s = 4 + rnd() * 9;
-      this.fire.spawn(cx, cy, cz, Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s, Math.sin(a) * Math.cos(e) * s, 0.5 + rnd() * 0.6, 0.7, 0.25, YELLOW, EMBER, 1, 1.2, 4);
+      this.fire.spawn(cx, cy, cz, Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s, Math.sin(a) * Math.cos(e) * s, 0.5 + rnd() * 0.6, 0.7, 0.25, [0.8, 1, 1], [0.04, 0.43, 1], 1, 1.2, 4);
     }
     for (let i = 0; i < 14; i++) {
       const a = rnd() * 6.283;

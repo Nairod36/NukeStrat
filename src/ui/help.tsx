@@ -25,12 +25,13 @@ function controls(): [ReactNode, string][] {
     [[...kbd('Molette'), ' ', ...kbd('+'), ' ', ...kbd('−')], 'Zoomer ou dézoomer, y compris par pincement à deux doigts'],
     [[...kbd(builds[0]!), ' – ', ...kbd(builds[builds.length - 1]!)], 'Choisir un bâtiment'],
     [kbd(...nukes), 'Choisir une bombe'],
+    [kbd('U'), 'Changer la parabole pendant la visée'],
     [[...kbd('↑'), ' ', ...kbd('↓')], 'Troupes envoyées ± 10 %'],
     [kbd('G'), 'Carte étendue, masquer ou afficher les panneaux latéraux'],
     [kbd('B'), 'Flotte et aperçu du trajet'],
     [kbd('V'), 'Couper ou rétablir le son'],
     [kbd('M'), 'Marché mondial : acheter ou vendre métal et uranium'],
-    [kbd('Espace'), 'Centrer sur votre nation'],
+    [kbd('Espace'), 'Centrer sur votre nation. Cliquez sur la mini-carte pour déplacer la vue sans changer le zoom.'],
     [[...kbd('F'), ' ', ...kbd('0')], 'Vue d’ensemble (boutons ⤢ + − sous le HUD)'],
     [kbd('P'), 'Pause'],
     [kbd('H'), 'Aide'],
@@ -201,6 +202,9 @@ export function HelpBody() {
         <p>
           Chaque <b>silo</b> dispose de {SILO_CAPACITY} tirs et en récupère un toutes les {SILO_COOLDOWN / TPS} s.
           Choisissez la taille de la <b>salve</b> avant de cliquer sur la cible. Le prix affiché couvre toute la salve.
+          Survolez la carte pour voir la trajectoire depuis chaque silo. La touche <b>U</b> ou le bouton de visée changent la courbe
+          (standard, haute ou basse). Ce choix est visuel et conserve la durée de vol et les règles de la partie.
+          Sur écran tactile, touchez la cible pour prévisualiser puis confirmez dans le bandeau.
           Maintenez <b>Maj</b> pour viser plusieurs cases à la suite. Chaque SAM intercepte un projectile par charge. Les trois niveaux couvrent 24, 30 et 36 cases et se rechargent en 8, 7 et 6 secondes. Pendant la visée, les cercles cyan indiquent vos défenses et celles des alliés, les orange celles des adversaires. Les pointillés indiquent une recharge.
         </p>
         <ul className="h-list">
@@ -219,6 +223,9 @@ export function HelpBody() {
           })}
         </ul>
         <p>
+          Une sirène prévient le pays visé. Cliquez sur <b>Voir la cible</b> pour la localiser. Le volume des alertes se règle dans le menu Son.
+          Les troupes au front peuvent subir de lourdes pertes, y compris les vôtres. Près d’une côte basse, la mer peut envahir
+          le cratère et ouvrir un passage aux navires. Les relais restent sur la terre ferme.
           Chaque explosion nourrit l’<b>hiver nucléaire</b>, qui ralentit l’économie de tous… sauf de ceux qui sont à l’abri.
         </p>
       </article>

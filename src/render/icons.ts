@@ -319,7 +319,7 @@ export function drawBuildingIcon(
 
 const NUKE_TINT: Record<NukeType, string> = {
   tactical: '#ffd166',
-  strategic: '#ff8a5c',
+  strategic: '#e58dff',
 };
 
 const NUKE_GLYPHS: Record<NukeType, (c: Ctx) => void> = {

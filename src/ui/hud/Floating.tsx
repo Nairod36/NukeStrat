@@ -146,6 +146,11 @@ export const ZoomBox = memo(function ZoomBox() {
           <path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16" />
         </svg>
       </button>
+      <button type="button" title="Ma nation (Espace)" aria-label="Ma nation" onClick={() => ctl.focusHome()}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" width="17" height="17" aria-hidden="true">
+          <path d="M5 22V3m0 1c6-5 8 4 15-1v11c-8 5-9-5-15 0" />
+        </svg>
+      </button>
       <button type="button" title="Zoomer (+)" onClick={() => ctl.zoomIn()}>
         +
       </button>
