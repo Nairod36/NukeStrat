@@ -71,7 +71,7 @@ export function HelpBody() {
         <p>Choisissez une doctrine pour au moins 30 secondes. Essor privilégie les revenus, Industrie les chantiers et Cohésion le recrutement.</p>
         <p>Cliquez sur un bâtiment pour le faire évoluer jusqu’au niveau III. Son activité continue pendant les travaux. Une nation qui le capture hérite du chantier.</p>
         <p>Après avoir atteint 200 cases, perdre 35 % de votre territoire maximal débloque une réserve à usage unique. Choisissez des renforts ou de quoi reconstruire.</p>
-        <p>En ligne, partagez le code du salon. La partie continue dans les menus. Si vous quittez, une IA reprend votre nation.</p>
+        <p>Rejoignez un salon public depuis l’accueil ou créez un salon privé. Dans la salle d’attente, cliquez sur le code pour le copier ou sur <b>Copier le lien</b> pour inviter directement vos amis. La partie continue dans les menus. Si vous quittez, une IA reprend votre nation.</p>
       </article>
       <article className="h-card">
         <h3>🗺️ Conquérir</h3>

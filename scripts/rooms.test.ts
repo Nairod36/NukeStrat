@@ -1,4 +1,6 @@
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import { invitationLink, roomCode } from '../src/ui/rooms';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
@@ -7,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import type { Message } from '../src/net/protocol';
 import { attachRooms } from './rooms';
 
-test('salon privé, hôte, quatre places, ordres synchronisés et départ', { timeout: 10000 }, async (t) => {
+async function setup(t: TestContext) {
   const server = createServer();
   const rooms = attachRooms(server);
   server.listen(0, '127.0.0.1');
@@ -38,10 +40,16 @@ test('salon privé, hôte, quatre places, ordres synchronisés et départ', { ti
       },
     };
   }
+  return connect;
+}
+
+test('salon privé, hôte, quatre places, ordres synchronisés et départ', { timeout: 10000 }, async (t) => {
+  const connect = await setup(t);
   const a = await connect();
   a.send({ kind: 'create', size: 'small', seed: 1, bots: 0, name: 'A', color: 2, difficulty: 'easy', mapType: 'continents' });
   const first = await a.next('lobby');
   assert.equal(first.host, true);
+  assert.equal(first.public, false);
   const players = [a];
   for (const name of ['B', 'C', 'D', 'E']) {
     const peer = await connect();
@@ -72,4 +80,77 @@ test('salon privé, hôte, quatre places, ordres synchronisés et départ', { ti
   let next;
   do { next = await a.next('frame'); } while (!next.left.length);
   assert.deepEqual(next.left, [3]);
+});
+
+const options = { kind: 'create', size: 'small', seed: 7, bots: 2, color: 2, difficulty: 'easy', mapType: 'mixed' };
+
+test('annuaire en direct, salons privés invisibles, changement d’hôte et fermeture', { timeout: 10000 }, async (t) => {
+  const connect = await setup(t);
+  const hidden = await connect();
+  hidden.send({ ...options, name: 'Privé', public: false });
+  const secret = await hidden.next('lobby');
+  const observer = await connect();
+  observer.send({ kind: 'watch' });
+  assert.deepEqual((await observer.next('rooms')).rooms, []);
+  const invited = await connect();
+  invited.send({ kind: 'join', code: secret.code, name: 'Invité' });
+  assert.equal((await invited.next('lobby')).public, false);
+
+  const host = await connect();
+  host.send({ ...options, name: 'A', public: true });
+  const { code } = await host.next('lobby');
+  const expected = { code, host: 'A', players: 1, size: 'small', bots: 2, difficulty: 'easy', mapType: 'mixed' };
+  assert.deepEqual((await observer.next('rooms')).rooms, [expected]);
+  const guest = await connect();
+  guest.send({ kind: 'join', name: 'B', code, color: 2 });
+  const lobby = await guest.next('lobby');
+  assert.equal(lobby.public, true);
+  assert.equal(lobby.seat, 1);
+  assert.equal(lobby.seed, options.seed);
+  assert.notEqual(lobby.colors[0], lobby.colors[1]);
+  assert.deepEqual((await observer.next('rooms')).rooms, [{ ...expected, players: 2 }]);
+  host.close();
+  const promoted = await guest.next('lobby');
+  assert.equal(promoted.host, true);
+  assert.equal(promoted.seat, 0);
+  assert.deepEqual((await observer.next('rooms')).rooms, [{ ...expected, host: 'B' }]);
+  guest.close();
+  assert.deepEqual((await observer.next('rooms')).rooms, []);
+  const late = await connect();
+  late.send({ kind: 'join', code, name: 'C' });
+  assert.match((await late.next('error')).reason, /introuvable/);
+});
+
+test('un salon public complet peut se rouvrir et disparaît dès le lancement', { timeout: 10000 }, async (t) => {
+  const connect = await setup(t);
+  const host = await connect();
+  host.send({ ...options, name: 'A', public: true });
+  const { code } = await host.next('lobby');
+  const browser = await connect();
+  browser.send({ kind: 'watch' });
+  assert.equal((await browser.next('rooms')).rooms[0].code, code);
+  const guests = [];
+  for (const name of ['B', 'C', 'D']) {
+    const p = await connect();
+    guests.push(p);
+    p.send({ kind: 'join', code, name });
+    assert.equal((await browser.next('rooms')).rooms[0].players, guests.length + 1);
+  }
+  guests[0].close();
+  assert.equal((await browser.next('rooms')).rooms[0].players, 3);
+  host.send({ kind: 'start' });
+  const { opts } = await host.next('start');
+  assert.equal(opts.seats?.length, 3);
+  assert.equal(opts.mapType, options.mapType);
+  assert.equal(opts.seed, options.seed);
+  assert.deepEqual((await browser.next('rooms')).rooms, []);
+  const late = await connect();
+  late.send({ kind: 'join', code, name: 'E' });
+  assert.match((await late.next('error')).reason, /commencé/);
+});
+
+test('le lien ne conserve que le code et le chemin de la page hébergée', () => {
+  assert.equal(invitationLink('https://example.org/jeu/?auto=1&seed=4#guide', '02ZK7H'), 'https://example.org/jeu/?salon=02ZK7H');
+  assert.equal(roomCode(' 02zk7h '), '02ZK7H');
+  for (const invalid of ['', 'abc', 'ABC1234', 'A?C123', 'abc 12']) assert.equal(roomCode(invalid), '');
 });

@@ -14,30 +14,13 @@ button, input, select { border-radius: 5px }
 button.primary { background: var(--accent); border: 0; color: #221805; box-shadow: none }
 button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px #ffa34c24 }
 .panel { box-shadow: 0 12px 30px #00101740; }
-#menu {
-  height: 100dvh;
-  overflow-y: auto;
-  background:
-    linear-gradient(90deg, #91dfe708 1px, transparent 1px) center / 56px 56px,
-    linear-gradient(#91dfe708 1px, transparent 1px) center / 56px 56px,
-    radial-gradient(ellipse at 30% 42%, #214353 0, #0d222e 31%, #071119 70%);
-}
-.command-shell { max-width: 1440px; margin: auto; padding: 0 5vw 24px }
-.command-head, .command-head h1, .command-head nav, .studio, .model-controls, .tiers, .join,
-.seed-row, .seat, .invite, .panel-title, .objectives { display: flex; align-items: center }
-.command-head { height: clamp(72px, 10vh, 105px); justify-content: space-between; border-bottom: 1px solid var(--panel-border) }
-.command-head h1 { margin: 0; font: 700 34px var(--heading); letter-spacing: 1px; color: white }
-.command-head h1 span, .studio span:last-child { color: var(--accent) }
-.command-head svg { width: 36px; margin-right: 11px; fill: var(--accent) }
-.command-head nav { gap: 20px; height: 100% }
-.command-head button { border: 0; background: none; color: var(--muted); font-weight: 600; height: 100%; border-radius: 0 }
-.command-head button[aria-pressed=true] { color: var(--text); box-shadow: inset 0 -3px var(--accent) }
-.briefing { display: grid; grid-template-columns: minmax(0,1fr) clamp(384px, 34vw, 472px); gap: 5vw; align-items: center; min-height: 85dvh; padding: 2.8vh 0 }
+.studio, .model-controls, .tiers, .seed-row, .panel-title, .objectives { display: flex; align-items: center }
+.studio, .panel-title { justify-content: space-between }
 .showcase { position: relative; display: flex; flex-direction: column; min-width: 0; align-self: stretch }
-.studio, .eyebrow, .panel-title, .live, .seat b {
+.studio, .panel-title, .live {
   font: 600 11px/1.4 ui-monospace, monospace; letter-spacing: .14em; color: var(--accent-2); text-transform: uppercase;
 }
-.studio, .seat, .invite, .panel-title { justify-content: space-between }
+.studio span:last-child { color: var(--accent) }
 .studio { padding-top: 12px }
 .studio::before, .live::before { content: ''; width: 6px; height: 6px; display: inline-block; background: var(--accent-2); border-radius: 50%; margin-right: 9px; box-shadow: 0 0 12px #61fcd7 }
 .studio span:first-child { flex: 1 }
@@ -50,22 +33,6 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 .tiers { gap: 6px; justify-content: center; margin: 13px 0 }
 .tiers button, .policies button { font-size: 12px; font-weight: 600 }
 .tiers button[aria-pressed=true], .policies button[aria-pressed=true] { color: var(--accent-2); background: #69e2d518; border-color: #69e2d580 }
-.setup { padding: clamp(18px, 3.2vh, 32px); display: grid; gap: clamp(11px, 1.8vh, 21px); background: linear-gradient(145deg,#172e3bef,#09161fec); box-shadow: 0 24px 60px #01091070 }
-.setup h2 { margin: -5px 0 4px; font-size: 36px }
-.setup input, .setup select, .setup .seg { min-width: 0; background-color: #07131d99 }
-.setup .field, .seed-row { min-width: 0 }
-.setup option { background: var(--panel-solid) }
-.setup [role=alert] { color: #ffa58a }
-.swatches { display: grid; grid-template-columns: repeat(16, 1fr); gap: 5px; margin-top: 5px }
-.swatches button { width: 100%; aspect-ratio: 1; padding: 0; border-radius: 50%; border: 2px solid #142732 }
-.swatches button[aria-checked=true] { outline: 1px solid white; transform: scale(1.13) }
-.chart { display: grid; grid-template-columns: 41% minmax(0, 1fr); align-items: center; gap: 14px }
-.chart canvas { width: 100%; border-radius: 5px; outline: 1px solid var(--panel-border) }
-.seed-row, .join { gap: 6px }
-.join input { flex: 1 }
-.setup .big { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; border-radius: 5px; font: 700 21px var(--heading) }
-.invite, .seat { padding: 12px; background: var(--field) }
-.invite strong { user-select: text; font: 700 24px monospace; color: var(--accent); letter-spacing: 3px }
 .panel-title { margin-bottom: 7px; color: var(--accent-2) }
 #res, #leaderboard, #bottombar { background: linear-gradient(155deg,#102632f7,#08161ff5); border-top-color: #86cec969 }
 #res { width: 246px; font-size: 13px; padding: 14px }
@@ -90,15 +57,6 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 #actions .act:disabled { opacity: .53 }
 #ctxmenu { max-height: 90vh; overflow-y: auto }
 .live { padding: 0 9px }
-@media (max-width: 810px) {
-  .briefing { grid-template-columns: 1fr; gap: 12px }
-  .setup { grid-row: 1; max-width: 490px; width: 100%; justify-self: center }
-  .command-head { flex-wrap: wrap; height: auto; padding-top: 15px }
-  .command-head nav { gap: 0; height: 52px }
-  .command-head h1 { font-size: 28px }
-  .command-head svg { width: 28px }
-  .showcase { min-height: 465px }
-}
 @media (max-width: 960px) {
   #res { width: 202px; padding: 7px; font-size: 11px }
   .policies button { font-size: 11px; padding: 4px }

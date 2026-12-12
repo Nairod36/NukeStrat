@@ -1,189 +1,210 @@
-import type { Lobby, Message } from '../net/protocol';
-import type { Session } from './App';
-import { Showcase } from './Showcase';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import type { Difficulty } from '../game/constants';
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { MAP_SIZES, MAP_SIZE_KEYS, MAP_TYPES, PLAYER_COLORS } from '../game/constants';
+import type { Difficulty, MapType } from '../game/constants';
 import type { GameOptions } from '../game/game';
-import { generateMap } from '../game/map';
-import { renderMapPreview } from '../render/preview';
+import type { Session } from './App';
 import { HelpBody } from './help';
+import { Horizon } from './Horizon';
+import { Icon } from './MenuIcon';
+import { Directory, MapPreview, WaitingRoom, css, difficulties } from './RoomPanel';
+import { Showcase } from './Showcase';
+import { roomCode, useDirectory, useRoom } from './rooms';
 import {
   MAX_BOTS, MIN_BOTS, NAME_KEY, SETTINGS_KEY, clampBots, loadSettings, parseSeed, randomSeed, savedName, sizeDims, store,
 } from './options';
 
-const DIFF: [Difficulty, string][] = [['easy', 'Facile'], ['normal', 'Normal'], ['hard', 'Difficile']];
-const css = (c: [number, number, number]) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+const tabs = [
+  ['home', 'play', 'Jouer'], ['models', 'box', 'Bâtiments'], ['help', 'book', 'Guide'],
+] as const;
+type Tab = typeof tabs[number][0];
+const colors = ['Bleu', 'Rouge', 'Or', 'Violet', 'Menthe', 'Rose', 'Orange', 'Cyan', 'Citron vert', 'Brun',
+  'Gris', 'Indigo', 'Corail', 'Vert', 'Lilas', 'Sable'];
 
-function Seg<T extends string>({ id, label, items, value, onPick, title }: {
-  id: string; label: string; items: [T, string, string?][]; value: T; onPick: (v: T) => void; title?: string;
-}) {
-  return (
-    <div id={id} className="seg" role="radiogroup" aria-label={label} title={title}>
-      {items.map(([v, text, tip]) => (
-        <button key={v} type="button" role="radio" aria-checked={v === value} className={v === value ? 'on' : ''} title={tip} onClick={() => onPick(v)}>
-          {text}
-        </button>
-      ))}
-    </div>
-  );
+function Dialog({ children, close }: { children: ReactNode; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return <dialog ref={ref} aria-labelledby="setup-title" onCancel={close}>
+    <button className="close-dialog" aria-label="Fermer" onClick={close}><Icon name="close"/></button>
+    {children}
+  </dialog>;
 }
 
-export const Menu = memo(function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session) => void }) {
+function Seg<T extends string>({ id, label, items, value, onPick }: {
+  id: string; label: string; items: [T, string, string?][]; value: T; onPick: (v: T) => void;
+}) {
+  return <div id={id} className="seg" role="group" aria-label={label}>
+    {items.map(([v, text, tip]) => (
+      <button key={v} type="button" aria-pressed={v === value} className={v === value ? 'on' : ''} title={tip} onClick={() => onPick(v)}>
+        {text}
+      </button>
+    ))}
+  </div>;
+}
+
+export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session) => void }) {
   const [st, setSt] = useState(loadSettings);
   const [name, setName] = useState(() => savedName() || "République d'Atome");
   const [seed, setSeed] = useState(randomSeed);
   const [seedText, setSeedText] = useState(() => String(seed));
-  const [delay, setDelay] = useState(0);
-  const [tab, setTab] = useState<'new' | 'online' | 'help'>('new');
+  const menu = useRef<HTMLElement>(null);
+  const [tab, setTab] = useState<Tab>('home');
+  const [mode, setMode] = useState<'solo' | 'create'>();
   const [botsOnline, setBotsOnline] = useState(0);
+  const [isPublic, setPublic] = useState(true);
   const [code, setCode] = useState('');
-  const [lobby, setLobby] = useState<Lobby>();
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const socket = useRef<WebSocket | null>(null);
-  const preview = useRef<HTMLCanvasElement>(null);
-  const online = tab === 'online';
+  const { lobby, busy, error, setError, enter, leave, start } = useRoom(name, st.colorIndex, onStart);
+  const directory = useDirectory(!lobby && !busy);
+  const online = mode === 'create';
   const bots = online ? botsOnline : st.bots;
-  const color = css(PLAYER_COLORS[st.colorIndex]);
+  const waiting = !!lobby || busy;
+  const status = lobby ? 'online' : busy ? 'loading' : directory.status;
+
   useEffect(() => {
-    const t = setTimeout(() => {
-      if (!preview.current) return;
-      const { width, height } = sizeDims(st.size);
-      renderMapPreview(preview.current, generateMap(width, height, seed, st.mapType));
-    }, delay);
-    return () => clearTimeout(t);
-  }, [st.size, st.mapType, seed, delay, lobby, tab]);
-  useEffect(() => () => socket.current?.close(), []);
+    // Un changement de joueur ne doit pas perturber la lecture de la salle.
+    menu.current?.scrollTo(0, 0);
+  }, [tab, lobby?.code, error]);
 
-  const patch = useCallback((p: Partial<typeof st>) => {
-    setDelay(0);
-    setSt((s) => {
-      const n = { ...s, ...p };
-      n.bots = clampBots(n.bots, n.size);
-      store(SETTINGS_KEY, JSON.stringify(n));
-      return n;
-    });
-  }, []);
-
-  function leave() {
-    socket.current?.close();
-    socket.current = null;
-    setLobby(undefined);
-    setBusy(false);
-    setError('');
+  function patch(p: Partial<typeof st>) {
+    const n = { ...st, ...p };
+    n.bots = clampBots(n.bots, n.size);
+    store(SETTINGS_KEY, JSON.stringify(n));
+    setSt(n);
   }
 
-  function play(join = false) {
-    const playerName = name.trim() || 'Vous';
-    store(NAME_KEY, playerName);
-    if (!online) {
+  function join(value: string) {
+    const code = roomCode(value);
+    if (code) enter({ kind: 'join', code });
+  }
+
+  function play() {
+    if (online) {
+      setMode(undefined);
+      enter({ kind: 'create', public: isPublic, size: st.size, seed, bots, difficulty: st.difficulty, mapType: st.mapType });
+    } else {
+      const playerName = name.trim() || 'Vous';
+      store(NAME_KEY, playerName);
       onStart({ ...sizeDims(st.size), seed, bots, difficulty: st.difficulty, playerName, mapType: st.mapType, colorIndex: st.colorIndex });
-      return;
     }
-    if (busy) return;
-    if (location.protocol === 'file:') {
-      setError('Pour le multijoueur, ouvrez la version hébergée avec son serveur de salons.');
-      return;
-    }
-    setError('');
-    setBusy(true);
-    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/play');
-    socket.current = ws;
-    const timeout = setTimeout(() => {
-      if (socket.current !== ws) return;
-      leave();
-      setError('Aucune réponse du serveur de salons.');
-    }, 12000);
-    ws.onopen = () => ws.send(JSON.stringify({ kind: join ? 'join' : 'create', code, name: playerName, color: st.colorIndex,
-      seed, bots, difficulty: st.difficulty, size: st.size, mapType: st.mapType }));
-    ws.onclose = () => {
-      if (socket.current !== ws) return;
-      leave();
-      setError('Serveur indisponible ou salon fermé. Réessayez ou jouez en solo.');
-    };
-    ws.onmessage = ({ data }) => {
-      if (socket.current !== ws) return;
-      const msg: Message = JSON.parse(data);
-      if (msg.kind === 'error') { leave(); setError(msg.reason); }
-      if (msg.kind === 'lobby') { clearTimeout(timeout); setLobby(msg); }
-      if (msg.kind === 'start') {
-        socket.current = null;
-        ws.onclose = ws.onmessage = null;
-        onStart(msg.opts, { ws, pid: msg.pid });
-      }
-    };
   }
 
-  return <main id="menu">
-    <div className="command-shell">
-      <header className="command-head">
+  const identity = <div className="identity">
+    <input id="opt-name" aria-label="Nom de votre nation" placeholder="Nom de votre nation" maxLength={20} value={name}
+      onChange={(e) => { setName(e.target.value); store(NAME_KEY, e.target.value); }} />
+    <div id="opt-color" className="swatches" role="group" aria-label="Couleur de la nation">
+      {PLAYER_COLORS.map((c, i) => <button key={i} type="button" aria-label={colors[i]} title={colors[i]}
+        aria-pressed={i === st.colorIndex} style={{ backgroundColor: css(c) }} onClick={() => patch({ colorIndex: i })}>
+        {i === st.colorIndex && <Icon name="check" size={16}/>}
+      </button>)}
+    </div>
+  </div>;
+
+  return <main id="menu" ref={menu}>
+    <header className="command-head">
+      <div className="menu-width">
         <h1><svg viewBox="0 0 64 64" aria-hidden="true">
-          <circle cx="32" cy="32" r="5" />
+          <circle cx="32" cy="32" r="6" />
           {[0, 120, 240].map((a) => <path key={a} transform={`rotate(${a} 32 32)`} d="M37 40.66 L47 58 A30 30 0 0 1 17 58 L27 40.66 A10 10 0 0 0 37 40.66 Z" />)}
         </svg>NUKE<span>STRAT</span></h1>
-        <nav>{(['new', 'online', 'help'] as const).map((v, i) =>
-          <button key={v} disabled={(busy && tab !== v) || (v === 'online' && location.protocol === 'file:')} title={v === 'online' && location.protocol === 'file:' ? 'Nécessite le serveur de salons' : undefined} aria-pressed={tab === v} onClick={() => { setTab(v); setError(''); }}>
-            {['Solo', 'Multijoueur', 'Guide'][i]}</button>)}</nav>
-      </header>
-      {tab === 'help' ? <HelpBody /> : <div className="briefing">
-        <Showcase color={color} />
-        <section className="setup panel">
-          <div className="eyebrow">{online ? 'EN LIGNE  /  2 – 4 JOUEURS' : 'PARTIE SOLO'}</div>
-          <h2>{lobby ? 'Salon privé' : online ? 'Jouer ensemble' : 'Nouvelle partie'}</h2>
-          {lobby ? <>
-            <div className="invite"><span>Code à partager</span><strong>{lobby.code}</strong></div>
-            <p>{lobby.names.length} / 4 joueurs · {lobby.bots} IA</p>
-            {lobby.names.map((n, i) => <div key={i} className="seat">{n}{!i && <b>HÔTE</b>}</div>)}
-            {lobby.host ? <button className="primary big" disabled={lobby.names.length < 2} onClick={() => socket.current?.send('{"kind":"start"}')}>Lancer la partie</button> : <p>En attente du lancement par l’hôte…</p>}
-            <button onClick={leave}>Quitter le salon</button>
-          </> : <>
-            <div className="field">
-              <label htmlFor="opt-name">Votre nation</label>
-              <input id="opt-name" maxLength={20} value={name} onChange={(e) => setName(e.target.value)} />
-              <div id="opt-color" className="swatches" role="radiogroup" aria-label="Couleur">
-                {PLAYER_COLORS.map((c, i) => <button key={i} role="radio" aria-label={'Couleur ' + (i + 1)}
-                  aria-checked={i === st.colorIndex} style={{ backgroundColor: css(c) }} onClick={() => patch({ colorIndex: i })} />)}
+        <nav aria-label="Menu principal">{tabs.map(([v, icon, label]) =>
+          <button key={v} disabled={waiting && v !== 'home'} aria-pressed={tab === v}
+            onClick={() => { setTab(v); setError(''); }}>
+            <Icon name={icon}/>{label}</button>)}
+        </nav>
+        <div className={'server-status ' + status} role="status">
+          {status === 'online' ? 'En ligne' : status === 'loading' ? 'Connexion…' : 'Hors ligne'}
+        </div>
+      </div>
+    </header>
+    <div className="menu-width command-shell">
+      {tab === 'help' ? <HelpBody/> : tab === 'models' ? <Showcase color={css(PLAYER_COLORS[st.colorIndex])}/> :
+        lobby ? <WaitingRoom room={lobby} start={start} leave={() => leave()}/> : <>
+          <section className="banner">
+            <Horizon/>
+            <div className="banner-content">
+              <div className="eyebrow">Stratégie en temps réel</div>
+              <h2>Multijoueur</h2>
+              <p>De 2 à 4 joueurs en ligne et jusqu’à 6 IA.</p>
+              <div className="hero-actions">
+                <button className="primary" disabled={busy || location.protocol === 'file:'}
+                  onClick={() => { setMode('create'); setError(''); }}><Icon name="plus"/> Créer un salon</button>
+                <button disabled={busy} onClick={() => { setMode('solo'); setError(''); }}><Icon name="user"/> Jouer en solo</button>
               </div>
             </div>
-            {online && <div className="join">
-              <input aria-label="Code du salon" placeholder="Code du salon" maxLength={6} value={code}
-                onChange={(e) => setCode(e.target.value.trim().toUpperCase())} />
-              <button disabled={busy || code.length !== 6} onClick={() => play(true)}>Rejoindre</button>
-            </div>}
-            <div className="chart">
-              <canvas ref={preview} width={480} height={300} aria-label="Aperçu de la carte" />
-              <div className="field">
-                <label htmlFor="opt-map">Carte</label>
-                <select id="opt-map" value={st.mapType} onChange={(e) => patch({ mapType: MAP_TYPES[e.target.selectedIndex].type })}>
-                  {MAP_TYPES.map((m) => <option key={m.type} value={m.type}>{m.name}</option>)}
-                </select>
-                <div className="seed-row">
-                  <input aria-label="Graine" id="opt-seed" placeholder="Graine" value={seedText} onChange={(e) => {
-                    setSeedText(e.target.value); setDelay(200); setSeed(e.target.value.trim() ? parseSeed(e.target.value) : randomSeed());
-                  }} />
-                  <button title="Autre carte" aria-label="Autre carte" onClick={() => {
-                    const value = randomSeed(); setSeed(value); setDelay(0); setSeedText(String(value));
-                  }}>↻</button>
+          </section>
+          {error && <div className="connection-note" role="alert">{error}
+            <button aria-label="Fermer le message" onClick={() => setError('')}><Icon name="close"/></button>
+          </div>}
+          <div className="menu-grid">
+            <Directory directory={directory} join={join} busy={busy}/>
+            <aside className="player-tools">
+              <section className="card">
+                <h2><Icon name="flag"/> Votre nation</h2>
+                {!mode && identity}
+              </section>
+              <form className="card" onSubmit={(e) => { e.preventDefault(); join(code); }}>
+                <h2><Icon name="key"/> Rejoindre par code</h2>
+                <div className="join">
+                  <input aria-label="Code du salon" placeholder="Code du salon" autoComplete="off" spellCheck={false} maxLength={6}
+                    value={code} onChange={(e) => setCode(e.target.value.trim().toUpperCase())}/>
+                  <button type="submit" disabled={busy || !roomCode(code)}>Rejoindre <Icon name="arrow" size={16}/></button>
                 </div>
-              </div>
-            </div>
-            <Seg id="opt-size" label="Taille" items={MAP_SIZE_KEYS.map((k) => [k, MAP_SIZES[k].name, MAP_SIZES[k].desc])}
-              value={st.size} onPick={(size) => patch({ size })} />
-            <div className="field">
-              <label htmlFor="opt-bots">Adversaires IA <b>{bots}</b></label>
-              <input id="opt-bots" type="range" min={online ? 0 : MIN_BOTS} max={online ? 6 : MAX_BOTS[st.size]} value={bots}
-                onChange={(e) => online ? setBotsOnline(Number(e.target.value)) : patch({ bots: Number(e.target.value) })} />
-              {bots > 0 && <Seg id="opt-diff" label="Difficulté" items={DIFF} value={st.difficulty} onPick={(difficulty) => patch({ difficulty })} />}
-            </div>
-            {error && <div role="alert">{error}</div>}
-            <button id="btn-play" className="primary big" disabled={busy} onClick={() => play()}>
-              {busy ? 'Connexion…' : online ? 'Créer un salon' : 'Jouer'} <span>→</span>
-            </button>
-            {busy && <button onClick={leave}>Annuler</button>}
-          </>}
-        </section>
-      </div>}
+              </form>
+            </aside>
+          </div>
+        </>}
     </div>
+    {busy && <Dialog close={() => leave()}>
+      <div className="setup"><h2 id="setup-title">Connexion au salon…</h2><button onClick={() => leave()}>Annuler</button></div>
+    </Dialog>}
+    {mode && <Dialog close={() => setMode(undefined)}>
+      <div className="setup">
+        <h2 id="setup-title">{online ? 'Créer un salon' : 'Partie solo'}</h2>
+        {online && <div className="visibility">
+          <div role="group" aria-label="Visibilité">
+            <button aria-pressed={isPublic} onClick={() => setPublic(true)}><Icon name="globe"/> Public</button>
+            <button aria-pressed={!isPublic} onClick={() => setPublic(false)}><Icon name="lock"/> Privé</button>
+          </div>
+          <p>{isPublic ? 'Visible sur l’accueil et ouvert à tous.' : 'Accessible uniquement avec le lien ou le code.'}</p>
+        </div>}
+        <div className="field">
+          <label htmlFor="opt-name">Votre nation</label>
+          {identity}
+        </div>
+        <div className="chart">
+          <MapPreview mapType={st.mapType} size={st.size} seed={seed}/>
+          <div className="field">
+            <label htmlFor="opt-map">Carte</label>
+            <select id="opt-map" value={st.mapType} onChange={(e) => patch({ mapType: e.target.value as MapType })}>
+              {MAP_TYPES.map((m) => <option key={m.type} value={m.type}>{m.name}</option>)}
+            </select>
+            <div className="seed-row">
+              <input aria-label="Graine" id="opt-seed" placeholder="Graine" value={seedText} onChange={(e) => {
+                setSeedText(e.target.value); setSeed(e.target.value.trim() ? parseSeed(e.target.value) : randomSeed());
+              }} />
+              <button title="Autre carte" aria-label="Autre carte" onClick={() => {
+                const value = randomSeed(); setSeed(value); setSeedText(String(value));
+              }}><Icon name="refresh" size={17}/></button>
+            </div>
+          </div>
+        </div>
+        <Seg id="opt-size" label="Taille" items={MAP_SIZE_KEYS.map((k) => [k, MAP_SIZES[k].name, MAP_SIZES[k].desc])}
+          value={st.size} onPick={(size) => patch({ size })} />
+        <div className="field">
+          <label htmlFor="opt-bots">Adversaires IA <b>{bots}</b></label>
+          <input id="opt-bots" type="range" min={online ? 0 : MIN_BOTS} max={online ? 6 : MAX_BOTS[st.size]} value={bots}
+            onChange={(e) => online ? setBotsOnline(Number(e.target.value)) : patch({ bots: Number(e.target.value) })} />
+          {bots > 0 && <Seg id="opt-diff" label="Difficulté" items={Object.entries(difficulties) as [Difficulty, string][]}
+            value={st.difficulty} onPick={(difficulty) => patch({ difficulty })} />}
+        </div>
+        <button id="btn-play" className="primary big" onClick={play}>
+          {online ? isPublic ? 'Créer le salon public' : 'Créer le salon privé' : 'Jouer'} <Icon name="arrow"/>
+        </button>
+      </div>
+    </Dialog>}
   </main>;
-});
+}

@@ -4,8 +4,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { PLAYER_COLORS, TICK_MS, TPS } from '../src/game/constants';
 import { Game } from '../src/game/game';
 import type { GameOptions } from '../src/game/game';
-import { advance, fingerprint, validCommand } from '../src/net/protocol';
-import type { Frame, Message, Order } from '../src/net/protocol';
+import { advance, fingerprint, ROOM_CAPACITY, validCommand } from '../src/net/protocol';
+import type { Directory, Frame, Message, Order, RoomSettings } from '../src/net/protocol';
 import { isDifficulty, isMapType, isSize, sizeDims } from '../src/ui/options';
 
 interface Peer {
@@ -17,7 +17,9 @@ interface Peer {
 }
 interface Room {
   code: string;
-  opts: GameOptions;
+  public: boolean;
+  settings: RoomSettings;
+  seed: number;
   peers: Peer[];
   game?: Game;
   orders: Order[];
@@ -32,17 +34,22 @@ function send(p: Peer, message: Message) {
 
 function lobby(room: Room) {
   const names = room.peers.map((p) => p.name);
-  room.peers.forEach((p, i) => send(p, { kind: 'lobby', code: room.code, names, host: i === 0, bots: room.opts.bots }));
+  const colors = room.peers.map((p) => p.color);
+  room.peers.forEach((p, i) => send(p, {
+    kind: 'lobby', ...room.settings, code: room.code, public: room.public, seed: room.seed,
+    names, colors, seat: i, host: i === 0,
+  }));
 }
 
 function start(room: Room) {
   const seats = room.peers.map(({ name, color }) => ({ name, color }));
-  room.opts = { ...room.opts, seats, playerName: seats[0].name };
-  room.game = new Game(room.opts);
+  const { size, ...settings } = room.settings;
+  const opts: GameOptions = { ...sizeDims(size), ...settings, seed: room.seed, seats, playerName: seats[0].name };
+  room.game = new Game(opts);
   room.deadline = Date.now() + 60_000;
   room.peers.forEach((p, i) => {
     p.id = i + 1;
-    send(p, { kind: 'start', opts: room.opts, pid: p.id });
+    send(p, { kind: 'start', opts, pid: p.id });
   });
 }
 
@@ -62,6 +69,20 @@ function step(room: Room) {
 
 export function attachRooms(server: HttpServer) {
   const rooms = new Map<string, Room>();
+  const viewers = new Set<Peer>();
+  function directory(): Directory {
+    const list: Directory['rooms'] = [];
+    for (const room of rooms.values()) {
+      if (!room.public || room.game || !room.peers.length || Date.now() > room.deadline) continue;
+      list.push({ ...room.settings, code: room.code, host: room.peers[0].name, players: room.peers.length });
+    }
+    return { kind: 'rooms', rooms: list.reverse() };
+  }
+  function publish() {
+    if (!viewers.size) return;
+    const message = directory();
+    for (const viewer of viewers) send(viewer, message);
+  }
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2048 });
   server.on('upgrade', (req, socket, head) => {
     if (req.url !== '/play') return; // laisser Vite traiter son propre WebSocket
@@ -91,11 +112,13 @@ export function attachRooms(server: HttpServer) {
     ws.on('close', () => {
       clearTimeout(timeout);
       clearInterval(heartbeat);
+      viewers.delete(peer);
       if (!room) return;
       room.peers = room.peers.filter((p) => p !== peer);
       if (!room.peers.length) rooms.delete(room.code);
       else if (room.game) room.left.push(peer.id);
       else lobby(room);
+      if (room.public && !room.game) publish();
     });
     ws.on('message', (raw) => {
       if (ws.readyState !== WebSocket.OPEN) return;
@@ -103,6 +126,13 @@ export function attachRooms(server: HttpServer) {
       try { m = JSON.parse(raw.toString()); } catch { return reject('Message illisible'); }
       if (!m || typeof m !== 'object') return reject('Message invalide');
       if (!room) {
+        if (m.kind === 'watch') {
+          clearTimeout(timeout);
+          viewers.add(peer);
+          send(peer, directory());
+          return;
+        }
+        viewers.delete(peer);
         if (typeof m.name !== 'string' || !m.name.trim()) return reject('Choisissez un nom de nation');
         peer.name = m.name.trim().slice(0, 20);
         if (m.kind === 'create') {
@@ -111,23 +141,30 @@ export function attachRooms(server: HttpServer) {
             !Number.isInteger(m.seed) || !Number.isInteger(m.bots) || m.bots < 0 || m.bots > 6) return reject('Options invalides');
           let code: string;
           do { code = randomInt(36 ** 6).toString(36).padStart(6, '0').toUpperCase(); } while (rooms.has(code));
-          const opts = { ...sizeDims(m.size), mapType: m.mapType, difficulty: m.difficulty,
-            seed: m.seed >>> 0, bots: m.bots, playerName: peer.name };
-          room = { code, opts, peers: [], orders: [], left: [], deadline: Date.now() + 900_000 };
+          const settings = { size: m.size, mapType: m.mapType, difficulty: m.difficulty, bots: m.bots };
+          // Les anciens clients et les valeurs non booléennes restent privés.
+          room = { code, public: m.public === true, settings, seed: m.seed >>> 0, peers: [], orders: [], left: [], deadline: Date.now() + 900_000 };
           rooms.set(code, room);
         } else if (m.kind === 'join') {
           const found = rooms.get(m.code);
-          if (!found || found.game || found.peers.length >= 4) return reject('Salon inconnu, complet ou déjà lancé');
+          if (found?.game) return reject('Cette partie a déjà commencé.');
+          if (!found || Date.now() > found.deadline) return reject('Salon introuvable ou invitation expirée.');
+          if (found.peers.length >= ROOM_CAPACITY) return reject('Ce salon est complet.');
           room = found;
         } else return reject('Commande inconnue');
         const used = new Set(room.peers.map((p) => p.color));
         peer.color = Number.isInteger(m.color) && PLAYER_COLORS[m.color] && !used.has(m.color)
           ? m.color : PLAYER_COLORS.findIndex((_, i) => !used.has(i));
         if (room.peers.some((p) => p.name === peer.name)) peer.name = peer.name.slice(0, 15) + ' · ' + (peer.color + 1);
+        clearTimeout(timeout);
         room.peers.push(peer);
         lobby(room);
+        if (room.public) publish();
       } else if (!room.game) {
-        if (m.kind === 'start' && room.peers[0] === peer && room.peers.length >= 2) start(room);
+        if (m.kind === 'start' && room.peers[0] === peer && room.peers.length >= 2) {
+          start(room);
+          if (room.public) publish();
+        }
       } else if (m.kind === 'ready') {
         peer.ready = true;
       } else if (peer.ready && room.game.phase !== 'ended') {

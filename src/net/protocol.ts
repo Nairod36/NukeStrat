@@ -1,5 +1,5 @@
 import { BUILDING_TYPES, MARKET_MAX_QTY, MARKET_RES, NUKE_TYPES } from '../game/constants';
-import type { BuildingType, MarketRes, NukeType } from '../game/constants';
+import type { BuildingType, Difficulty, MapSize, MapType, MarketRes, NukeType } from '../game/constants';
 import type { Game, GameOptions, Result } from '../game/game';
 import { POLICIES } from '../game/strategy';
 import type { Policy, Reserve } from '../game/strategy';
@@ -18,8 +18,15 @@ export type Command =
 
 export type Order = { pid: number; cmd: Command };
 export type Frame = { kind: 'frame'; tick: number; orders: Order[]; left: number[]; hash?: number };
-export type Lobby = { kind: 'lobby'; code: string; names: string[]; host: boolean; bots: number };
-export type Message = Lobby | Frame | { kind: 'error'; reason: string } |
+export const ROOM_CAPACITY = 4;
+export type RoomSettings = { size: MapSize; mapType: MapType; difficulty: Difficulty; bots: number };
+export type PublicRoom = RoomSettings & { code: string; host: string; players: number };
+export type Lobby = RoomSettings & {
+  kind: 'lobby'; code: string; public: boolean; seed: number;
+  names: string[]; colors: number[]; seat: number; host: boolean;
+};
+export type Directory = { kind: 'rooms'; rooms: PublicRoom[] };
+export type Message = Directory | Lobby | Frame | { kind: 'error'; reason: string } |
   { kind: 'start'; opts: GameOptions; pid: number };
 
 // Validation de la forme à la frontière réseau. La simulation vérifie ensuite coûts, phase et propriété.
