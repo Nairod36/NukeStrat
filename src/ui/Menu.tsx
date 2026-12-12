@@ -1,6 +1,9 @@
+import type { Lobby, Message } from '../net/protocol';
+import type { Session } from './App';
+import { Showcase } from './Showcase';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import type { Difficulty, MapType } from '../game/constants';
-import { MAP_SIZES, MAP_SIZE_KEYS, MAP_TYPES, PLAYER_COLORS, SPAWN_MIN_LANDMASS } from '../game/constants';
+import type { Difficulty } from '../game/constants';
+import { MAP_SIZES, MAP_SIZE_KEYS, MAP_TYPES, PLAYER_COLORS } from '../game/constants';
 import type { GameOptions } from '../game/game';
 import { generateMap } from '../game/map';
 import { renderMapPreview } from '../render/preview';
@@ -8,10 +11,8 @@ import { HelpBody } from './help';
 import {
   MAX_BOTS, MIN_BOTS, NAME_KEY, SETTINGS_KEY, clampBots, loadSettings, parseSeed, randomSeed, savedName, sizeDims, store,
 } from './options';
-import type { SizeKey } from './options';
 
 const DIFF: [Difficulty, string][] = [['easy', 'Facile'], ['normal', 'Normal'], ['hard', 'Difficile']];
-const DIFF_NAMES: Record<Difficulty, string> = { easy: 'facile', normal: 'normal', hard: 'difficile' };
 const css = (c: [number, number, number]) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
 
 function Seg<T extends string>({ id, label, items, value, onPick, title }: {
@@ -28,38 +29,32 @@ function Seg<T extends string>({ id, label, items, value, onPick, title }: {
   );
 }
 
-/** Aperçu et fond du menu : régénérés (avec un petit délai) quand la carte change. */
-function useMapPreview(size: SizeKey, mapType: MapType, seed: number, delay: number) {
-  const preview = useRef<HTMLCanvasElement>(null);
-  const bg = useRef<HTMLCanvasElement>(null);
-  const [stats, setStats] = useState('');
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const { width, height } = sizeDims(size);
-      const map = generateMap(width, height, seed, mapType);
-      if (preview.current) renderMapPreview(preview.current, map);
-      if (bg.current) renderMapPreview(bg.current, map);
-      const land = Math.round((map.landTiles / (width * height)) * 100);
-      const big = map.landmassSize.filter((n) => n >= SPAWN_MIN_LANDMASS).length;
-      const small = map.landmassSize.filter((n) => n > 0 && n < SPAWN_MIN_LANDMASS).length;
-      const masses = big <= 1 && mapType === 'continents' ? '' : ` · ${big} ${big > 1 ? 'terres habitables' : 'terre habitable'}${small ? ` · ${small} îlot${small > 1 ? 's' : ''}` : ''}`;
-      setStats(`${width} × ${height} · ${land} % de terres${masses}`);
-    }, delay);
-    return () => window.clearTimeout(t);
-  }, [size, mapType, seed, delay]);
-  return { preview, bg, stats };
-}
-
-export const Menu = memo(function Menu({ onStart }: { onStart: (o: GameOptions) => void }) {
+export const Menu = memo(function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session) => void }) {
   const [st, setSt] = useState(loadSettings);
   const [name, setName] = useState(() => savedName() || "République d'Atome");
   const [seed, setSeed] = useState(randomSeed);
   const [seedText, setSeedText] = useState(() => String(seed));
   const [delay, setDelay] = useState(0);
-  const [tab, setTab] = useState<'new' | 'help'>('new');
-
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const { preview, bg, stats } = useMapPreview(st.size, st.mapType, seed, delay);
+  const [tab, setTab] = useState<'new' | 'online' | 'help'>('new');
+  const [botsOnline, setBotsOnline] = useState(0);
+  const [code, setCode] = useState('');
+  const [lobby, setLobby] = useState<Lobby>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const socket = useRef<WebSocket | null>(null);
+  const preview = useRef<HTMLCanvasElement>(null);
+  const online = tab === 'online';
+  const bots = online ? botsOnline : st.bots;
+  const color = css(PLAYER_COLORS[st.colorIndex]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (!preview.current) return;
+      const { width, height } = sizeDims(st.size);
+      renderMapPreview(preview.current, generateMap(width, height, seed, st.mapType));
+    }, delay);
+    return () => clearTimeout(t);
+  }, [st.size, st.mapType, seed, delay, lobby, tab]);
+  useEffect(() => () => socket.current?.close(), []);
 
   const patch = useCallback((p: Partial<typeof st>) => {
     setDelay(0);
@@ -71,162 +66,124 @@ export const Menu = memo(function Menu({ onStart }: { onStart: (o: GameOptions) 
     });
   }, []);
 
-  const play = () => {
+  function leave() {
+    socket.current?.close();
+    socket.current = null;
+    setLobby(undefined);
+    setBusy(false);
+    setError('');
+  }
+
+  function play(join = false) {
     const playerName = name.trim() || 'Vous';
     store(NAME_KEY, playerName);
-    onStart({ ...sizeDims(st.size), seed, bots: clampBots(st.bots, st.size), difficulty: st.difficulty, playerName, mapType: st.mapType, colorIndex: st.colorIndex });
-  };
+    if (!online) {
+      onStart({ ...sizeDims(st.size), seed, bots, difficulty: st.difficulty, playerName, mapType: st.mapType, colorIndex: st.colorIndex });
+      return;
+    }
+    if (busy) return;
+    if (location.protocol === 'file:') {
+      setError('Pour le multijoueur, ouvrez la version hébergée avec son serveur de salons.');
+      return;
+    }
+    setError('');
+    setBusy(true);
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/play');
+    socket.current = ws;
+    const timeout = setTimeout(() => {
+      if (socket.current !== ws) return;
+      leave();
+      setError('Aucune réponse du serveur de salons.');
+    }, 12000);
+    ws.onopen = () => ws.send(JSON.stringify({ kind: join ? 'join' : 'create', code, name: playerName, color: st.colorIndex,
+      seed, bots, difficulty: st.difficulty, size: st.size, mapType: st.mapType }));
+    ws.onclose = () => {
+      if (socket.current !== ws) return;
+      leave();
+      setError('Serveur indisponible ou salon fermé. Réessayez ou jouez en solo.');
+    };
+    ws.onmessage = ({ data }) => {
+      if (socket.current !== ws) return;
+      const msg: Message = JSON.parse(data);
+      if (msg.kind === 'error') { leave(); setError(msg.reason); }
+      if (msg.kind === 'lobby') { clearTimeout(timeout); setLobby(msg); }
+      if (msg.kind === 'start') {
+        socket.current = null;
+        ws.onclose = ws.onmessage = null;
+        onStart(msg.opts, { ws, pid: msg.pid });
+      }
+    };
+  }
 
-  const maxBots = MAX_BOTS[st.size];
-  const bots = Math.min(st.bots, maxBots);
-  const mapDesc = MAP_TYPES.find((m) => m.type === st.mapType)?.desc ?? '';
-
-  return (
-    <div
-      id="menu"
-      className="overlay"
-      style={{ ['--me' as string]: css(PLAYER_COLORS[st.colorIndex]!) }}
-      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT' && play()}
-    >
-      <canvas id="menu-bg" ref={bg} width={960} height={600} aria-hidden="true" />
-      <div className="menu-veil" aria-hidden="true" />
-      <div className="panel menu-shell">
-        <header className="menu-head">
-          <svg className="logo" viewBox="0 0 64 64" aria-hidden="true">
-            <circle cx="32" cy="32" r="30" className="logo-disc" />
-            <g className="logo-sign">
-              <circle cx="32" cy="32" r="5.2" />
-              <path id="logo-blade" d="M36.5 39.79 L44.5 53.65 A25 25 0 0 1 19.5 53.65 L27.5 39.79 A9 9 0 0 0 36.5 39.79 Z" />
-              <use href="#logo-blade" transform="rotate(120 32 32)" />
-              <use href="#logo-blade" transform="rotate(240 32 32)" />
-            </g>
-          </svg>
-          <div className="menu-title">
-            <h1>NUKE<span>STRAT</span></h1>
-            <p className="tagline">Conquête, alliances, commerce et guerre atomique. Le dernier debout gagne.</p>
-          </div>
-          <nav className="tabs" id="menu-tabs">
-            <button type="button" className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')}>Nouvelle partie</button>
-            <button type="button" className={tab === 'help' ? 'on' : ''} onClick={() => setTab('help')}>Comment jouer</button>
-          </nav>
-        </header>
-
-        <section id="tab-new" className={'tab' + (tab === 'new' ? '' : ' hidden')}>
-          <div className="menu-cols">
-            <div className="menu-col">
-              <div className="field">
-                <label htmlFor="opt-name">Votre nation</label>
-                <input id="opt-name" maxLength={20} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" spellCheck={false} />
+  return <main id="menu">
+    <div className="command-shell">
+      <header className="command-head">
+        <h1><svg viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="5" />
+          {[0, 120, 240].map((a) => <path key={a} transform={`rotate(${a} 32 32)`} d="M37 40.66 L47 58 A30 30 0 0 1 17 58 L27 40.66 A10 10 0 0 0 37 40.66 Z" />)}
+        </svg>NUKE<span>STRAT</span></h1>
+        <nav>{(['new', 'online', 'help'] as const).map((v, i) =>
+          <button key={v} disabled={(busy && tab !== v) || (v === 'online' && location.protocol === 'file:')} title={v === 'online' && location.protocol === 'file:' ? 'Nécessite le serveur de salons' : undefined} aria-pressed={tab === v} onClick={() => { setTab(v); setError(''); }}>
+            {['Solo', 'Multijoueur', 'Guide'][i]}</button>)}</nav>
+      </header>
+      {tab === 'help' ? <HelpBody /> : <div className="briefing">
+        <Showcase color={color} />
+        <section className="setup panel">
+          <div className="eyebrow">{online ? 'EN LIGNE  /  2 – 4 JOUEURS' : 'PARTIE SOLO'}</div>
+          <h2>{lobby ? 'Salon privé' : online ? 'Jouer ensemble' : 'Nouvelle partie'}</h2>
+          {lobby ? <>
+            <div className="invite"><span>Code à partager</span><strong>{lobby.code}</strong></div>
+            <p>{lobby.names.length} / 4 joueurs · {lobby.bots} IA</p>
+            {lobby.names.map((n, i) => <div key={i} className="seat">{n}{!i && <b>HÔTE</b>}</div>)}
+            {lobby.host ? <button className="primary big" disabled={lobby.names.length < 2} onClick={() => socket.current?.send('{"kind":"start"}')}>Lancer la partie</button> : <p>En attente du lancement par l’hôte…</p>}
+            <button onClick={leave}>Quitter le salon</button>
+          </> : <>
+            <div className="field">
+              <label htmlFor="opt-name">Votre nation</label>
+              <input id="opt-name" maxLength={20} value={name} onChange={(e) => setName(e.target.value)} />
+              <div id="opt-color" className="swatches" role="radiogroup" aria-label="Couleur">
+                {PLAYER_COLORS.map((c, i) => <button key={i} role="radio" aria-label={'Couleur ' + (i + 1)}
+                  aria-checked={i === st.colorIndex} style={{ backgroundColor: css(c) }} onClick={() => patch({ colorIndex: i })} />)}
               </div>
-              <div className="field">
-                <span className="lbl">Couleur</span>
-                <div id="opt-color" className="swatches" role="radiogroup" aria-label="Couleur de la nation">
-                  {PLAYER_COLORS.map((c, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      role="radio"
-                      aria-checked={i === st.colorIndex}
-                      aria-label={`Couleur ${i + 1}`}
-                      className={'swatch-btn' + (i === st.colorIndex ? ' on' : '')}
-                      style={{ ['--c' as string]: css(c) }}
-                      onClick={() => patch({ colorIndex: i })}
-                    />
-                  ))}
-                </div>
-              </div>
-              <div className="field">
-                <label htmlFor="opt-bots">Adversaires <b id="opt-bots-val">{bots}</b></label>
-                <input id="opt-bots" type="range" min={MIN_BOTS} max={maxBots} value={bots} onChange={(e) => patch({ bots: Number(e.target.value) })} />
-              </div>
-              <div className="field">
-                <span className="lbl">Difficulté</span>
-                <Seg id="opt-diff" label="Difficulté" items={DIFF} value={st.difficulty} onPick={(v) => patch({ difficulty: v })} />
-              </div>
-              <div className="field">
-                <span className="lbl">Taille de la carte</span>
-                <Seg
-                  id="opt-size"
-                  label="Taille de la carte"
-                  items={MAP_SIZE_KEYS.map((k) => [k, MAP_SIZES[k].name, `${MAP_SIZES[k].w} × ${MAP_SIZES[k].h} — ${MAP_SIZES[k].desc}`])}
-                  value={st.size}
-                  onPick={(v) => patch({ size: v })}
-                />
-                <p className="size-desc muted">{MAP_SIZES[st.size].desc}</p>
-              </div>
-              <p className="menu-tip">
-                <b>Nouveau</b> — construisez un <b>puits de pétrole</b> et un <b>port</b> pour le commerce, achetez et vendez sur le <b>marché mondial</b> (M),
-                et faites pivoter la caméra avec le <b>clic droit</b>.
-              </p>
             </div>
-
-            <div className="menu-col">
+            {online && <div className="join">
+              <input aria-label="Code du salon" placeholder="Code du salon" maxLength={6} value={code}
+                onChange={(e) => setCode(e.target.value.trim().toUpperCase())} />
+              <button disabled={busy || code.length !== 6} onClick={() => play(true)}>Rejoindre</button>
+            </div>}
+            <div className="chart">
+              <canvas ref={preview} width={480} height={300} aria-label="Aperçu de la carte" />
               <div className="field">
-                <span className="lbl">Carte</span>
-                <div id="opt-map" className="mapcards" role="radiogroup" aria-label="Type de carte">
-                  {MAP_TYPES.map((m) => (
-                    <button
-                      key={m.type}
-                      type="button"
-                      role="radio"
-                      aria-checked={m.type === st.mapType}
-                      className={'mapcard' + (m.type === st.mapType ? ' on' : '')}
-                      data-v={m.type}
-                      onClick={() => patch({ mapType: m.type })}
-                    >
-                      <span className="mc-ico">{m.icon}</span>
-                      <span className="mc-name">{m.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="map-preview">
-                <canvas id="map-preview" ref={preview} width={Math.round(420 * dpr)} height={Math.round((420 * dpr * 220) / 360)} />
-                <div id="map-stats" className="map-stats">{stats}</div>
-              </div>
-              <p id="map-desc" className="map-desc">{mapDesc}</p>
-              <div className="field seed-field">
-                <label htmlFor="opt-seed">Graine</label>
+                <label htmlFor="opt-map">Carte</label>
+                <select id="opt-map" value={st.mapType} onChange={(e) => patch({ mapType: MAP_TYPES[e.target.selectedIndex].type })}>
+                  {MAP_TYPES.map((m) => <option key={m.type} value={m.type}>{m.name}</option>)}
+                </select>
                 <div className="seed-row">
-                  <input
-                    id="opt-seed"
-                    placeholder="nombre ou mot"
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={seedText}
-                    onChange={(e) => {
-                      setSeedText(e.target.value);
-                      setDelay(200);
-                      setSeed(e.target.value.trim() ? parseSeed(e.target.value) : randomSeed());
-                    }}
-                  />
-                  <button
-                    type="button"
-                    id="btn-seed"
-                    title="Tirer une nouvelle carte"
-                    onClick={() => {
-                      const s = randomSeed();
-                      setDelay(0);
-                      setSeed(s);
-                      setSeedText(String(s));
-                    }}
-                  >
-                    🎲 Autre carte
-                  </button>
+                  <input aria-label="Graine" id="opt-seed" placeholder="Graine" value={seedText} onChange={(e) => {
+                    setSeedText(e.target.value); setDelay(200); setSeed(e.target.value.trim() ? parseSeed(e.target.value) : randomSeed());
+                  }} />
+                  <button title="Autre carte" aria-label="Autre carte" onClick={() => {
+                    const value = randomSeed(); setSeed(value); setDelay(0); setSeedText(String(value));
+                  }}>↻</button>
                 </div>
               </div>
             </div>
-          </div>
-          <div className="menu-foot">
-            <span id="menu-summary" className="muted">{`Carte ${MAP_SIZES[st.size].name.toLowerCase()} · ${bots} adversaires · ${DIFF_NAMES[st.difficulty]}`}</span>
-            <button type="button" id="btn-play" className="primary big" onClick={play}>Jouer</button>
-          </div>
+            <Seg id="opt-size" label="Taille" items={MAP_SIZE_KEYS.map((k) => [k, MAP_SIZES[k].name, MAP_SIZES[k].desc])}
+              value={st.size} onPick={(size) => patch({ size })} />
+            <div className="field">
+              <label htmlFor="opt-bots">Adversaires IA <b>{bots}</b></label>
+              <input id="opt-bots" type="range" min={online ? 0 : MIN_BOTS} max={online ? 6 : MAX_BOTS[st.size]} value={bots}
+                onChange={(e) => online ? setBotsOnline(Number(e.target.value)) : patch({ bots: Number(e.target.value) })} />
+              {bots > 0 && <Seg id="opt-diff" label="Difficulté" items={DIFF} value={st.difficulty} onPick={(difficulty) => patch({ difficulty })} />}
+            </div>
+            {error && <div role="alert">{error}</div>}
+            <button id="btn-play" className="primary big" disabled={busy} onClick={() => play()}>
+              {busy ? 'Connexion…' : online ? 'Créer un salon' : 'Jouer'} <span>→</span>
+            </button>
+            {busy && <button onClick={leave}>Annuler</button>}
+          </>}
         </section>
-
-        <section id="tab-help" className={'tab' + (tab === 'help' ? '' : ' hidden')}>
-          <HelpBody />
-        </section>
-      </div>
+      </div>}
     </div>
-  );
+  </main>;
 });

@@ -1,3 +1,7 @@
+import type { Session } from './App';
+import { advance, execute, fingerprint } from '../net/protocol';
+import type { Command, Message } from '../net/protocol';
+import { BENEFIT, MAX_LEVEL, upgradeCost } from '../game/upgrades';
 import { flushSync } from 'react-dom';
 import {
   ALLIANCE_SECONDS, BATTERY_RANGE, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS,
@@ -68,12 +72,15 @@ export class GameController {
   private swallowClick = false;
   private cleanups: (() => void)[] = [];
 
+  private pending: ((r: ReturnType<typeof execute>) => void)[] = [];
+
   constructor(
     private canvas: HTMLCanvasElement,
     private opts: GameOptions,
     private dev: DevOptions = {},
+    readonly session?: Session,
   ) {
-    this.game = new Game(opts);
+    this.game = new Game(opts, session?.pid);
     this.renderer = new Renderer(canvas, this.game);
     const g = this.game;
     this.store = new Store<UiState>({
@@ -88,6 +95,7 @@ export class GameController {
       modeWhy: '',
       ratio: this.ratio,
       speed: this._speed,
+      connection: session ? 'Chargement des joueurs…' : '',
       overlay: 'none',
       marketOpen: false,
       ctx: null,
@@ -112,6 +120,7 @@ export class GameController {
     if (this.dev.focus) this.focusHome();
     this.last = performance.now();
     this.renderNow(false);
+    if (this.session) this.connect(this.session.ws);
     const loop = (t: number) => {
       if (this.disposed) return;
       this.frame(t);
@@ -134,6 +143,7 @@ export class GameController {
     this.timeouts.clear();
     for (const fn of this.cleanups) fn();
     this.cleanups = [];
+    this.session?.ws.close();
     this.renderer.dispose();
     const w = window as unknown as { nukestrat?: GameController };
     if (w.nukestrat === this) delete w.nukestrat;
@@ -170,6 +180,7 @@ export class GameController {
     if (ai) h.isBot = true;
     for (let i = 0; i < ticks && g.phase !== 'ended'; i++) {
       g.update();
+      for (const e of g.events) if (e.kind === 'explosion') this.renderer.clearImpactTrees(e.x, e.y, e.r);
       g.events.length = 0;
     }
     h.isBot = wasBot;
@@ -207,7 +218,8 @@ export class GameController {
     const dt = Math.max(0, Math.min(250, now - this.last));
     this.last = now;
     const g = this.game;
-    if (this._speed > 0) {
+    if (this.session) this.acc += dt;
+    else if (this._speed > 0) {
       this.acc += dt * this._speed;
       let steps = 0;
       while (this.acc >= TICK_MS && steps < 8 * this._speed) {
@@ -297,7 +309,7 @@ export class GameController {
       end = {
         win,
         title: win ? '🏆 Victoire' : '☠ Défaite',
-        text: win
+        text: g.relayWin ? (w?.name ?? 'Une nation') + ' a tenu le réseau pendant 90 secondes.' : win
           ? `Vous êtes la dernière nation debout, après ${time}. ${h.nukesLaunched} bombe(s) lancée(s).`
           : `${w?.name ?? 'Un adversaire'} est la dernière nation debout.`,
       };
@@ -415,7 +427,7 @@ export class GameController {
       }
       d.lx = e.clientX;
       d.ly = e.clientY;
-      const tile = e.target === c ? this.renderer.screenToTile(e.clientX, e.clientY) : -1;
+      const tile = e.target === c ? this.renderer.screenToTile(e.clientX, e.clientY, this.mode.kind === 'none') : -1;
       if (tile !== this.renderer.hoverTile) this.renderer.hoverTile = tile;
       this.updateTip();
     });
@@ -430,7 +442,7 @@ export class GameController {
         this.later(() => (this.rightDown = false), 50);
         return;
       }
-      if (!d.dragging && !d.rotating && !this.swallowClick && e.button === 0 && e.target === c) this.onClick(this.renderer.screenToTile(e.clientX, e.clientY), e.shiftKey);
+      if (!d.dragging && !d.rotating && !this.swallowClick && e.button === 0 && e.target === c) this.onClick(this.renderer.screenToTile(e.clientX, e.clientY, this.mode.kind === 'none'), e.shiftKey);
       d.dragging = false;
       d.rotating = false;
       this.swallowClick = false;
@@ -461,7 +473,7 @@ export class GameController {
       this.setMode({ kind: 'none' });
       return;
     }
-    this.openCtx(this.renderer.screenToTile(x, y), x, y);
+    this.openCtx(this.renderer.screenToTile(x, y, true), x, y);
   }
 
   /**
@@ -564,12 +576,54 @@ export class GameController {
     this.set({ ratio: this.ratio });
   }
 
+  private connect(ws: WebSocket): void {
+    let failed = false;
+    const stop = (reason: string) => {
+      if (failed || this.disposed || this.game.phase === 'ended') return;
+      failed = true;
+      this.set({ connection: reason });
+      ws.close();
+    };
+    ws.onclose = () => stop('Connexion perdue. L’IA reprend votre nation.');
+    ws.onmessage = ({ data }) => {
+      const msg: Message = JSON.parse(data);
+      if (msg.kind === 'error') return stop(msg.reason);
+      if (failed || msg.kind !== 'frame') return;
+      const g = this.game;
+      if (msg.tick !== g.tick + 1) return stop('Synchronisation interrompue.');
+      advance(g, msg, (r) => this.pending.shift()?.(r));
+      this.acc = 0;
+      if (msg.hash !== undefined && msg.hash !== fingerprint(g)) return stop('Désynchronisation de la partie.');
+      if (this.store.get().connection) this.set({ connection: '' });
+      this.drainEvents();
+      if (msg.orders.length || g.phase === 'ended') this.refresh();
+    };
+    if (ws.readyState === WebSocket.OPEN) ws.send('{"kind":"ready"}');
+    else stop('Connexion au salon perdue.');
+  }
+
+  order(cmd: Command, success?: string, callback?: (r: ReturnType<typeof execute>) => void): void {
+    const done = (r: ReturnType<typeof execute>) => {
+      this.report(r, success);
+      if (r.ok) callback?.(r);
+    };
+    if (this.session) {
+      if (this.game.phase === 'ended') return;
+      if (this.session.ws.readyState !== WebSocket.OPEN || this.store.get().connection) return;
+      this.pending.push(done);
+      this.session.ws.send(JSON.stringify(cmd));
+    } else {
+      done(execute(this.game, this.game.human.id, cmd));
+      this.refresh();
+    }
+  }
+
   setSpeed(s: number): void {
-    this._speed = s;
-    this.set({ speed: s });
+    if (!this.session) this.speed = s;
   }
 
   startPlay(): void {
+    if (this.session) return;
     this.game.startPlay();
     this.refresh();
   }
@@ -580,14 +634,9 @@ export class GameController {
   }
 
   trade(res: MarketRes, qty: number): void {
-    const g = this.game;
-    const r = g.marketTrade(g.human.id, res, qty);
-    if (!r.ok) this.toast(r.reason ?? 'Échange impossible');
-    else {
-      const n = Math.abs(qty);
-      this.toast(qty > 0 ? `Acheté ${n} ${MARKET[res].name} pour ${fmt(r.credits ?? 0)} 💰` : `Vendu ${n} ${MARKET[res].name} pour ${fmt(r.credits ?? 0)} 💰`, true);
-    }
-    this.refresh();
+    this.order({ kind: 'trade', res, qty }, undefined, (r) => {
+      this.toast((qty > 0 ? 'Acheté ' : 'Vendu ') + Math.abs(qty) + ' ' + MARKET[res].name + ' pour ' + fmt(r.credits ?? 0) + ' crédits', true);
+    });
   }
 
   private overlayOpen(): boolean {
@@ -662,59 +711,40 @@ export class GameController {
     this.set({ mode: m, modeWhy: '' });
   }
 
-  respondAlliance(from: number, accept: boolean): void {
-    this.report(this.game.respondAlliance(this.game.human.id, from, accept));
-    this.refresh();
+  respondAlliance(other: number, accept: boolean): void {
+    this.order({ kind: 'respond', other, accept });
   }
 
-  requestAlliance(to: number): void {
-    const p = this.game.players[to];
-    this.report(this.game.requestAlliance(this.game.human.id, to), p ? `Demande d'alliance envoyée à ${p.name}` : undefined);
-    this.refresh();
+  requestAlliance(other: number): void {
+    this.order({ kind: 'request', other }, 'Demande envoyée');
   }
 
-  renewAlliance(to: number): void {
-    const p = this.game.players[to];
-    this.report(this.game.requestAlliance(this.game.human.id, to), p ? `Prolongation proposée à ${p.name}` : undefined);
-    this.refresh();
+  renewAlliance(other: number): void {
+    this.order({ kind: 'request', other }, 'Prolongation proposée');
   }
 
-  breakAlliance(pid: number): void {
-    this.report(this.game.breakAlliance(this.game.human.id, pid));
-    this.refresh();
+  breakAlliance(other: number): void {
+    this.order({ kind: 'break', other });
   }
 
   private onClick(tile: number, shift: boolean): void {
     const g = this.game;
     if (tile < 0) return;
-    if (g.phase === 'spawn') {
-      this.report(g.chooseSpawn(g.human.id, tile));
-      this.refresh();
-      return;
-    }
-    const me = g.human.id;
+    if (g.phase === 'spawn') return this.order({ kind: 'spawn', tile });
     const m = this.mode;
-    if (m.kind === 'build') {
-      const r = g.build(me, m.type, tile);
-      this.report(r, r.ok ? `${BUILDINGS[m.type].name} en construction` : undefined);
-      if (r.ok && !shift) this.setMode({ kind: 'none' });
-      this.refresh();
-      return;
-    }
-    if (m.kind === 'nuke') {
-      const r = g.launchNuke(me, m.type, tile);
-      this.report(r);
-      if (r.ok && !shift) this.setMode({ kind: 'none' });
-      this.refresh();
+    const clear = () => { if (!shift && m === this.mode) this.setMode({ kind: 'none' }); };
+    if (m.kind === 'build') return this.order({ kind: 'build', type: m.type, tile }, BUILDINGS[m.type].name + ' en construction', clear);
+    if (m.kind === 'nuke') return this.order({ kind: 'launch', type: m.type, tile }, undefined, clear);
+    const target = g.owner[tile];
+    if (target === g.human.id) {
+      if (g.surfStruct[tile] >= 0) this.openCtx(tile, this.mouse.x, this.mouse.y);
       return;
     }
     if (!g.isLand(tile)) return;
-    const target = g.owner[tile];
-    if (target === me) return;
     const troops = Math.floor(g.human.troops * this.ratio);
-    const r = g.attackTile(me, tile, this.ratio);
-    this.report(r, r.naval ? this.fleetText(target, troops) : undefined);
-    this.refresh();
+    this.order({ kind: 'attack', tile, ratio: this.ratio }, undefined, (r) => {
+      if (r.naval) this.toast(this.fleetText(target, troops), true);
+    });
   }
 
   private fleetText(target: number, troops: number): string {
@@ -725,7 +755,7 @@ export class GameController {
   private sendFleet(tile: number): void {
     const g = this.game;
     const troops = Math.floor(g.human.troops * this.ratio);
-    this.report(g.sendBoat(g.human.id, tile, this.ratio), this.fleetText(g.owner[tile], troops));
+    this.order({ kind: 'boat', tile, ratio: this.ratio }, this.fleetText(g.owner[tile], troops));
   }
 
   // ───────────────────────── menu contextuel, infobulle, aperçu ─────────────────────────
@@ -758,7 +788,7 @@ export class GameController {
     const color = g.human.cssColor;
 
     if (g.phase === 'spawn') {
-      add(emo('📍'), 'Démarrer ici', '', { ok: g.isLand(tile) }, () => this.report(g.chooseSpawn(me, tile)));
+      add(emo('📍'), 'Démarrer ici', '', { ok: g.isLand(tile) }, () => this.order({ kind: 'spawn', tile }));
     } else if (g.phase === 'play' && g.human.alive) {
       const o = g.owner[tile];
       const other = o && o !== me ? g.players[o] : null;
@@ -769,7 +799,7 @@ export class GameController {
           add(emo('⚔'), `Attaquer ${name}`, '', { ok: false, reason: "Allié : rompez d'abord l'alliance" }, () => {});
         } else {
           const border = g.hasLandBorder(me, o, tile);
-          if (border) add(emo('⚔'), `${o ? 'Attaquer' : 'Coloniser'} ${name}`, troops, { ok: true }, () => this.report(g.attack(me, o, this.ratio)));
+          if (border) add(emo('⚔'), `${o ? 'Attaquer' : 'Coloniser'} ${name}`, troops, { ok: true }, () => this.order({ kind: 'attack', tile, ratio: this.ratio }));
           const boat = g.canSendBoat(me, tile);
           if (boat.ok || !border) {
             add(img(miscIconUrl('boat', 20)), 'Débarquer ici', `${troops} par la mer`, { ok: boat.ok, reason: boat.reason }, () => this.sendFleet(tile));
@@ -784,34 +814,42 @@ export class GameController {
         if (g.areAllied(me, o)) {
           const left = clock((g.allianceEnd(me, o) - g.tick) / TPS);
           if (incoming) {
-            add(ally, 'Accepter la prolongation', `reste ${left}`, { ok: true }, () => this.report(g.respondAlliance(me, o, true)));
+            add(ally, 'Accepter la prolongation', `reste ${left}`, { ok: true }, () => this.respondAlliance(o, true));
           } else if (g.canRenewAlliance(me, o)) {
             add(ally, "Prolonger l'alliance", `reste ${left}`, g.canRequestAlliance(me, o), () =>
-              this.report(g.requestAlliance(me, o), `Prolongation proposée à ${other.name}`),
+              this.order({ kind: 'request', other: o }, `Prolongation proposée à ${other.name}`),
             );
           }
-          add(emo('💔'), "Rompre l'alliance", `traître ${Math.round(TRAITOR_SECONDS / 60)} min`, { ok: true }, () => this.report(g.breakAlliance(me, o)), true);
+          add(emo('💔'), "Rompre l'alliance", `traître ${Math.round(TRAITOR_SECONDS / 60)} min`, { ok: true }, () => this.breakAlliance(o), true);
         } else if (incoming) {
-          add(ally, "Accepter l'alliance", `${Math.round(ALLIANCE_SECONDS / 60)} min`, { ok: true }, () => this.report(g.respondAlliance(me, o, true)));
-          add(emo('✖'), "Refuser l'alliance", '', { ok: true }, () => this.report(g.respondAlliance(me, o, false)));
+          add(ally, "Accepter l'alliance", `${Math.round(ALLIANCE_SECONDS / 60)} min`, { ok: true }, () => this.respondAlliance(o, true));
+          add(emo('✖'), "Refuser l'alliance", '', { ok: true }, () => this.respondAlliance(o, false));
         } else {
           add(ally, 'Proposer une alliance', `${Math.round(ALLIANCE_SECONDS / 60)} min`, g.canRequestAlliance(me, o), () =>
-            this.report(g.requestAlliance(me, o), `Demande d'alliance envoyée à ${other.name}`),
+            this.order({ kind: 'request', other: o }, `Demande d'alliance envoyée à ${other.name}`),
           );
         }
       }
-      if (o === me) {
+      const site = g.structById.get(g.surfStruct[tile]);
+      if (site && o === me) {
+        if (site.level < MAX_LEVEL) {
+          const cost = upgradeCost(site);
+          add(emo('↑'), 'Améliorer au niveau ' + (site.level + 1), costStr(cost.credits, cost.metal, 0), g.canUpgrade(me, site.id),
+            () => this.order({ kind: 'upgrade', id: site.id }, 'Amélioration lancée'));
+        }
+        add(emo('⌖'), 'Inspecter en 3D', 'Zoom', { ok: true }, () => this.renderer.focus(tile, 55));
+      } else if (o === me) {
         for (const t of BUILDING_TYPES) {
           const c = g.buildCost(me, t);
           add(img(buildingIconUrl(t, color, 20)), BUILDINGS[t].name, costStr(c.credits, c.metal, 0), g.canBuild(me, t, tile), () =>
-            this.report(g.build(me, t, tile), `${BUILDINGS[t].name} en construction`),
+            this.order({ kind: 'build', type: t, tile }, `${BUILDINGS[t].name} en construction`),
           );
         }
       }
       sep();
       for (const n of NUKE_TYPES) {
         const d = NUKES[n];
-        add(img(nukeIconUrl(n, 20)), d.name, costStr(d.credits, d.metal, d.uranium), g.canLaunch(me, n, tile), () => this.report(g.launchNuke(me, n, tile)));
+        add(img(nukeIconUrl(n, 20)), d.name, costStr(d.credits, d.metal, d.uranium), g.canLaunch(me, n, tile), () => this.order({ kind: 'launch', type: n, tile }));
       }
     }
     this.set({ ctx: { x: sx, y: sy, info: this.tileInfo(tile), items }, tip: null });
@@ -823,6 +861,9 @@ export class GameController {
     const o = g.owner[tile];
     const p = o ? g.players[o] : null;
     const rows: TileInfo['rows'] = [];
+    const relay = g.relays.indexOf(tile);
+    if (relay >= 0) rows.push({ emo: '◇', text: 'Relais ' + 'ABC'[relay] });
+    if (g.scars[tile] > 80) rows.push({ emo: '◉', text: 'Cratère' });
     const sr = g.map.surfRes[tile];
     if (sr === Res.Metal) rows.push({ emo: '⚙', text: 'Gisement de métal' });
     else if (sr === Res.Uranium) rows.push({ emo: '☢', text: "Gisement d'uranium" });
@@ -833,7 +874,13 @@ export class GameController {
       const s = g.structById.get(sid);
       if (s) {
         const owner = g.players[s.owner];
-        rows.push({ img: buildingIconUrl(s.type, owner?.cssColor, 16), text: `${BUILDINGS[s.type].name}${s.progress < 1 ? ` (${Math.round(s.progress * 100)} %)` : ''}` });
+        rows.push({ img: buildingIconUrl(s.type, owner?.cssColor, 16), text: `${BUILDINGS[s.type].name} · niv. ${s.level}${s.progress < 1 ? ` (${Math.round(s.progress * 100)} %)` : ''}` });
+        if (s.upgrade !== null) rows.push({ emo: '↑', text: 'Amélioration · ' + Math.floor(s.upgrade * 100) + ' %' });
+        else if (s.owner === g.human.id && s.level < MAX_LEVEL && s.progress >= 1) {
+          const cost = upgradeCost(s);
+          rows.push({ emo: '↑', text: BENEFIT[s.type] + ' · ' + cost.seconds + ' s de base' });
+          rows.push({ text: costStr(cost.credits, cost.metal, 0) + ' · Cliquer pour améliorer' });
+        }
         if (s.type === 'silo') {
           const state = s.progress < 1 ? 'en construction' : s.cooldown > 0 ? `rechargement ${Math.ceil(s.cooldown / TPS)} s` : 'prêt';
           rows.push({ emo: '🚀', text: `Silo : ${state}` });

@@ -40,7 +40,7 @@ function SysBar() {
   return (
     <div id="sysbar" className="panel">
       <div id="speed">
-        {SPEEDS.map((s) => (
+        {ctl.session ? <b className="live">EN LIGNE</b> : SPEEDS.map((s) => (
           <button key={s.v} className={speed === s.v ? 'on' : ''} title={s.title} onClick={() => ctl.setSpeed(s.v)}>
             {s.label}
           </button>

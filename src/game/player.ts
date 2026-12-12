@@ -1,6 +1,11 @@
+import type { Policy } from './strategy';
 import type { Difficulty } from './constants';
 
 export class Player {
+  policy: Policy = 'balance';
+  policyUntil = 0;
+  peakTiles = 0;
+  reserveUsed = false;
   alive = true;
   spawned = false;
   spawnTile = -1;

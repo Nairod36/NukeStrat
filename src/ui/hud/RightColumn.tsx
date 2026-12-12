@@ -47,6 +47,7 @@ const Leaderboard = memo(function Leaderboard() {
   const board = useUi((s) => s.board);
   return (
     <div id="leaderboard" className="panel">
+      <div className="panel-title">Classement</div>
       <table>
         <tbody>
           {board.map((r) => (

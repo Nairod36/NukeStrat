@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { BuildingType, NukeType } from '../game/constants';
 
 export interface PartDef {
+  tier?: 2 | 3;
   name: string;
   geo: THREE.BufferGeometry;
   /** Teintée par la couleur de la nation. */
@@ -132,7 +133,7 @@ function city(): ModelDef {
   b.box(0, -1.6, 0, 2.3, 1.7, 2.3, 0x4a4e54);
   b.box(0, 0.1, 0, 2.2, 0.04, 2.2, 0x5a5f66);
   const t = new GB();
-  const glass = 0x5b86a8;
+  const glass = 0x245572;
   const towers: [number, number, number, number, number, number][] = [
     [-0.62, -0.52, 0.6, 0.6, 1.4, 0xd7d2c6],
     [0.12, -0.62, 0.5, 0.5, 0.95, 0xc2c7cc],
@@ -144,7 +145,15 @@ function city(): ModelDef {
   ];
   towers.forEach(([x, z, w, d, h, c], i) => {
     b.box(x, 0.1, z, w, h, d, c);
-    for (let y = 0.3; y < h - 0.1; y += 0.28) b.box(x, 0.1 + y, z, w + 0.025, 0.09, d + 0.025, glass);
+    // Façades vitrées, meneaux et terrasses techniques.
+    for (const sign of [-1, 1]) {
+      for (let j = -1; j <= 1; j++) {
+        b.box(x + j * w * 0.32, 0.11, z + sign * (d / 2 + 0.014), 0.022, h, 0.02, 0xd3dedb);
+        b.box(x + sign * (w / 2 + 0.014), 0.11, z + j * d * 0.32, 0.02, h, 0.022, 0xd3dedb);
+      }
+    }
+    b.box(x, h + 0.14, z, w * 0.55, 0.10, d * 0.55, 0x445667);
+    for (let y = 0.3; y < h - 0.1; y += 0.28) b.box(x, 0.1 + y, z, w + 0.025, 0.18, d + 0.025, glass);
     if (i === 0 || i === 4 || i === 2) t.box(x, 0.1 + h, z, w + 0.05, 0.07, d + 0.05, 0xffffff);
     else b.box(x, 0.1 + h, z, w + 0.04, 0.05, d + 0.04, DARK);
   });
@@ -174,17 +183,18 @@ function mine(): ModelDef {
   // Tas de minerai et chariot.
   b.add(new THREE.ConeGeometry(0.5, 0.55, 7), 0.65, 0.375, 0.5, 0x4b4742);
   for (let i = 0; i < 6; i++) b.sphere(0.65 + Math.cos(i * 1.7) * 0.22, 0.2 + (i % 3) * 0.1, 0.5 + Math.sin(i * 1.7) * 0.22, 0.06, i % 2 ? 0x7fb4d8 : 0xd6b36a, 1, 1, 1, 4);
-  b.box(-0.4, 0.14, 0.7, 0.45, 0.2, 0.3, 0x7b7f84);
-  b.box(-0.4, 0.34, 0.7, 0.4, 0.04, 0.26, 0x3a2f22);
+  const cart = new GB();
+  cart.box(0, 0, 0, 0.45, 0.2, 0.3, 0x7b7f84);
+  cart.box(0, 0.2, 0, 0.4, 0.04, 0.26, 0x3a2f22);
   b.box(0, 0.11, 0.85, 1.6, 0.02, 0.05, 0x2d2d2d);
   b.box(0, 0.11, 0.6, 1.6, 0.02, 0.05, 0x2d2d2d);
   const t = new GB();
   t.box(-0.55, 0.76, -0.65, 1.1, 0.05, 0.9, 0xffffff);
   const w = new GB();
-  w.cylX(0, 0, 0, 0.3, 0.06, 0x2f343a, 12);
+  w.cylZ(0, 0, 0, 0.3, 0.06, 0x2f343a, 12);
   for (let k = 0; k < 3; k++) w.add(new THREE.BoxGeometry(0.58, 0.04, 0.04), 0, 0, 0, 0xc9ced3, [0, 0, (k * Math.PI) / 3]);
   flag(b, t, 0.95, -0.95, 0.1, 1.5);
-  return { parts: [part('body', b), part('team', t, true), part('wheel', w, false, [0, 1.5, 0.0])], size: 2.3 };
+  return { parts: [part('body', b), part('team', t, true), part('cart', cart, false, [0, 0.14, 0.72]), part('wheel', w, false, [0, 1.5, 0.0])], size: 2.3 };
 }
 
 function oilwell(): ModelDef {
@@ -208,7 +218,7 @@ function oilwell(): ModelDef {
   b.box(0, 0.26, -0.45, 0.04, 0.55, 0.06, STEEL, [0.0, 0, 0]);
   // Tête de puits.
   b.cyl(0, 0.26, 0.85, 0.05, 0.06, 0.3, STEEL, 6);
-  b.cyl(0, 0.26, 0.85, 0.02, 0.02, 0.7, 0xdcdcdc, 4);
+  const rod = new GB().cyl(0, -0.75, 0, 0.018, 0.018, 0.75, 0xe7f4ff, 6);
   // Cuve de stockage.
   b.cyl(0.62, 0.14, -0.6, 0.3, 0.3, 0.55, 0x6b6f75, 12);
   b.cyl(0.62, 0.69, -0.6, 0.05, 0.3, 0.1, 0x5a5e64, 12);
@@ -223,7 +233,7 @@ function oilwell(): ModelDef {
   m.add(new THREE.CylinderGeometry(0.34, 0.34, 0.1, 10, 1, false, 0, Math.PI / 2), 0, -0.2, 0.86, 0xe8e0c8, [0, 0, Math.PI / 2], [1, 1, 1]);
   flag(b, t, -0.85, 0.9, 0.1, 1.5);
   t.box(0.0, 0.1, 1.05, 1.9, 0.05, 0.12, 0xffffff);
-  return { parts: [part('body', b), part('team', t, true), part('beam', m, false, [0, 1.07, 0])], size: 2.2 };
+  return { parts: [part('body', b), part('team', t, true), part('rod', rod, false, [0, 1.07, 0.85]), part('beam', m, false, [0, 1.07, 0])], size: 2.2 };
 }
 
 function port(): ModelDef {
@@ -257,10 +267,11 @@ function port(): ModelDef {
   c.box(0, 0, 0.55, 0.1, 0.1, 1.5, YELLOW);
   c.box(0, 0.02, -0.4, 0.2, 0.2, 0.3, 0x3d4247);
   c.box(0, 0.12, 0, 0.14, 0.2, 0.14, YELLOW);
-  c.cyl(0, -0.4, 1.2, 0.01, 0.01, 0.4, DARK, 3);
-  c.box(0, -0.45, 1.2, 0.1, 0.06, 0.1, DARK);
+  const hook = new GB();
+  hook.cyl(0, -0.48, 1.2, 0.012, 0.012, 0.48, DARK, 5);
+  hook.box(0, -0.54, 1.2, 0.14, 0.07, 0.12, YELLOW);
   flag(b, t, 0.9, -0.95, 0.18, 1.8);
-  return { parts: [part('body', b), part('team', t, true), part('crane', c, false, [-0.65, 1.16, 1.0])], size: 2.4 };
+  return { parts: [part('body', b), part('team', t, true), part('hook', hook, false, [-0.65, 1.16, 1.0]), part('crane', c, false, [-0.65, 1.16, 1.0])], size: 2.4 };
 }
 
 function bastion(): ModelDef {
@@ -438,8 +449,114 @@ function silo(): ModelDef {
   };
 }
 
+// Les extensions ont leurs propres géométries. Chaque étage est partagé par toutes les
+// instances de ce type, dans le diorama du menu comme dans la partie.
+function extension(type: BuildingType, tier: 2 | 3): PartDef {
+  const b = new GB();
+  const last = tier === 3;
+  const steel = 0x344961, light = 0xbcfaff, trim = last ? 0xf6b651 : 0x45cabb;
+  const x = last ? 0.87 : -0.87;
+  switch (type) {
+    case 'city': {
+      const [cx, z, base, steps] = last ? [0.02, 0.18, 2.12, 8] : [-0.62, -0.52, 1.57, 6];
+      for (let i = 0; i < steps; i++) {
+        const w = (last ? 0.69 : 0.56) - 0.019 * i;
+        const y = base + i * 0.16;
+        b.box(cx, y, z, w, 0.16, w, i % 2 ? 0x275873 : 0x35718d);
+        b.box(cx, y, z, w + 0.034, 0.034, w + 0.034, i === steps - 1 ? trim : 0xbedaeb);
+        for (const side of [-1, 1]) b.box(cx + side * w * 0.38, y, z, 0.026, 0.16, w + 0.02, light);
+      }
+      const top = base + steps * 0.16;
+      b.cyl(cx, top, z, 0.14, 0.24, 0.19, steel, 8);
+      b.cyl(cx, top + 0.19, z, 0.012, 0.046, 0.55, 0xe6edf2, 6);
+      b.sphere(cx, top + 0.75, z, 0.037, 0xff6742);
+      b.box(-0.31, last ? 1.83 : 1.18, -0.19, 0.82, 0.14, 0.15, steel, [0, -0.82, 0]);
+      b.box(-0.31, last ? 1.93 : 1.28, -0.19, 0.82, 0.025, 0.17, trim, [0, -0.82, 0]);
+      break;
+    }
+    case 'mine':
+      if (!last) {
+        b.box(-0.54, 0.82, -0.65, 0.95, 0.49, 0.76, 0x9baab3);
+        b.box(-0.54, 1.06, -0.65, 0.96, 0.16, 0.77, steel);
+        b.box(-0.54, 1.31, -0.65, 1, 0.07, 0.81, trim);
+      } else {
+        for (const z of [-0.85, -0.36]) {
+          b.cyl(0.65, 0.14, z, 0.215, 0.26, 1.8, steel, 12);
+          for (let i = 0; i < 4; i++) b.cyl(0.65, 0.5 + i * 0.46, z, 0.26, 0.26, 0.075, trim, 12);
+          b.cyl(0.65, 1.94, z, 0.05, 0.23, 0.24, CONC, 12);
+        }
+      }
+      break;
+    case 'oilwell':
+      for (const z of last ? [0, 0.42] : [-0.64, -0.12]) {
+        const h = last ? 1.86 : 1.15;
+        b.cyl(x * 0.8, 0.14, z, 0.19, 0.19, h, 0x93a3b2, 12);
+        b.sphere(x * 0.8, h + 0.14, z, 0.19, CONC, 1, 0.6, 1);
+        for (let i = 1; i < 4; i++) b.cyl(x * 0.8, h * i / 4, z, 0.205, 0.205, 0.08, trim, 12);
+        b.cylX(x * 0.55, 0.34, z, 0.045, 0.49, steel);
+      }
+      break;
+    case 'port':
+      if (!last) {
+        for (const post of [-1, 1]) b.box(post * 0.92, 0.18, -0.36, 0.12, 1.4, 0.16, steel);
+        b.box(0, 1.56, -0.36, 2, 0.16, 0.23, trim);
+        b.box(0.32, 1.31, -0.36, 0.36, 0.26, 0.32, YELLOW);
+      } else {
+        b.cyl(0.74, 0.17, 1.58, 0.15, 0.26, 1.55, 0xeff4f1, 12);
+        for (const y of [0.64, 1.18, 1.71]) b.cyl(0.74, y, 1.58, 0.234, 0.24, 0.13, 0xd04d34, 12);
+        b.cyl(0.74, 1.84, 1.58, 0.14, 0.14, 0.24, 0xffedb6);
+        b.cyl(0.74, 2.08, 1.58, 0.02, 0.26, 0.19, steel);
+      }
+      break;
+    case 'bastion':
+      for (const z of [-0.55, 0.55]) {
+        b.box(x * 0.74, 0.1, z, 0.38, 1.54, 0.38, STONE);
+        b.box(x * 0.74, 1.5, z, 0.42, 0.12, 0.42, steel);
+        b.cyl(x * 0.74, 1.64, z, 0.01, 0.34, last ? 0.9 : 0.54, trim, 4);
+      }
+      break;
+    case 'shelter':
+      b.cyl(0, last ? 1.08 : 0.87, 0, last ? 0.46 : 0.66, last ? 0.62 : 0.74, 0.23, steel, 16);
+      b.cyl(0, last ? 1.28 : 1.05, 0, last ? 0.5 : 0.67, last ? 0.5 : 0.67, 0.07, trim, 16);
+      if (last) b.sphere(0, 1.34, 0, 0.46, light, 1, 0.7, 1, 16);
+      break;
+    case 'battery': case 'amd': case 'silo': {
+      // Annexes de quartier, avec galerie vitrée, toiture et balisage.
+      const z = type === 'amd' ? 0.9 : -0.91;
+      const h = (last ? 1.12 : 0.72) + (type === 'amd' ? 0.4 : 0);
+      b.box(x, 0.08, z, 0.46, h, 0.44, steel);
+      for (let y = 0.31; y < h; y += 0.24) b.box(x, y, z, 0.47, 0.09, 0.45, light);
+      b.box(x, h + 0.08, z, 0.54, 0.09, 0.5, trim);
+      if (type === 'silo') b.cyl(x, h + 0.17, z, 0.13, 0.19, 0.42, STEEL);
+      if (type === 'amd') b.sphere(x, h + 0.17, z, 0.24, CONC);
+      break;
+    }
+  }
+  return { ...part('extension', b), tier };
+}
+
 export function buildStructureModels(): Record<BuildingType, ModelDef> {
-  return { city: city(), mine: mine(), oilwell: oilwell(), port: port(), bastion: bastion(), battery: battery(), amd: amd(), shelter: shelter(), silo: silo() };
+  const models = { city: city(), mine: mine(), oilwell: oilwell(), port: port(), bastion: bastion(), battery: battery(), amd: amd(), shelter: shelter(), silo: silo() };
+  for (const type of Object.keys(models) as BuildingType[]) {
+    models[type].parts.push(extension(type, 2), extension(type, 3));
+  }
+  return models;
+}
+
+/** Animation commune des pièces civiles. Décale les cycles de chaque bâtiment. */
+export function animatePart(name: string, time: number, phase: number, rot: THREE.Euler, offset: THREE.Vector3) {
+  const stroke = Math.sin(time * 1.7 + phase) * 0.32;
+  switch (name) {
+    case 'cart': offset.x = 0.53 * Math.sin(time * 1.2 + phase); break;
+    case 'wheel': rot.z = time * 1.4 + phase; break;
+    case 'beam': rot.x = stroke; break;
+    case 'rod': offset.y = -0.85 * Math.sin(stroke); break;
+    case 'crane': case 'hook':
+      rot.y = Math.sin(time * 0.45 + phase) * 0.9;
+      if (name === 'hook') rot.x = Math.sin(time * 1.35 + phase) * 0.055;
+      break;
+    case 'radar': rot.y = time * 2.2 + phase; break;
+  }
 }
 
 /** Échafaudage de chantier (empreinte 2 × 2, hauteur 1,7). */
@@ -535,4 +652,23 @@ export function buildMissile(type: NukeType): ModelDef {
   const t = new GB();
   t.add(new THREE.CylinderGeometry(r * 1.06, r * 1.06, L * 0.1, 10), 0, 0, -L / 2 + bodyL * 0.78, 0xffffff, [Math.PI / 2, 0, 0]);
   return { parts: [part('body', b), part('team', t, true)], size: L };
+}
+
+/** Grue de chantier. Le fût est fixe et la flèche pivote indépendamment du câble de levage. */
+export function siteCrane() {
+  const mast = new GB();
+  for (const x of [-0.08, 0.08]) for (const z of [-0.08, 0.08]) mast.box(x, 0, z, 0.035, 3.48, 0.035, YELLOW);
+  for (let i = 0; i < 13; i++) {
+    mast.box(0, i * 0.265, 0, 0.21, 0.03, 0.21, STEEL);
+    mast.box(0, i * 0.265, 0.08, 0.027, 0.31, 0.027, YELLOW, [0, 0, i % 2 ? 0.55 : -0.55]);
+  }
+  const arm = new GB();
+  arm.box(0, 0, 0.64, 0.145, 0.1, 2.8, YELLOW);
+  arm.box(0, -0.16, -0.62, 0.24, 0.22, 0.32, DARK);
+  arm.box(0, 0.11, 0, 0.21, 0.23, 0.24, 0x34678a);
+  arm.box(0, 0.34, 0, 0.23, 0.025, 0.26, YELLOW);
+  const hoist = new GB();
+  hoist.cyl(0, -1, 0, 0.014, 0.014, 1, DARK, 5);
+  hoist.box(0, -1.05, 0, 0.13, 0.07, 0.12, YELLOW);
+  return [mast.build(), arm.build(), hoist.build()];
 }

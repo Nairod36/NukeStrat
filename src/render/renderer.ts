@@ -1,3 +1,5 @@
+import { Debris } from './debris';
+import { Landmarks } from './landmarks';
 import * as THREE from 'three';
 import { BATTERY_RANGE, SHELTER_RADIUS, Terrain } from '../game/constants';
 import type { NukeType } from '../game/constants';
@@ -7,7 +9,7 @@ import { DEFAULT_PITCH, MAX_ZOOM, OrbitCamera } from './camera';
 import { EntityLayer } from './entities';
 import { NameLabels } from './labels';
 import { MAX_ZONES, SKY_FRAG, SKY_VERT, TERRAIN_FRAG, TERRAIN_VERT, WATER_FRAG, WATER_VERT, makeSharedUniforms } from './shaders';
-import { HeightField, SUN_DIR, buildGeometry, buildTextures } from './terrain';
+import { applyScars, HeightField, SUN_DIR, buildGeometry, buildTextures } from './terrain';
 import type { TerrainTextures } from './terrain';
 import { TerritoryTexture } from './territory';
 import { Trees } from './trees';
@@ -28,6 +30,11 @@ export class Renderer implements RendererApi {
   private scene = new THREE.Scene();
   private rig: OrbitCamera;
   private field: HeightField;
+  private terrainGeo: THREE.BufferGeometry;
+  private landmarks: Landmarks;
+  private debris: Debris;
+  private groundShadow: THREE.Mesh;
+  private scarVersion = 0;
   private textures: TerrainTextures;
   private territory: TerritoryTexture;
   private trees: Trees;
@@ -59,8 +66,17 @@ export class Renderer implements RendererApi {
     this.maxDim = Math.max(w, h);
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.gl.setClearColor(0x9fc3df, 1);
+    this.gl.shadowMap.enabled = true;
+    this.gl.shadowMap.type = THREE.PCFShadowMap;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(this.sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 220, far: 390 });
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.sun.shadow.normalBias = 0.045;
+    this.sun.shadow.bias = -0.00015;
     this.scene.fog = this.fog;
-    this.scene.add(this.sun, this.sun.target, this.hemi);
+    const bounce = new THREE.DirectionalLight(0xffe6c1, 1.15);
+    bounce.position.set(0.65, 0.45, 0.82);
+    this.scene.add(this.sun, this.sun.target, this.hemi, bounce);
 
     this.field = new HeightField(w, h, game.map);
     this.rig = new OrbitCamera(w, h, (x, z) => this.field.at(x, z));
@@ -77,10 +93,16 @@ export class Renderer implements RendererApi {
       vertexShader: TERRAIN_VERT,
       fragmentShader: TERRAIN_FRAG,
     });
-    const geo = buildGeometry(game.map, this.field);
+    const geo = this.terrainGeo = buildGeometry(game.map, this.field);
     const terrain = new THREE.Mesh(geo, terrainMat);
     terrain.frustumCulled = false;
     this.scene.add(terrain);
+    const shadow = new THREE.ShadowMaterial({ opacity: 0.34, color: 0x101c28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+    this.groundShadow = new THREE.Mesh(geo, shadow);
+    this.groundShadow.receiveShadow = true;
+    this.groundShadow.renderOrder = -11;
+    this.scene.add(this.groundShadow);
+    this.disposables.push(shadow);
 
     const wg = new THREE.PlaneGeometry(1, 1);
     wg.rotateX(-Math.PI / 2);
@@ -127,6 +149,10 @@ export class Renderer implements RendererApi {
       sunDir: this.uni.uSun.value,
     };
     this.entities = new EntityLayer(this.ctx);
+    this.landmarks = new Landmarks(this.ctx);
+    this.debris = new Debris(this.ctx);
+    for (const tile of game.relays) this.trees.clear(tile % w + 0.5, Math.floor(tile / w) + 0.5, 1.5);
+    this.disposables.push(this.landmarks, this.debris, this.sun.shadow);
 
     this.resize(canvas.clientWidth || 1280, canvas.clientHeight || 720, window.devicePixelRatio || 1);
     this.fit();
@@ -216,8 +242,12 @@ export class Renderer implements RendererApi {
     this.rig.update();
   }
 
-  screenToTile(sx: number, sy: number): number {
+  screenToTile(sx: number, sy: number, buildings = false): number {
     this.syncInsets();
+    if (buildings) {
+      const tile = this.entities.pickBuilding(this.rig.rayAt(sx, sy));
+      if (tile >= 0) return tile;
+    }
     const p = this.rig.pick(sx, sy);
     if (!p) return -1;
     const { w, h } = this.game;
@@ -228,9 +258,16 @@ export class Renderer implements RendererApi {
   }
 
   // ───────────── événements relayés ─────────────
+  clearImpactTrees(x: number, y: number, radius: number): void {
+    this.trees.clear(x + 0.5, y + 0.5, radius);
+  }
   addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType): void {
     this.entities.addEffect(kind, x, y, r, nuke);
-    if (kind === 'explosion' && nuke && r > 0) this.trees.clear(x + 0.5, y + 0.5, r * 0.8);
+    if (kind === 'explosion' && nuke && r > 0) {
+      this.debris.scatter(x + 0.5, y + 0.5, r);
+      this.uni.uImpact.value.set(x + 0.5, y + 0.5, r, 0);
+      this.clearImpactTrees(x, y, r);
+    }
   }
   addShot(x1: number, y1: number, x2: number, y2: number, sunk: boolean): void {
     this.entities.addShot(x1, y1, x2, y2, sunk);
@@ -266,7 +303,7 @@ export class Renderer implements RendererApi {
     for (const s of list) {
       if (!s.alive || this.clearedStructs.has(s.id)) continue;
       this.clearedStructs.add(s.id);
-      this.trees.clear(s.x + 0.5, s.y + 0.5, 1.8);
+      this.trees.clear(s.x + 0.5, s.y + 0.5, 2.15);
     }
   }
 
@@ -282,6 +319,14 @@ export class Renderer implements RendererApi {
     const u = this.uni;
     const cam = rig.camera;
 
+    if (this.scarVersion !== g.scarVersion) {
+      applyScars(g.map, g.scars, this.field, this.terrainGeo, this.textures);
+      this.scarVersion = g.scarVersion;
+    }
+    u.uImpact.value.w += dt;
+    this.debris.update(dt);
+    this.groundShadow.visible = this.sun.castShadow = rig.zoom >= 13;
+    this.landmarks.update();
     u.uTime.value = now;
     u.uZoom.value = rig.zoom;
     const near = rig.dist * 1.15 + 0.35 * this.maxDim;

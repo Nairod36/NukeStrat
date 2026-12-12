@@ -1,6 +1,9 @@
+import '@fontsource-variable/space-grotesk';
+import '@fontsource/barlow-condensed/700.css';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import './ui/hud.css';
+import './ui/design.css';
 import { App } from './ui/App';
 import { restartOptions, urlOptions } from './ui/options';
 

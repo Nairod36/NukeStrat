@@ -1,0 +1,125 @@
+:root {
+  --bg: #071017;
+  --panel: rgba(11, 25, 34, .94);
+  --panel-border: #b7dff12b;
+  --panel-solid: #0c1a23;
+  --accent: #ffba62;
+  --accent-2: #78ebda;
+  --muted: #9ab0bb;
+  --ok: #84e6bb;
+  --radius: 8px;
+  --heading: 'Barlow Condensed', sans-serif;
+}
+button, input, select { border-radius: 5px }
+button.primary { background: var(--accent); border: 0; color: #221805; box-shadow: none }
+button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px #ffa34c24 }
+.panel { box-shadow: 0 12px 30px #00101740; }
+#menu {
+  height: 100dvh;
+  overflow-y: auto;
+  background:
+    linear-gradient(90deg, #91dfe708 1px, transparent 1px) center / 56px 56px,
+    linear-gradient(#91dfe708 1px, transparent 1px) center / 56px 56px,
+    radial-gradient(ellipse at 30% 42%, #214353 0, #0d222e 31%, #071119 70%);
+}
+.command-shell { max-width: 1440px; margin: auto; padding: 0 5vw 24px }
+.command-head, .command-head h1, .command-head nav, .studio, .model-controls, .tiers, .join,
+.seed-row, .seat, .invite, .panel-title, .objectives { display: flex; align-items: center }
+.command-head { height: clamp(72px, 10vh, 105px); justify-content: space-between; border-bottom: 1px solid var(--panel-border) }
+.command-head h1 { margin: 0; font: 700 34px var(--heading); letter-spacing: 1px; color: white }
+.command-head h1 span, .studio span:last-child { color: var(--accent) }
+.command-head svg { width: 36px; margin-right: 11px; fill: var(--accent) }
+.command-head nav { gap: 20px; height: 100% }
+.command-head button { border: 0; background: none; color: var(--muted); font-weight: 600; height: 100%; border-radius: 0 }
+.command-head button[aria-pressed=true] { color: var(--text); box-shadow: inset 0 -3px var(--accent) }
+.briefing { display: grid; grid-template-columns: minmax(0,1fr) clamp(384px, 34vw, 472px); gap: 5vw; align-items: center; min-height: 85dvh; padding: 2.8vh 0 }
+.showcase { position: relative; display: flex; flex-direction: column; min-width: 0; align-self: stretch }
+.studio, .eyebrow, .panel-title, .live, .seat b {
+  font: 600 11px/1.4 ui-monospace, monospace; letter-spacing: .14em; color: var(--accent-2); text-transform: uppercase;
+}
+.studio, .seat, .invite, .panel-title { justify-content: space-between }
+.studio { padding-top: 12px }
+.studio::before, .live::before { content: ''; width: 6px; height: 6px; display: inline-block; background: var(--accent-2); border-radius: 50%; margin-right: 9px; box-shadow: 0 0 12px #61fcd7 }
+.studio span:first-child { flex: 1 }
+.showcase canvas { contain: size; min-width: 0; width: 100%; min-height: 300px; height: 0; flex: 1; cursor: grab; touch-action: none }
+.showcase canvas:active { cursor: grabbing }
+.model-controls { justify-content: space-between; text-align: center; gap: 12px }
+.model-controls > button { border-radius: 50%; font: 32px/1 sans-serif; width: 44px; height: 44px; padding: 0 0 3px; flex: none }
+.model-controls h2, .setup h2 { font: 700 clamp(36px, 5vh, 54px)/1 var(--heading); margin: 0; text-transform: uppercase }
+.model-controls p { min-height: 33px; margin: 0; font-size: 13px; color: #c1d5dc; max-width: 410px }
+.tiers { gap: 6px; justify-content: center; margin: 13px 0 }
+.tiers button, .policies button { font-size: 12px; font-weight: 600 }
+.tiers button[aria-pressed=true], .policies button[aria-pressed=true] { color: var(--accent-2); background: #69e2d518; border-color: #69e2d580 }
+.setup { padding: clamp(18px, 3.2vh, 32px); display: grid; gap: clamp(11px, 1.8vh, 21px); background: linear-gradient(145deg,#172e3bef,#09161fec); box-shadow: 0 24px 60px #01091070 }
+.setup h2 { margin: -5px 0 4px; font-size: 36px }
+.setup input, .setup select, .setup .seg { min-width: 0; background-color: #07131d99 }
+.setup .field, .seed-row { min-width: 0 }
+.setup option { background: var(--panel-solid) }
+.setup [role=alert] { color: #ffa58a }
+.swatches { display: grid; grid-template-columns: repeat(16, 1fr); gap: 5px; margin-top: 5px }
+.swatches button { width: 100%; aspect-ratio: 1; padding: 0; border-radius: 50%; border: 2px solid #142732 }
+.swatches button[aria-checked=true] { outline: 1px solid white; transform: scale(1.13) }
+.chart { display: grid; grid-template-columns: 41% minmax(0, 1fr); align-items: center; gap: 14px }
+.chart canvas { width: 100%; border-radius: 5px; outline: 1px solid var(--panel-border) }
+.seed-row, .join { gap: 6px }
+.join input { flex: 1 }
+.setup .big { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; border-radius: 5px; font: 700 21px var(--heading) }
+.invite, .seat { padding: 12px; background: var(--field) }
+.invite strong { user-select: text; font: 700 24px monospace; color: var(--accent); letter-spacing: 3px }
+.panel-title { margin-bottom: 7px; color: var(--accent-2) }
+#res, #leaderboard, #bottombar { background: linear-gradient(155deg,#102632f7,#08161ff5); border-top-color: #86cec969 }
+#res { width: 246px; font-size: 13px; padding: 14px }
+#res .bar > div { background: var(--accent-2) }
+.doctrine { border-top: 1px solid var(--panel-border); padding-top: 12px; margin: 10px 0 0 }
+.doctrine p { font-size: 12px; margin: 7px 0 0; color: var(--muted) }
+.policies { display: grid; grid-template-columns: 1fr 1fr; gap: 4px }
+.reserve { margin-top: 10px; color: var(--accent); display: grid; gap: 5px }
+#leaderboard { padding: 14px; font-size: 13px }
+#leaderboard tr.me { background: #6affdb12 }
+#leaderboard tr.me td { color: var(--accent-2) }
+.objectives { gap: 6px; position: relative; padding: 5px 12px; font-size: 13px; overflow: hidden }
+.objectives span { margin-left: 6px }
+.objectives button { padding: 3px 7px; font-weight: bold }
+.objective-fill { position: absolute; bottom: 0; left: 0; height: 2px; background: var(--accent) }
+#spawnbox { background: #142630f2; border-color: #ffc5739c; padding: 10px 16px; font-size: 13px }
+#topbar { font-size: 12px; gap: 10px }
+#log { max-height: max(72px, calc(100vh - var(--bar-h) - 473px)); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none }
+#log .msg { flex: none }
+#actions .act { border: 1px solid #92bdd221; border-radius: 4px }
+#actions .act.sel { border-color: var(--accent) }
+#actions .act:disabled { opacity: .53 }
+#ctxmenu { max-height: 90vh; overflow-y: auto }
+.live { padding: 0 9px }
+@media (max-width: 810px) {
+  .briefing { grid-template-columns: 1fr; gap: 12px }
+  .setup { grid-row: 1; max-width: 490px; width: 100%; justify-self: center }
+  .command-head { flex-wrap: wrap; height: auto; padding-top: 15px }
+  .command-head nav { gap: 0; height: 52px }
+  .command-head h1 { font-size: 28px }
+  .command-head svg { width: 28px }
+  .showcase { min-height: 465px }
+}
+@media (max-width: 960px) {
+  #res { width: 202px; padding: 7px; font-size: 11px }
+  .policies button { font-size: 11px; padding: 4px }
+  .objectives { flex-wrap: wrap; justify-content: center }
+}
+.mobile-tabs { display: none }
+@media (max-width: 820px) {
+  #hud .mobile-tabs { display: flex; position: fixed; top: 6px; left: 6px; right: 6px; justify-content: space-between; pointer-events: none; z-index: 18 }
+  .mobile-tabs button { background: var(--panel); font-size: 12px; pointer-events: auto }
+  #hud:not([data-drawer=left]) #res, #hud:not([data-drawer=right]) #rightcol { display: none }
+  #hud #res, #hud #rightcol { top: 43px; z-index: 19; overflow-y: auto; max-height: calc(100dvh - 180px); width: min(255px, 85vw) }
+  #topcenter { top: 43px; width: auto; max-width: none; left: 6px; right: 6px; transform: none; gap: 4px }
+  #topbar { display: none }
+  .objectives, #spawnbox, #modebox { font-size: 11px; padding: 5px 8px; gap: 2px }
+  #bottombar { display: grid; width: calc(100vw - 12px); grid-template-columns: minmax(0, 1fr); bottom: 5px }
+  #bottombar .tools, #bottombar #actions { display: flex }
+  #bottombar .act { min-width: 67px }
+  #actions > .sep:last-of-type { display: none }
+  #log { max-height: 46px; width: 65vw; bottom: 124px }
+  #sysbar { font-size: 11px }
+  #speed button, #btn-market, #btn-menu { padding: 4px 6px; font-size: 11px }
+}
+
+#toast { top: auto; bottom: calc(var(--bar-h) + 32px) }

@@ -1,0 +1,155 @@
+import { randomInt } from 'node:crypto';
+import type { HttpServer } from 'vite';
+import { WebSocket, WebSocketServer } from 'ws';
+import { PLAYER_COLORS, TICK_MS, TPS } from '../src/game/constants';
+import { Game } from '../src/game/game';
+import type { GameOptions } from '../src/game/game';
+import { advance, fingerprint, validCommand } from '../src/net/protocol';
+import type { Frame, Message, Order } from '../src/net/protocol';
+import { isDifficulty, isMapType, isSize, sizeDims } from '../src/ui/options';
+
+interface Peer {
+  ws: WebSocket;
+  name: string;
+  color: number;
+  id: number;
+  ready: boolean;
+}
+interface Room {
+  code: string;
+  opts: GameOptions;
+  peers: Peer[];
+  game?: Game;
+  orders: Order[];
+  left: number[];
+  deadline: number;
+}
+
+function send(p: Peer, message: Message) {
+  if (p.ws.bufferedAmount > 256_000) p.ws.terminate();
+  else if (p.ws.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify(message));
+}
+
+function lobby(room: Room) {
+  const names = room.peers.map((p) => p.name);
+  room.peers.forEach((p, i) => send(p, { kind: 'lobby', code: room.code, names, host: i === 0, bots: room.opts.bots }));
+}
+
+function start(room: Room) {
+  const seats = room.peers.map(({ name, color }) => ({ name, color }));
+  room.opts = { ...room.opts, seats, playerName: seats[0].name };
+  room.game = new Game(room.opts);
+  room.deadline = Date.now() + 60_000;
+  room.peers.forEach((p, i) => {
+    p.id = i + 1;
+    send(p, { kind: 'start', opts: room.opts, pid: p.id });
+  });
+}
+
+function step(room: Room) {
+  const g = room.game;
+  if (!g || room.peers.some((p) => !p.ready) || g.phase === 'ended') return;
+  const frame: Frame = { kind: 'frame', tick: g.tick + 1, orders: room.orders, left: room.left };
+  room.orders = [];
+  room.left = [];
+  // Rejouer aussi les échecs de simulation, qui peuvent avoir consommé un identifiant ou du hasard.
+  advance(g, frame);
+  if (g.tick % (5 * TPS) === 0 || g.winner >= 0) frame.hash = fingerprint(g);
+  for (const p of room.peers) send(p, frame);
+  g.events.length = 0;
+  if (g.winner >= 0) room.deadline = Date.now() + 60_000;
+}
+
+export function attachRooms(server: HttpServer) {
+  const rooms = new Map<string, Room>();
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048 });
+  server.on('upgrade', (req, socket, head) => {
+    if (req.url !== '/play') return; // laisser Vite traiter son propre WebSocket
+    const origin = req.headers.origin;
+    if (wss.clients.size >= 128 || (origin && !['http://', 'https://'].some((s) => origin === s + req.headers.host))) {
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws));
+  });
+
+  wss.on('connection', (ws) => {
+    const peer: Peer = { ws, name: '', color: 0, id: 0, ready: false };
+    let room: Room | undefined;
+    let lastPong = Date.now();
+    const timeout = setTimeout(() => { if (!room) ws.terminate(); }, 10_000);
+    const reject = (reason: string) => {
+      send(peer, { kind: 'error', reason });
+      ws.close();
+    };
+    ws.on('pong', () => { lastPong = Date.now(); });
+    const heartbeat = setInterval(() => {
+      if (Date.now() - lastPong > 30_000) ws.terminate();
+      else if (ws.readyState === WebSocket.OPEN) ws.ping();
+    }, 10_000);
+    ws.on('error', () => ws.terminate());
+    ws.on('close', () => {
+      clearTimeout(timeout);
+      clearInterval(heartbeat);
+      if (!room) return;
+      room.peers = room.peers.filter((p) => p !== peer);
+      if (!room.peers.length) rooms.delete(room.code);
+      else if (room.game) room.left.push(peer.id);
+      else lobby(room);
+    });
+    ws.on('message', (raw) => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      let m;
+      try { m = JSON.parse(raw.toString()); } catch { return reject('Message illisible'); }
+      if (!m || typeof m !== 'object') return reject('Message invalide');
+      if (!room) {
+        if (typeof m.name !== 'string' || !m.name.trim()) return reject('Choisissez un nom de nation');
+        peer.name = m.name.trim().slice(0, 20);
+        if (m.kind === 'create') {
+          if (rooms.size >= 24) return reject('Serveur complet');
+          if (!isSize(m.size) || !isMapType(m.mapType) || !isDifficulty(m.difficulty) ||
+            !Number.isInteger(m.seed) || !Number.isInteger(m.bots) || m.bots < 0 || m.bots > 6) return reject('Options invalides');
+          let code: string;
+          do { code = randomInt(36 ** 6).toString(36).padStart(6, '0').toUpperCase(); } while (rooms.has(code));
+          const opts = { ...sizeDims(m.size), mapType: m.mapType, difficulty: m.difficulty,
+            seed: m.seed >>> 0, bots: m.bots, playerName: peer.name };
+          room = { code, opts, peers: [], orders: [], left: [], deadline: Date.now() + 900_000 };
+          rooms.set(code, room);
+        } else if (m.kind === 'join') {
+          const found = rooms.get(m.code);
+          if (!found || found.game || found.peers.length >= 4) return reject('Salon inconnu, complet ou déjà lancé');
+          room = found;
+        } else return reject('Commande inconnue');
+        const used = new Set(room.peers.map((p) => p.color));
+        peer.color = Number.isInteger(m.color) && PLAYER_COLORS[m.color] && !used.has(m.color)
+          ? m.color : PLAYER_COLORS.findIndex((_, i) => !used.has(i));
+        if (room.peers.some((p) => p.name === peer.name)) peer.name = peer.name.slice(0, 15) + ' · ' + (peer.color + 1);
+        room.peers.push(peer);
+        lobby(room);
+      } else if (!room.game) {
+        if (m.kind === 'start' && room.peers[0] === peer && room.peers.length >= 2) start(room);
+      } else if (m.kind === 'ready') {
+        peer.ready = true;
+      } else if (peer.ready && room.game.phase !== 'ended') {
+        if (!validCommand(m, room.game) || room.orders.filter((o) => o.pid === peer.id).length >= 5) return reject('Commande invalide ou trop fréquente');
+        room.orders.push({ pid: peer.id, cmd: m });
+      }
+    });
+  });
+  const timer = setInterval(() => {
+    for (const room of rooms.values()) {
+      if (Date.now() > room.deadline) {
+        for (const p of room.peers) {
+          if (!room.game || !p.ready || room.game.phase === 'ended') p.ws.close();
+        }
+      }
+      step(room);
+    }
+  }, TICK_MS);
+  server.on('close', () => {
+    clearInterval(timer);
+    for (const ws of wss.clients) ws.terminate();
+    wss.close();
+  });
+  return wss;
+}

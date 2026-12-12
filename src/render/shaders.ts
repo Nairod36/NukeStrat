@@ -3,6 +3,7 @@ import * as THREE from 'three';
 /** Uniforms partagés par le terrain, l'eau et le ciel (mêmes objets : une mise à jour sert partout). */
 export interface SharedUniforms {
   [k: string]: THREE.IUniform;
+  uImpact: { value: THREE.Vector4 };
   uTime: { value: number };
   uSun: { value: THREE.Vector3 };
   uSize: { value: THREE.Vector2 };
@@ -23,6 +24,7 @@ export const MAX_ZONES = 12;
 
 export function makeSharedUniforms(w: number, h: number): SharedUniforms {
   return {
+    uImpact: { value: new THREE.Vector4(0, 0, 0, 10) },
     uTime: { value: 0 },
     uSun: { value: new THREE.Vector3(0, 1, 0) },
     uSize: { value: new THREE.Vector2(w, h) },
@@ -67,6 +69,13 @@ vec3 applyFog(vec3 col, float dist) {
 
 /** Survol, aperçus de construction et de frappe, zones d'effet : dessinés dans le terrain et dans l'eau. */
 export const GLSL_OVERLAY = /* glsl */ `
+uniform vec4 uImpact;
+vec3 impactLight(vec3 color, vec2 p) {
+  if (uImpact.w >= 5.0) return color;
+  float d = length(p - uImpact.xy) / max(1.0, uImpact.z);
+  float wave = exp(-abs(d - uImpact.w * 1.2) * 23.0) * exp(-uImpact.w * 1.4);
+  return color + vec3(1., 0.52, 0.19) * (wave + 1.2 * exp(-d * 0.78 - uImpact.w * 2.4));
+}
 uniform vec2 uHover;
 uniform vec4 uPrev;
 uniform float uPrevOk;
@@ -212,6 +221,9 @@ void main() {
     alb *= 1.0 - 0.16 * (1.0 - smoothstep(0.04, 0.22, y));
   }
 
+  float scar = 1.0 - texture2D(uInfo, uv).a;
+  vec3 ash = mix(vec3(0.24, 0.19, 0.17), vec3(0.095, 0.083, 0.092), scar) * (0.62 + n2);
+  alb = mix(alb, ash, smoothstep(0.04, 0.47, scar));
   // Territoire
   vec4 tr = texelFetch(uTerr, ti, 0);
   int owner = int(tr.r * 255.0 + 0.5);
@@ -249,14 +261,16 @@ void main() {
   float sunk = diff * mix(0.22, 1.0, shadow);
   vec3 amb = mix(vec3(0.28, 0.25, 0.24), vec3(0.42, 0.50, 0.62), n.y * 0.5 + 0.5);
   vec3 col = alb * (amb + vec3(1.0, 0.93, 0.80) * sunk * 1.25);
+  float cloud = smoothstep(0.45, 0.9, vnoise(P.xz * 0.035 + uTime * vec2(0.018, 0.012)));
+  col *= mix(vec3(1.0), vec3(0.78, 0.86, 0.96), cloud);
   col += vec3(0.4, 1.0, 0.25) * resGlow * 0.6;
 
-  // Radiations : voile vert-jaune qui pulse.
+  // Radiations : braises qui pulse.
   if (rad > 0.004 && land) {
     float pulse = 0.78 + 0.22 * sin(uTime * 2.6 + hash21(vec2(ti)) * 6.28);
-    float a = min(0.72, rad * 1.0 + 0.06) * pulse * (0.75 + 0.5 * n2);
-    col = mix(col, vec3(0.66, 0.92, 0.12), a);
-    col += vec3(0.30, 0.42, 0.02) * a * 0.55;
+    float a = min(0.45, rad * 0.6 + 0.06) * pulse * (0.75 + 0.5 * n2);
+    col = mix(col, vec3(0.94, 0.43, 0.12), a);
+    col += vec3(0.53, 0.16, 0.02) * a * 0.55;
   }
 
   // Frontières : trait net à l'intérieur de la tuile frontalière.
@@ -285,7 +299,7 @@ void main() {
     col = mix(col, ov.rgb, ov.a);
   }
 
-  col = applyFog(col, dist);
+  col = applyFog(impactLight(col, P.xz), dist);
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -360,11 +374,13 @@ void main() {
 
   // Couleur selon la profondeur.
   float t = 1.0 - exp(-dc * 1.05);
-  vec3 shallow = vec3(0.16, 0.62, 0.66);
-  vec3 deep = vec3(0.015, 0.15, 0.30);
+  vec3 shallow = vec3(0.11, 0.72, 0.71);
+  vec3 deep = vec3(0.018, 0.108, 0.195);
   vec3 base = mix(shallow, deep, t);
   float sunk = clamp(dot(n, uSun), 0.0, 1.0);
-  base *= 0.62 + 0.5 * sunk;
+  base *= (0.62 + 0.5 * sunk) * (0.92 + 0.16 * vnoise(p * 0.036 + uTime * 0.018));
+  float caustic = abs(sin(p.x * 2.4 + uTime) + cos(p.y * 1.6 + uTime * 0.65 + 4.0 * g.y));
+  base += vec3(0.08, 0.22, 0.21) * (1.0 - smoothstep(0.0, 0.16, caustic)) * near * exp(-dc * 2.0);
 
   float alpha = 0.26 + 0.74 * smoothstep(0.0, 0.9, dc);
   if (!inside) alpha = 1.0;
@@ -397,7 +413,7 @@ void main() {
   col = mix(col, ov.rgb, ov.a);
   alpha = max(alpha, ov.a);
 
-  col = applyFog(col, dist);
+  col = applyFog(impactLight(col, P.xz), dist);
   gl_FragColor = vec4(col, alpha);
 }
 `;

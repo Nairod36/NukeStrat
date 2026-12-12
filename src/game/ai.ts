@@ -23,6 +23,13 @@ export function botThink(g: Game, p: Player): void {
   p.aiNext = g.tick + 8 + g.rng.int(10);
   if (g.phase !== 'play') return;
 
+  const pressed = g.attacks.some((a) => a.target === p.id);
+  if (g.canRecover(p)) g.recover(p.id, pressed && p.troops < p.maxTroops * 0.7 ? 'people' : 'funds');
+  if (g.tick >= p.policyUntil) {
+    const policy = pressed ? 'rally' : p.metal < 80 || g.structuresOf(p.id).some((s) => s.progress < 1) ? 'industry' : 'growth';
+    if (policy !== p.policy) g.changePolicy(p.id, policy);
+  }
+
   // ── Attaques ──
   if (p.troops > p.maxTroops * d.minTroopFrac) {
     const enemies = [...p.neighbors].filter((n) => n !== 0 && g.players[n]?.alive && !g.areAllied(p.id, n));
@@ -52,7 +59,13 @@ export function botThink(g: Game, p: Player): void {
       const ep = g.players[best]!;
       if (p.troops * ratio > ep.troops * d.attackThreshold * 0.5 || p.troops > p.maxTroops * 0.9) target = best;
     }
-    if (target >= 0) g.attack(p.id, target, ratio);
+    // Contester le compte à rebours, même si des terres neutres restent disponibles.
+    if (g.leader && enemies.includes(g.leader)) target = g.leader;
+    if (target >= 0) {
+      const relay = g.relays.filter((t) => g.owner[t] === target && g.hasLandBorder(p.id, target, t))
+        .sort((a, b) => distanceTo(p, a, g.w) - distanceTo(p, b, g.w))[0];
+      g.attack(p.id, target, ratio, relay);
+    }
     if (g.tick >= p.aiNavalNext) {
       p.aiNavalNext = g.tick + (5 + g.rng.int(8)) * TPS;
       tryNaval(g, p, d, !neutral && enemies.length === 0);
@@ -62,7 +75,9 @@ export function botThink(g: Game, p: Player): void {
   // ── Constructions ──
   if (g.tick >= p.aiBuildNext) {
     p.aiBuildNext = g.tick + d.buildInterval + g.rng.int(20);
-    tryBuild(g, p);
+    const candidate = g.structuresOf(p.id).find((s) => g.canUpgrade(p.id, s.id).ok);
+    if (candidate && g.rng.next() < 0.35) g.upgrade(p.id, candidate.id);
+    else tryBuild(g, p);
   }
 
   // ── Marché mondial ──
@@ -77,6 +92,10 @@ export function botThink(g: Game, p: Player): void {
     if (g.rng.next() < d.nukeChance) tryNuke(g, p);
   }
 
+}
+
+function distanceTo(p: Player, tile: number, w: number): number {
+  return (tile % w - p.cx) ** 2 + (Math.floor(tile / w) - p.cy) ** 2;
 }
 
 function sampleTile(g: Game, p: Player, type: BuildingType, tries = 60, score?: (t: number) => number): number {

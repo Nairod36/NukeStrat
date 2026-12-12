@@ -1,4 +1,4 @@
-/** Générateur pseudo-aléatoire déterministe (mulberry32) — utile pour un futur mode multijoueur en lockstep. */
+/** Générateur pseudo-aléatoire déterministe (mulberry32) — partagé par la simulation multijoueur en lockstep. */
 export class RNG {
   private s: number;
   constructor(seed: number) {

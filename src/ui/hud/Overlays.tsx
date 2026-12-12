@@ -9,7 +9,7 @@ export const PauseMenu = memo(function PauseMenu() {
   return (
     <div id="pausemenu" className="overlay dim">
       <div className="panel dialog">
-        <h2>⏸ Pause</h2>
+        <h2>{ctl.session ? 'En ligne · la partie continue' : 'Pause'}</h2>
         <div className="dialog-btns">
           <button type="button" id="btn-resume" className="primary" onClick={() => ctl.togglePause(false)}>
             Reprendre
@@ -17,7 +17,7 @@ export const PauseMenu = memo(function PauseMenu() {
           <button type="button" onClick={() => ctl.openHelp()}>
             Aide
           </button>
-          <button type="button" id="btn-restart-same" onClick={() => ctl.restart()}>
+          <button type="button" hidden={!!ctl.session} id="btn-restart-same" onClick={() => ctl.restart()}>
             Recommencer cette carte
           </button>
           <button type="button" id="btn-quit" onClick={() => ctl.quit()}>
@@ -62,7 +62,7 @@ export const EndScreen = memo(function EndScreen() {
         <h1 id="end-title">{end.title}</h1>
         <p id="end-text">{end.text}</p>
         <div className="dialog-btns">
-          <button type="button" id="btn-restart" className="primary" onClick={() => ctl.restart()}>
+          <button type="button" hidden={!!ctl.session} id="btn-restart" className="primary" onClick={() => ctl.restart()}>
             Rejouer
           </button>
           <button type="button" id="btn-continue" onClick={() => ctl.dismissEnd()}>

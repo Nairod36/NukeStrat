@@ -1,0 +1,92 @@
+import { BUILDING_TYPES, MARKET_MAX_QTY, MARKET_RES, NUKE_TYPES } from '../game/constants';
+import type { BuildingType, MarketRes, NukeType } from '../game/constants';
+import type { Game, GameOptions, Result } from '../game/game';
+import { POLICIES } from '../game/strategy';
+import type { Policy, Reserve } from '../game/strategy';
+
+export type Command =
+  | { kind: 'spawn'; tile: number }
+  | { kind: 'attack' | 'boat'; tile: number; ratio: number }
+  | { kind: 'build'; tile: number; type: BuildingType }
+  | { kind: 'launch'; tile: number; type: NukeType }
+  | { kind: 'upgrade'; id: number }
+  | { kind: 'trade'; res: MarketRes; qty: number }
+  | { kind: 'request' | 'break'; other: number }
+  | { kind: 'respond'; other: number; accept: boolean }
+  | { kind: 'policy'; policy: Policy }
+  | { kind: 'recover'; choice: Reserve };
+
+export type Order = { pid: number; cmd: Command };
+export type Frame = { kind: 'frame'; tick: number; orders: Order[]; left: number[]; hash?: number };
+export type Lobby = { kind: 'lobby'; code: string; names: string[]; host: boolean; bots: number };
+export type Message = Lobby | Frame | { kind: 'error'; reason: string } |
+  { kind: 'start'; opts: GameOptions; pid: number };
+
+// Validation de la forme à la frontière réseau. La simulation vérifie ensuite coûts, phase et propriété.
+export function validCommand(data: unknown, g: Game): data is Command {
+  if (!data || typeof data !== 'object') return false;
+  const c = data as Command;
+  if ('tile' in c && (!Number.isInteger(c.tile) || c.tile < 0 || c.tile >= g.N)) return false;
+  if ('other' in c && (!Number.isInteger(c.other) || !g.player(c.other))) return false;
+  switch (c.kind) {
+    case 'spawn': return 'tile' in c;
+    case 'attack': case 'boat': return 'tile' in c && Number.isFinite(c.ratio) && c.ratio >= 0.05 && c.ratio <= 1;
+    case 'build': return 'tile' in c && BUILDING_TYPES.includes(c.type);
+    case 'launch': return 'tile' in c && NUKE_TYPES.includes(c.type);
+    case 'upgrade': return Number.isSafeInteger(c.id);
+    case 'trade': return MARKET_RES.includes(c.res) && Number.isInteger(c.qty) && Math.abs(c.qty) <= MARKET_MAX_QTY;
+    case 'request': case 'break': return 'other' in c;
+    case 'respond': return 'other' in c && typeof c.accept === 'boolean';
+    case 'policy': return typeof c.policy === 'string' && Object.hasOwn(POLICIES, c.policy);
+    case 'recover': return c.choice === 'funds' || c.choice === 'people';
+    default: return false;
+  }
+}
+
+export function execute(g: Game, pid: number, c: Command): Result & { credits?: number; naval?: boolean } {
+  if (!g.player(pid)?.alive || (c.kind !== 'spawn' && g.phase !== 'play')) return { ok: false, reason: 'Action indisponible' };
+  switch (c.kind) {
+    case 'spawn': return g.chooseSpawn(pid, c.tile);
+    case 'attack': return g.attackTile(pid, c.tile, c.ratio);
+    case 'boat': return g.sendBoat(pid, c.tile, c.ratio);
+    case 'build': return g.build(pid, c.type, c.tile);
+    case 'launch': return g.launchNuke(pid, c.type, c.tile);
+    case 'upgrade': return g.upgrade(pid, c.id);
+    case 'trade': return g.marketTrade(pid, c.res, c.qty);
+    case 'request': return g.requestAlliance(pid, c.other);
+    case 'respond': return g.respondAlliance(pid, c.other, c.accept);
+    case 'break': return g.breakAlliance(pid, c.other);
+    case 'policy': return g.changePolicy(pid, c.policy);
+    case 'recover': return g.recover(pid, c.choice);
+  }
+}
+
+export function advance(g: Game, frame: Frame, onLocal?: (result: ReturnType<typeof execute>) => void) {
+  for (const { pid, cmd } of frame.orders) {
+    const result = execute(g, pid, cmd);
+    if (pid === g.human.id) onLocal?.(result);
+  }
+  for (const id of frame.left) {
+    const p = g.players[id]!;
+    p.isBot = true;
+    g.log(p.name + ' a quitté la partie. L’IA prend le relais.', { important: true });
+  }
+  g.update();
+}
+
+/** Empreinte périodique indépendante du point de vue et des effets locaux. */
+export function fingerprint(g: Game): number {
+  let hash = g.tick;
+  const mix = (n: number) => { hash = Math.imul(hash ^ n, 16777619); };
+  for (const owner of g.owner) mix(owner);
+  for (const p of g.players) if (p) {
+    for (const n of [p.troops, p.credits, p.metal, p.uranium, p.policyUntil]) mix(Math.round(n * 100));
+    mix(Object.keys(POLICIES).indexOf(p.policy));
+    mix(Number(p.reserveUsed));
+  }
+  for (const s of g.structures) {
+    mix(s.id); mix(s.tile); mix(s.level); mix(Math.round((s.upgrade ?? s.progress) * 100));
+  }
+  mix(g.heldTicks); mix(g.winner);
+  return hash;
+}

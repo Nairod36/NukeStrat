@@ -1,3 +1,4 @@
+import { MAX_LEVEL, upgradeCost } from './upgrades';
 import {
   ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, AMD_RANGE, AMD_RELOAD, BASTION_RADIUS, BATTERY_COAST_DIST,
   BATTERY_RANGE, BATTERY_RELOAD, BOAT_MIN_TROOPS, BOAT_SPEED, BOT_NAMES, BUILDINGS, CARGO_ALLY_MUL, CARGO_BASE, CARGO_DEST_SHARE,
@@ -9,6 +10,8 @@ import {
 import type { BuildingType, Difficulty, MapType, MarketRes, NukeType } from './constants';
 import { generateMap } from './map';
 import type { GameMap } from './map';
+import { COMMIT_TICKS, HOLD_TICKS, POLICIES, relaySites } from './strategy';
+import type { Policy, Reserve } from './strategy';
 import { Player } from './player';
 import { MinHeap, RNG } from './rng';
 import { botDiplomacy, botThink } from './ai';
@@ -22,6 +25,8 @@ export interface Structure {
   tile: number;
   x: number;
   y: number;
+  level: number;
+  upgrade: number | null; // progression du niveau suivant, le niveau courant reste actif
   progress: number; // 0..1 (construction)
   cooldown: number; // ticks
   yieldMetal: number;
@@ -38,6 +43,7 @@ export interface Attack {
   attacker: number;
   target: number; // 0 = neutre
   troops: number;
+  focus?: number;
   heap: MinHeap;
   acc: number;
 }
@@ -124,6 +130,8 @@ export interface GameOptions {
   mapType: MapType;
   /** Couleur de l'humain (index dans PLAYER_COLORS, 0 par défaut). */
   colorIndex?: number;
+  /** En réseau, les humains précèdent les IA. Le point de vue reste local. */
+  seats?: { name: string; color: number }[];
 }
 
 export interface Result {
@@ -141,6 +149,9 @@ export class Game {
   N: number;
   owner: Uint8Array;
   rad: Float32Array;
+  /** Empreinte durable du relief. Le bord surélevé et la cuvette restent des terres jouables. */
+  scars: Uint8Array;
+  scarVersion = 0;
   radTiles = new Set<number>();
   surfStruct: Int32Array;
 
@@ -179,13 +190,20 @@ export class Game {
   winner = -1;
   private nextId = 1;
 
-  constructor(public opts: GameOptions) {
+  readonly relays: number[];
+  leader = 0;
+  heldTicks = 0;
+  relayWin = false;
+
+  constructor(public opts: GameOptions, localId = 1) {
     this.rng = new RNG(opts.seed ^ 0x5eed);
     this.map = generateMap(opts.width, opts.height, opts.seed, opts.mapType);
+    this.relays = relaySites(this.map);
     this.w = this.map.w;
     this.h = this.map.h;
     this.N = this.w * this.h;
     this.owner = new Uint8Array(this.N);
+    this.scars = new Uint8Array(this.N);
     this.rad = new Float32Array(this.N);
     this.surfStruct = new Int32Array(this.N).fill(-1);
     this.dirtyFlag = new Uint8Array(this.N);
@@ -199,12 +217,13 @@ export class Game {
     };
 
     const ci = Math.max(0, Math.min(PLAYER_COLORS.length - 1, opts.colorIndex ?? 0));
-    this.human = new Player(1, opts.playerName || 'Vous', PLAYER_COLORS[ci], false);
-    this.players.push(this.human);
-    const botColors = PLAYER_COLORS.filter((_, k) => k !== ci);
+    const seats = opts.seats ?? [{ name: opts.playerName || 'Vous', color: ci }];
+    for (const seat of seats) this.players.push(new Player(this.players.length, seat.name, PLAYER_COLORS[seat.color], false));
+    this.human = this.players[localId]!;
+    const botColors = PLAYER_COLORS.filter((_, k) => !seats.some((s) => s.color === k));
     const names = this.rng.shuffle([...BOT_NAMES]);
     for (let i = 0; i < opts.bots; i++) {
-      const id = i + 2;
+      const id = this.players.length;
       const p = new Player(id, names[i % names.length], botColors[i % botColors.length], true, opts.difficulty);
       p.aiNext = this.rng.int(20);
       this.players.push(p);
@@ -433,6 +452,15 @@ export class Game {
     }
   }
 
+  private capacity(s: Structure): number {
+    if (s.progress < 1) return 0;
+    if (s.type === 'city') return 1250 * (s.level + 1);
+    if (s.type === 'shelter') return 500 * s.level;
+    if (s.type === 'battery') return 500 * (s.level - 1);
+    if (s.type === 'amd') return 1000 * (s.level - 1);
+    return 0;
+  }
+
   private destroyStructure(s: Structure): void {
     if (!s.alive) return;
     s.alive = false;
@@ -472,8 +500,11 @@ export class Game {
 
   // ───────────────────────── attaques ─────────────────────────
 
-  private attackPriority(i: number, attacker: number): number {
-    return this.tick + this.rng.next() * 2.5 + TERRAIN_COST[this.map.terrain[i]] - this.countNeighborsOwned(i, attacker) * 0.7;
+  private attackPriority(i: number, a: Attack): number {
+    const { focus, attacker } = a;
+    // Un clic précis favorise ce front. L’ordre sans cible continue à étendre toute la frontière.
+    const distance = focus === undefined ? 0 : Math.abs(i % this.w - focus % this.w) + Math.abs(Math.floor(i / this.w) - Math.floor(focus / this.w));
+    return distance * 0.75 + this.tick + this.rng.next() * 2.5 + TERRAIN_COST[this.map.terrain[i]] - this.countNeighborsOwned(i, attacker) * 0.7;
   }
 
   private seedAttack(a: Attack, seeds?: number[]): void {
@@ -481,7 +512,7 @@ export class Game {
     if (seeds) {
       for (const s of seeds) {
         for (const n of this.neighbors4(s, this.nb)) {
-          if (owner[n] === a.target && this.isLand(n)) a.heap.push(this.attackPriority(n, a.attacker), n);
+          if (owner[n] === a.target && this.isLand(n)) a.heap.push(this.attackPriority(n, a), n);
         }
       }
       return;
@@ -497,7 +528,7 @@ export class Game {
         (i >= w && owner[i - w] === a.attacker) ||
         (i < this.N - w && owner[i + w] === a.attacker)
       ) {
-        a.heap.push(this.attackPriority(i, a.attacker), i);
+        a.heap.push(this.attackPriority(i, a), i);
       }
     }
   }
@@ -509,7 +540,7 @@ export class Game {
     let mul = 1;
     for (const s of this.defensive) {
       if (s.owner !== defender) continue;
-      if ((s.x - x) ** 2 + (s.y - y) ** 2 <= BASTION_RADIUS * BASTION_RADIUS) mul *= 2.2;
+      if ((s.x - x) ** 2 + (s.y - y) ** 2 <= BASTION_RADIUS * BASTION_RADIUS) mul *= 2.2 + (s.level - 1) * 0.5;
     }
     return Math.min(mul, 4);
   }
@@ -525,7 +556,7 @@ export class Game {
     return tc * radMul * this.defenseMultiplier(target, i) * (5 + garrison * 2.2);
   }
 
-  attack(pid: number, target: number, ratio: number): Result {
+  attack(pid: number, target: number, ratio: number, focus?: number): Result {
     if (this.phase !== 'play') return fail('La partie n\'a pas commencé');
     const p = this.players[pid];
     if (!p || !p.alive) return fail('Joueur éliminé');
@@ -538,12 +569,10 @@ export class Game {
 
     const existing = this.attacks.find((a) => a.attacker === pid && a.target === target);
     const a: Attack = existing ?? { id: this.nextId++, attacker: pid, target, troops: 0, heap: new MinHeap(), acc: 0 };
-    if (!existing) {
-      this.seedAttack(a);
-      if (a.heap.size === 0) return fail(target === 0 ? 'Aucune terre neutre adjacente' : 'Aucune frontière commune');
-    } else {
-      this.seedAttack(a);
-    }
+    if (existing && focus !== undefined && focus !== a.focus) a.heap = new MinHeap();
+    if (focus !== undefined) a.focus = focus;
+    this.seedAttack(a);
+    if (!existing && a.heap.size === 0) return fail(target === 0 ? 'Aucune terre neutre adjacente' : 'Aucune frontière commune');
     p.troops -= troops;
 
     // Contre-attaque : les troupes des deux offensives opposées s'annulent.
@@ -596,7 +625,7 @@ export class Game {
         a.acc -= 1;
         if (!att.alive) break;
         for (const n of this.neighbors4(t, this.nb)) {
-          if (this.owner[n] === a.target && this.isLand(n)) a.heap.push(this.attackPriority(n, a.attacker), n);
+          if (this.owner[n] === a.target && this.isLand(n)) a.heap.push(this.attackPriority(n, a), n);
         }
         if (def && !def.alive) {
           finished = true;
@@ -673,6 +702,7 @@ export class Game {
     if (!p || !p.alive) return fail('Joueur éliminé');
     if (tile < 0 || tile >= this.N) return fail('Hors carte');
     if (this.owner[tile] !== pid) return fail('Doit être sur votre territoire');
+    if (this.relays.includes(tile)) return fail('Emplacement réservé au relais');
     if (this.rad[tile] > 0.5) return fail('Zone trop irradiée');
     const grid = this.surfStruct;
     let blocked = false;
@@ -717,6 +747,8 @@ export class Game {
       tile,
       x: tile % this.w,
       y: (tile / this.w) | 0,
+      level: 1,
+      upgrade: null,
       progress: 0,
       cooldown: 0,
       yieldMetal: 0,
@@ -737,6 +769,29 @@ export class Game {
     this.structures.push(s);
     this.structById.set(s.id, s);
     this.surfStruct[tile] = s.id;
+    return OK;
+  }
+
+  canUpgrade(pid: number, id: number): Result {
+    const p = this.player(pid);
+    const s = this.structById.get(id);
+    if (!p?.alive || this.phase !== 'play' || !s?.alive || s.owner !== pid) return fail('Bâtiment indisponible');
+    if (s.progress < 1 || s.upgrade !== null) return fail('Chantier en cours');
+    if (s.level >= MAX_LEVEL) return fail('Niveau maximal');
+    const cost = upgradeCost(s);
+    if (p.credits < cost.credits || p.metal < cost.metal) return fail('Ressources insuffisantes');
+    return OK;
+  }
+
+  upgrade(pid: number, id: number): Result {
+    const result = this.canUpgrade(pid, id);
+    if (!result.ok) return result;
+    const s = this.structById.get(id)!;
+    const p = this.players[pid]!;
+    const cost = upgradeCost(s);
+    p.credits -= cost.credits;
+    p.metal -= cost.metal;
+    s.upgrade = 0;
     return OK;
   }
 
@@ -872,13 +927,22 @@ export class Game {
     const touched = new Map<number, number>();
     const center = cy * this.w + cx;
 
+    this.scarVersion++;
+    const losses = new Map<number, { count: number; capacity: number }>();
     // Structures soufflées ; un abri antiatomique ne tombe que sous une frappe quasi directe.
     this.nearestTiles(center, R, (i, d2) => {
       const t = Math.sqrt(d2) / R;
+      if (this.isLand(i)) this.scars[i] = Math.max(this.scars[i], Math.round(255 * (1 - t)));
       const ss = this.surfStruct[i];
       if (ss < 0) return;
       const s = this.structById.get(ss)!;
-      if (t < (s.type === 'shelter' ? SHELTER_HARDNESS : 0.9)) this.destroyStructure(s);
+      if (t < (s.type === 'shelter' ? SHELTER_HARDNESS : 0.9)) {
+        const loss = losses.get(s.owner) ?? { count: 0, capacity: 0 };
+        loss.count++;
+        loss.capacity += this.capacity(s);
+        losses.set(s.owner, loss);
+        this.destroyStructure(s);
+      }
     });
 
     this.nearestTiles(center, R, (i, d2) => {
@@ -912,7 +976,15 @@ export class Game {
       // Dans le rayon d'un abri, la population survit : pertes divisées par deux sur la part abritée.
       const coverFrac = (covered.get(o) ?? 0) / Math.max(1, touched.get(o) ?? 0);
       const kill = p.troops * Math.min(0.85, frac * 1.5 + def.shock) * (1 - 0.5 * coverFrac);
-      p.troops = Math.max(0, p.troops - kill);
+      const loss = losses.get(o);
+      const oldTroops = p.troops;
+      const capacity = loss?.capacity ?? 0;
+      // Les effectifs hébergés sont déjà inclus dans les pertes de zone.
+      const displaced = oldTroops * Math.min(1, capacity / p.maxTroops);
+      p.maxTroops = Math.max(1200, p.maxTroops - capacity);
+      p.troops = Math.max(0, oldTroops - Math.max(kill, displaced));
+      if (loss) this.log(p.name + ' · ' + loss.count + (loss.count === 1 ? ' bâtiment détruit' : ' bâtiments détruits') + ' · −' + Math.round(oldTroops - p.troops) + ' troupes',
+        { to: o, important: true, color: '#ffac79' });
     }
 
     // Les navires pris dans l'explosion sont perdus.
@@ -1235,7 +1307,7 @@ export class Game {
     if (tile < 0 || tile >= this.N || !this.isLand(tile)) return fail('Visez une terre');
     const target = this.owner[tile];
     if (target === pid) return fail('C\'est déjà votre territoire');
-    if (this.hasLandBorder(pid, target, tile)) return this.attack(pid, target, ratio);
+    if (this.hasLandBorder(pid, target, tile)) return this.attack(pid, target, ratio, tile);
     const r = this.sendBoat(pid, tile, ratio);
     return { ...r, naval: true };
   }
@@ -1483,7 +1555,7 @@ export class Game {
       s.cooldown = PORT_INTERVAL + this.rng.int(4 * TPS);
       this.cargos.push({
         id: this.nextId++, owner: s.owner, from: s.id, to: best.id, path, pos: 0,
-        value: Math.round(CARGO_BASE + CARGO_PER_TILE * Math.min(path.length, CARGO_MAX_DIST)), hp: CARGO_HP, hitTick: -1,
+        value: Math.round((CARGO_BASE + CARGO_PER_TILE * Math.min(path.length, CARGO_MAX_DIST)) * (1 + 0.5 * (s.level - 1))), hp: CARGO_HP, hitTick: -1,
       });
     }
   }
@@ -1608,6 +1680,52 @@ export class Game {
     return 1 - penalty * (1 - mitigation);
   }
 
+  changePolicy(pid: number, policy: Policy): Result {
+    const p = this.player(pid);
+    if (!p?.alive || this.phase !== 'play' || !Object.hasOwn(POLICIES, policy)) return fail('Nation indisponible');
+    if (this.tick < p.policyUntil) return fail('Doctrine encore engagée');
+    if (p.policy === policy) return fail('Doctrine déjà active');
+    p.policy = policy;
+    p.policyUntil = this.tick + COMMIT_TICKS;
+    return OK;
+  }
+
+  canRecover(p: Player): boolean {
+    return this.phase === 'play' && p.alive && !p.reserveUsed && p.peakTiles >= 200 && p.tiles * 100 <= p.peakTiles * 65;
+  }
+
+  recover(pid: number, choice: Reserve): Result {
+    const p = this.player(pid);
+    if (!p || !this.canRecover(p)) return fail('Réserve indisponible');
+    if (choice === 'people') {
+      if (p.troops >= p.maxTroops) return fail('Effectif déjà complet');
+      p.troops = Math.min(p.maxTroops, p.troops + Math.floor(p.maxTroops * 0.4));
+    } else {
+      p.credits += 1500;
+      p.metal += 80;
+    }
+    p.reserveUsed = true;
+    this.log(p.name + ' mobilise sa réserve de crise.', { color: '#81efe0', important: true });
+    return OK;
+  }
+
+  private updateRelays(): void {
+    const [a, b, c] = this.relays.map((t) => this.owner[t]);
+    const id = a && (a === b || a === c) ? a : b && b === c ? b : 0;
+    if (id !== this.leader) {
+      this.heldTicks = 0;
+      this.leader = id;
+      if (id) this.log(this.players[id]!.name + ' contrôle le réseau. Reprenez un relais !', { important: true });
+      else this.log('Contrôle du réseau interrompu.', { color: '#81efe0' });
+    }
+    if (id && ++this.heldTicks >= HOLD_TICKS) {
+      this.phase = 'ended';
+      this.winner = id;
+      this.relayWin = true;
+      this.log(this.players[id]!.name + ' gagne par contrôle des relais.', { important: true });
+    }
+  }
+
   update(): void {
     if (this.phase === 'ended') {
       this.tick++;
@@ -1622,7 +1740,16 @@ export class Game {
     this.tick++;
     for (const s of this.structures) {
       if (!s.alive) continue;
-      if (s.progress < 1) s.progress = Math.min(1, s.progress + 1 / (BUILDINGS[s.type].time * TPS));
+      const pace = POLICIES[this.players[s.owner]!.policy].build / TPS;
+      if (s.progress < 1) s.progress = Math.min(1, s.progress + pace / BUILDINGS[s.type].time);
+      else if (s.upgrade !== null) {
+        s.upgrade += pace / upgradeCost(s).seconds;
+        if (s.upgrade >= 1 - 1e-9) {
+          s.level++;
+          s.upgrade = null;
+          this.log(BUILDINGS[s.type].name + ' · niveau ' + s.level, { to: s.owner, color: '#81efe0' });
+        }
+      }
       if (s.cooldown > 0) s.cooldown--;
     }
     this.processAttacks();
@@ -1636,6 +1763,7 @@ export class Game {
       if (p.isBot && this.tick >= p.aiNext) botThink(this, p);
     }
     if (this.tick % TPS === 0) this.secondUpdate();
+    if (this.phase === 'play') this.updateRelays();
   }
 
   /** Statistiques et économie, une fois par seconde. */
@@ -1690,16 +1818,19 @@ export class Game {
     }
 
     // Production des structures.
-    const prod = new Map<number, { cities: number; shelters: number; metal: number; uranium: number; oil: number }>();
+    const prod = new Map<number, { cities: number; capacity: number; metal: number; uranium: number; oil: number }>();
     for (const s of this.structures) {
       if (s.progress < 1 || owner[s.tile] !== s.owner) continue;
       let e = prod.get(s.owner);
-      if (!e) prod.set(s.owner, (e = { cities: 0, shelters: 0, metal: 0, uranium: 0, oil: 0 }));
-      if (s.type === 'city') e.cities++;
-      else if (s.type === 'shelter') e.shelters++;
-      e.metal += s.yieldMetal;
-      e.uranium += s.yieldUranium;
-      e.oil += s.yieldCredits;
+      if (!e) prod.set(s.owner, (e = { cities: 0, capacity: 0, metal: 0, uranium: 0, oil: 0 }));
+      const extra = s.level - 1;
+      const factor = 1 + extra * 0.5;
+      if (s.type === 'city') e.cities += factor;
+      e.capacity += this.capacity(s);
+      if (s.type === 'silo') e.metal += extra;
+      e.metal += s.yieldMetal * factor;
+      e.uranium += s.yieldUranium * factor;
+      e.oil += s.yieldCredits * factor;
     }
 
     for (const p of players) {
@@ -1722,28 +1853,30 @@ export class Game {
         p.labelTile = best;
       }
       if (this.phase !== 'play') continue;
-      const e = prod.get(p.id) ?? { cities: 0, shelters: 0, metal: 0, uranium: 0, oil: 0 };
+      const e = prod.get(p.id) ?? { cities: 0, capacity: 0, metal: 0, uranium: 0, oil: 0 };
+      p.peakTiles = Math.max(p.peakTiles, p.tiles);
+      const policy = POLICIES[p.policy];
       const healthy = Math.max(0, p.tiles - p.irradiated);
       const growth = this.growthFactor(p);
       // Rendement décroissant : un grand empire rapporte, mais l'argent se gagne surtout par les villes, le pétrole et le commerce.
-      p.incomeTerritory = (3 + 0.14 * healthy ** 0.8) * growth;
-      p.incomeCities = e.cities * 12 * growth;
-      p.incomeOil = e.oil;
+      p.incomeTerritory = (3 + 0.14 * healthy ** 0.8) * growth * policy.income;
+      p.incomeCities = e.cities * 12 * growth * policy.income;
+      p.incomeOil = e.oil * policy.income;
       // Le commerce est crédité à chaque livraison : on n'en affiche qu'une moyenne lissée.
       p.incomeTrade = p.incomeTrade * 0.92 + p.tradeAcc * 0.08;
       if (p.incomeTrade < 0.05) p.incomeTrade = 0;
       p.tradeAcc = 0;
       p.incomeCredits = p.incomeTerritory + p.incomeCities + p.incomeOil + p.incomeTrade;
-      p.incomeMetal = 0.4 + healthy * 0.0008 + e.metal;
+      p.incomeMetal = (0.4 + healthy * 0.0008 + e.metal) * (p.policy === 'industry' ? 1.3 : 1);
       p.incomeUranium = e.uranium;
       p.credits += p.incomeTerritory + p.incomeCities + p.incomeOil;
       p.metal += p.incomeMetal;
       p.uranium += p.incomeUranium;
-      p.maxTroops = 1200 + healthy * 10 + e.cities * 2500 + e.shelters * 500;
+      p.maxTroops = 1200 + healthy * 10 + e.capacity;
       const shelter = this.shelterFactor(p.id);
       p.troops = Math.max(0, p.troops - p.radSum * 0.4 * (1 - shelter));
       if (p.troops > p.maxTroops) p.troops -= (p.troops - p.maxTroops) * 0.05;
-      p.regen = (10 + p.maxTroops * 0.045 * Math.max(0, 1 - p.troops / p.maxTroops)) * growth;
+      p.regen = (10 + p.maxTroops * 0.045 * Math.max(0, 1 - p.troops / p.maxTroops)) * growth * policy.regen;
     }
 
     if (this.phase === 'play') {

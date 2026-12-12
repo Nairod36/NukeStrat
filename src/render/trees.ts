@@ -46,8 +46,9 @@ export class Trees {
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       parts.push(g);
     };
-    cone(0.36, 0.62, 0.14, 0.55, 0.95);
-    cone(0.26, 0.5, 0.5, 0.65, 1.0);
+    cone(0.33, 0.5, 0.14, 0.36, 0.78);
+    cone(0.28, 0.46, 0.38, 0.5, 0.87);
+    cone(0.2, 0.44, 0.65, 0.68, 1.0);
     const trunk = new THREE.CylinderGeometry(0.04, 0.05, 0.2, 4);
     trunk.translate(0, 0.1, 0);
     const tc = new Float32Array(trunk.getAttribute('position').count * 3);
@@ -103,6 +104,7 @@ export class Trees {
           }
         }
         first[li] = n;
+        mesh.castShadow = true;
         mesh.count = n;
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

@@ -33,6 +33,15 @@ export function buildRes(g: Game): ResSlice {
     else if (a.target === me) attacks.push({ out: false, name: g.players[a.attacker]!.name, troops: fmt(a.troops) });
   }
   return {
+    strategy: {
+      active: h.alive && g.phase === 'play',
+      policy: h.policy, wait: Math.max(0, Math.ceil((h.policyUntil - g.tick) / TPS)), recover: g.canRecover(h),
+      relays: g.relays.map((t) => {
+        const owner = g.player(g.owner[t]);
+        return { color: owner?.cssColor ?? '#ffe197', name: owner?.name ?? 'Neutre' };
+      }),
+      leader: g.player(g.leader)?.name ?? '', ticks: g.heldTicks,
+    },
     troops: fmt(h.troops),
     maxTroops: fmt(h.maxTroops),
     regen: fmt(h.regen),
