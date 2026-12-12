@@ -543,56 +543,35 @@ button.big {
   flex: none;
 }
 #leaderboard {
-  padding: 8px 8px;
-  font-size: 13px;
+  display: flex;
+  flex-direction: column;
   flex: 0 1 auto;
   min-height: 96px;
-  overflow-y: auto;
-  scrollbar-width: thin;
+  overflow: hidden;
   font-variant-numeric: tabular-nums;
 }
-#leaderboard table {
-  border-collapse: collapse;
+#leaderboard .panel-title button { font-size: 11px; padding: 4px 7px }
+.lb-list { overflow-y: auto; scrollbar-width: thin; min-height: 0 }
+.lb-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 21px minmax(0, 1fr) 46px 42px;
   width: 100%;
-  table-layout: fixed;
-}
-#leaderboard td {
-  padding: 2.5px 4px;
+  padding: 5px 2px;
+  text-align: right;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
   white-space: nowrap;
-  overflow: hidden;
+  border: none;
+  border-radius: 4px;
 }
-#leaderboard td:first-child {
-  color: var(--muted);
-  width: 22px;
-}
-#leaderboard td:nth-child(2) {
-  text-overflow: ellipsis;
-}
-#leaderboard td:nth-child(3) {
-  width: 48px;
-  text-align: right;
-}
-#leaderboard td:last-child {
-  width: 42px;
-  text-align: right;
-}
-#leaderboard tr.me {
-  color: #a6e0ff;
-  font-weight: 700;
-}
-#leaderboard tr.me td {
-  background: rgba(76, 194, 255, 0.1);
-}
-#leaderboard tr.me td:first-child {
-  border-radius: 6px 0 0 6px;
-}
-#leaderboard tr.me td:last-child {
-  border-radius: 0 6px 6px 0;
-}
-#leaderboard tr.dead {
-  opacity: 0.38;
-  text-decoration: line-through;
-}
+.lb-row > span:first-child { color: var(--muted); text-align: left }
+.lb-row > span:nth-child(3) { font-size: 11px }
+.lb-row > span:last-child { font-weight: 700 }
+.lb-row.me { color: var(--accent-2); background: #6affdb12 }
+.lb-row.dead { text-decoration: line-through }
+.lb-row:enabled:is(:hover, :focus-visible) { background: #6affdb27; outline-offset: -2px }
 .swatch {
   display: inline-block;
   width: 10px;
@@ -714,11 +693,6 @@ button.big {
   height: 30px;
   font-size: 21px;
   line-height: 1;
-}
-.act .ico img {
-  display: block;
-  width: 28px;
-  height: 28px;
 }
 .act .cost {
   color: var(--muted);
@@ -871,54 +845,10 @@ button.big {
     justify-content: safe center;
   }
 }
-/* Fenêtre étroite : bâtiments sur une rangée, réglages + bombes sur la suivante. */
+/* Une seule rangée d'actions défilante laisse la place à la carte en paysage. */
 @media (max-width: 1060px) {
-  :root {
-    --bar-h: 152px;
-  }
-  #bottombar {
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: stretch;
-    gap: 4px 3px;
-    width: min(calc(100vw - 16px), 800px);
-  }
-  #bottombar .tools,
-  #bottombar #actions {
-    display: contents;
-  }
-  #actions > * {
-    order: 1;
-  }
-  #actions > .sep:last-of-type {
-    flex-basis: 100%;
-    width: auto;
-    height: 0;
-    margin: 0;
-    background: none;
-  }
-  #bottombar .ratio {
-    order: 2;
-    align-self: center;
-  }
-  #bottombar .ratio {
-    flex: 0 0 190px;
-  }
-  #actions > .act.nuke {
-    order: 3;
-  }
-  .act {
-    padding: 3px 4px 3px;
-  }
-  .act .ico {
-    height: 26px;
-  }
-  .act .ico img,
-  .act .ico .ico-img {
-    width: 24px;
-    height: 24px;
-  }
+  #bottombar { width: calc(100vw - 16px); bottom: 5px }
+  .act { padding: 3px 4px }
 }
 @media (max-width: 960px) {
   .act {

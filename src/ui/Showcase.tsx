@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { BUILDINGS, BUILDING_TYPES } from '../game/constants';
+import { BuildingArt } from './BuildingArt';
 import { BENEFIT, maxLevel } from '../game/upgrades';
 import { animatePart, buildStructureModels, GB } from '../render/models';
 
@@ -149,17 +150,27 @@ export function Showcase({ color }: { color: string }) {
     };
   }, []);
   const cycle = (n: number) => select((i) => (i + n + BUILDING_TYPES.length) % BUILDING_TYPES.length);
-  return <section className="showcase">
-    <div className="studio"><span>ARCHITECTURE</span><span>0{index + 1} / 09</span></div>
-    <canvas ref={canvas} aria-label="Maquette 3D du bâtiment, glissez pour la faire pivoter" />
-    <div className="model-controls">
-      <button aria-label="Bâtiment précédent" onClick={() => cycle(-1)}>‹</button>
-      <div>
-        <h2>{BUILDINGS[type].name}</h2>
-        <div className="tiers">{levels.slice(0, maxLevel(type)).map((text, i) => <button key={text} aria-pressed={i + 1 === level} onClick={() => setLevel(i + 1)} aria-label={'Niveau ' + text}>{text}</button>)}</div>
-        <p>{level === 1 ? BUILDINGS[type].desc : BENEFIT[type] + ' par palier'}</p>
+  return <div className="catalog">
+    <aside className="card">
+      <div className="card-head"><h2>Bâtiments</h2></div>
+      <div className="model-list">
+        {BUILDING_TYPES.map((t, i) => <button key={t} aria-pressed={i === index} onClick={() => select(i)}>
+          <BuildingArt type={t}/>{BUILDINGS[t].name}
+        </button>)}
       </div>
-      <button aria-label="Bâtiment suivant" onClick={() => cycle(1)}>›</button>
-    </div>
-  </section>;
+    </aside>
+    <section className="showcase card">
+      <div className="studio"><span>Glissez pour faire pivoter</span><span>0{index + 1} / 09</span></div>
+      <canvas ref={canvas} aria-label="Maquette 3D du bâtiment, glissez pour la faire pivoter" />
+      <div className="model-controls">
+        <button aria-label="Bâtiment précédent" onClick={() => cycle(-1)}>‹</button>
+        <div>
+          <h2>{BUILDINGS[type].name}</h2>
+          <div className="tiers"><span>Niveau</span>{levels.slice(0, maxLevel(type)).map((text, i) => <button key={text} aria-pressed={i + 1 === level} onClick={() => setLevel(i + 1)} aria-label={'Niveau ' + text}>{text}</button>)}</div>
+          <p>{level === 1 ? BUILDINGS[type].desc : BENEFIT[type] + ' par palier'}</p>
+        </div>
+        <button aria-label="Bâtiment suivant" onClick={() => cycle(1)}>›</button>
+      </div>
+    </section>
+  </div>;
 }

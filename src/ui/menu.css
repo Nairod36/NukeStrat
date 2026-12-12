@@ -1,15 +1,15 @@
 #menu {
-  --line: #263b47;
-  --sea: #75e4cf;
-  --accent: #ffb553;
+  --line: #2b3b48;
+  --sea: #72dfcb;
+  --accent: #ffb84e;
   --muted: #a5b9c6;
   color: #f1f6fa;
   height: 100dvh;
   overflow-y: auto;
-  background: radial-gradient(ellipse at 60% 20%, #152d39, transparent 73%), #081118;
+  background: radial-gradient(ellipse at 64% 12%, #152839, transparent 78%), #09121c;
 }
-.menu-width { width: min(1192px, 91%); margin-inline: auto }
-.command-shell { padding: clamp(20px, 3.25vh, 38px) 0 40px }
+.menu-width { width: min(1216px, 92%); margin-inline: auto }
+.command-shell { padding: clamp(20px, 3.7vh, 42px) 0 16px }
 #menu button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; font-weight: 600; min-height: 38px }
 #menu :is(button, input, select):focus-visible { outline: 3px solid #ffcf82; outline-offset: 2px }
 #menu input:not([type=range]), #menu select {
@@ -18,72 +18,88 @@
 #menu input::placeholder { color: #90a6b3; letter-spacing: 0; font-weight: 400 }
 .command-head { background: #09141dec; border-bottom: 1px solid var(--line) }
 .command-head .menu-width, .command-head h1, .command-head nav, .server-status { display: flex; align-items: center }
-.command-head .menu-width { height: 76px; gap: clamp(28px, 6vw, 95px) }
+.command-head .menu-width { height: 76px; gap: 23px }
 .command-head h1 { font: 700 32px/1 var(--heading); margin: 0; letter-spacing: .6px }
 .command-head h1 svg { width: 35px; fill: var(--accent); margin-right: 11px }
 .command-head h1 span { color: var(--accent) }
-.command-head nav { height: 100%; gap: 16px }
+.command-head nav { height: 100%; gap: 16px; margin-inline: auto }
 .command-head button { height: 100%; border: 0; color: var(--muted); background: none; border-radius: 0; padding: 0 15px }
 .command-head button[aria-pressed=true] { color: var(--accent); box-shadow: inset 0 -3px; background: linear-gradient(transparent, #ffbf530e) }
-.server-status { margin-left: auto; gap: 9px; font: 600 12px/1.3 ui-monospace, monospace; color: var(--muted); letter-spacing: .05em; text-transform: uppercase }
+.server-status { gap: 9px; font-size: 13px; font-weight: 600; color: var(--muted) }
 .server-status.online { color: var(--sea) }
 .server-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor }
 .banner {
-  isolation: isolate; position: relative; overflow: hidden; border-radius: 13px; border: 1px solid #37505a;
-  display: grid; align-items: center; min-height: clamp(268px, 23.4vw, 322px); background: #0b1a25;
+  isolation: isolate; position: relative; overflow: hidden; border-radius: 16px; border: 1px solid #3c5264;
+  display: grid; align-items: center; min-height: clamp(296px, 27.8vw, 370px); background: #0b1a25;
 }
-.horizon { position: absolute; right: 0; width: 100%; height: 100%; top: 0; z-index: -2 }
+.horizon { position: absolute; right: 0; width: 100%; height: 100%; top: 0; object-fit: cover; object-position: 76% 38%; z-index: -2 }
+.banner::after {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, #0b1c29 1%, #0c202ff5 18%, #0c2434df 37%, #0c2434ac 46%, #0b203300 61%),
+    linear-gradient(0deg,#0413264d,transparent 35%);
+}
 .banner-content { padding: 32px clamp(26px, 4vw, 64px) }
 .eyebrow { display: flex; align-items: center; gap: 10px; color: var(--accent); font: 700 12px/1.3 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .15em }
 .banner:not(.waiting) .eyebrow::before {
   content: ''; width: 21px; height: 12px; background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 8px); transform: skewX(-24deg);
 }
-.banner h2 { font: 700 clamp(62px, 6.4vw, 92px)/1 var(--heading); text-transform: uppercase; margin: 8px 0 12px; letter-spacing: .005em }
-.banner p { color: #c2d3dc; margin: 0; font-size: 16px }
+.banner h2 { font: 700 clamp(51px, 5.55vw, 78px)/1 var(--heading); text-transform: uppercase; margin: 8px 0 12px; letter-spacing: .005em }
+.banner p { color: #d3e2e8; margin: 0; font-size: 16px }
 .hero-actions { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px }
-#menu .hero-actions button, #menu .launch .primary, #menu .setup .primary { min-height: 46px; padding: 10px 21px; font-weight: 700; font-size: 15px; border-radius: 6px }
-.hero-actions button:not(.primary) { border-color: #526571; background: #11232fed }
+#menu .hero-actions button, #menu .launch .primary, #menu .setup .primary { min-height: 50px; padding: 10px 23px; font-weight: 700; font-size: 15px; border-radius: 6px }
+.hero-actions button:not(.primary) { border-color: #7893a9; background: #11232fd4 }
 #menu button.primary { color: #1f180d; background: var(--accent) }
 #menu button.primary:hover:not(:disabled) { background: #ffcf85 }
 .menu-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 31%); gap: 22px; margin-top: 24px; align-items: start }
+.home-grid { grid-template-columns: minmax(338px, 34%) minmax(0, 1fr); align-items: stretch }
 .card, #menu dialog {
-  min-width: 0; border: 1px solid var(--line); border-radius: 11px; background: #0e1d27; box-shadow: 0 12px 24px #0002;
+  min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: #111f2c; box-shadow: 0 12px 24px #0002;
 }
 .card-head, .card h2, .join, .population, .launch, .roster li, .room-list li, .connection-note { display: flex; align-items: center }
 .card h2 { font: 700 23px/1.2 var(--heading); letter-spacing: .025em; text-transform: uppercase; gap: 11px; margin: 0 }
 .card h2 svg, .population svg { color: var(--sea) }
-.card-head, .connection-note { justify-content: space-between; padding: 13px 23px; border-bottom: 1px solid var(--line) }
+.card-head, .connection-note { justify-content: space-between; min-height: 64px; padding: 10px 23px; border-bottom: 1px solid var(--line) }
 .room-count { font: 600 13px/1.4 ui-monospace, monospace; letter-spacing: 0; color: var(--sea); padding: 2px 8px; background: #72edce14; border-radius: 5px }
 .refresh { color: var(--muted); padding: 8px; background: transparent }
-.directory { display: flex; flex-direction: column; min-height: 350px; align-self: stretch }
+.directory { display: flex; flex-direction: column; min-height: 294px; align-self: stretch }
 .empty-rooms {
-  display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center;
-  gap: 9px; padding: 24px; flex: 1; border-radius: 0 0 10px 10px;
-  background: radial-gradient(ellipse at 50% 28%, #24525055, transparent 70%),
-    radial-gradient(#97cbe21a .8px, transparent 1px) center / 15px 15px, #0c1922;
+  display: flex; align-items: center; justify-content: center; gap: 26px; padding: 18px; flex: 1;
+  background: radial-gradient(ellipse at 30% 50%, #1a4d543f, transparent 66%),
+    radial-gradient(#accfef12 .9px, transparent 1px) center / 16px 16px, #0e1a26;
 }
-.radar { color: var(--sea); margin-bottom: 6px }
+.radar { color: var(--sea); flex: none }
+#menu .first-room { min-height: 32px; border: none; background: none; color: var(--sea); padding: 3px 0 0; font-size: 14px; gap: 4px }
+#menu .first-room:hover, #menu .menu-foot button:hover { color: white; text-decoration: underline }
 @media (prefers-reduced-motion: no-preference) {
   .sweep { transform-origin: center; animation: sweep 10s linear infinite }
   @keyframes sweep { to { transform: rotate(360deg) } }
 }
 .empty-rooms strong { font-size: 18px }
 .empty-rooms p, .visibility p, .room-map p { color: var(--muted); margin: 0; line-height: 1.5 }
-.player-tools { display: grid; gap: 18px; min-width: 0 }
-.player-tools .card, .room-map { padding: 20px 22px 22px }
-.player-tools h2, .room-map h2 { margin-bottom: 16px; font-size: 21px }
-.identity input { width: 100% }
-.swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 7px; margin: 13px 0 0; padding: 2px }
-#menu .swatches button { min-height: 25px; padding: 0; border-radius: 4px; border: 0; color: #07111b }
-#menu .swatches button[aria-pressed=true] { box-shadow: 0 0 0 2px #0a161e, 0 0 0 4px #fff }
+.profile .identity, .room-map { padding: 19px 24px 23px }
+.room-map h2 { margin-bottom: 16px; font-size: 21px }
+.name-row { display: flex; align-items: center; gap: 15px }
+.name-row label { flex: 1; min-width: 0 }
+.standard { width: 63px; filter: drop-shadow(0 3px 5px #0004) }
+.name-row label, .palette-title, .seed-row label { font-size: 13px; color: var(--muted); font-weight: 500 }
+.identity input { display: block; width: 100%; margin-top: 6px; font-size: 15px; font-weight: 600 }
+.palette-title { display: flex; justify-content: space-between; margin: 18px 0 10px }
+.palette-title span { color: #e2ebf1 }
+.swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; justify-items: center }
+#menu .swatches button { width: 100%; max-width: 29px; aspect-ratio: 1; min-height: 0; padding: 0; border-radius: 50%; border: 0; color: #07111b }
+#menu .swatches button[aria-pressed=true] { box-shadow: 0 0 0 3px #111f2c, 0 0 0 5px #fff }
 #menu .swatches button:hover { filter: brightness(1.22) }
-#menu .swatches button:focus-visible { outline-offset: 4px }
+#menu .swatches button:focus-visible { outline-offset: 5px }
+.join { padding: 15px 23px; border-top: 1px solid var(--line) }
+.join label { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; margin-right: auto }
+.join label svg { color: var(--sea) }
 .join, .seed-row { gap: 8px }
-.join input { flex: 1; font-weight: 700; letter-spacing: .14em }
+.join input { width: min(33%, 180px); font-weight: 700; letter-spacing: .14em }
 #menu .join button, #menu .join-room { color: var(--sea); background: #153432; border: 1px solid #34645f; min-height: 41px }
 #menu .join button:disabled, .join-room:disabled { opacity: 1; background: #1a3039; color: #9ab4be; border-color: #304855 }
 #menu .join button:enabled:hover, #menu .join-room:enabled:hover { background: var(--sea); color: #0b2229 }
 .room-list, .roster ol { list-style: none; padding: 0; margin: 0 }
+.room-list { overflow: auto; max-height: 330px; flex: 1 }
 .room-list li { padding: 19px 22px; gap: 18px }
 .room-list li + li, .roster li + li { border-top: 1px solid var(--line) }
 .room-list li:hover { background: #16303e66 }
@@ -101,23 +117,59 @@
 #menu:has(dialog[open]) { overflow: hidden }
 #menu dialog::backdrop { background: #020a13c9; backdrop-filter: blur(5px) }
 .close-dialog { position: absolute; top: 14px; right: 14px; padding: 5px 9px }
+#menu dialog:has(.settings) { width: min(836px, 94%); scrollbar-width: thin }
 .setup { padding: 24px 26px; display: grid; grid-template-columns: minmax(0,1fr); gap: 16px }
 .setup h2 { margin-right: 40px; font-size: 32px }
-.setup .big { width: 100%; letter-spacing: .02em; text-transform: none; font-family: inherit }
+.setup .big { letter-spacing: .02em; text-transform: none; font-family: inherit }
 .visibility > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
 .visibility button[aria-pressed=true] { color: var(--sea); border-color: #5dbdaa; background: #214444 }
 .visibility p { font-size: 13px; margin-top: 8px }
-.chart { display: grid; grid-template-columns: 40% minmax(0,1fr); gap: 16px; align-items: center }
+.settings { grid-template-columns: 1fr 1.15fr; padding-bottom: 0; column-gap: 28px }
+.settings > h2 { grid-column: 1/-1; margin: 0; padding: 0 42px 12px 0; border-bottom: 1px solid var(--line) }
+.participants, .chart { min-width: 0; display: flex; flex-direction: column; gap: 15px }
+.participants { border-right: 1px solid var(--line); padding-right: 28px; gap: 24px }
+.participants > .field { border-top: 1px solid var(--line); padding-top: 20px; gap: 11px }
+.settings .seg { margin: 0; font-size: 13px }
+.settings .seg button { padding: 3px 0 }
+.settings .field label { color: #e0eef4; font-size: 13px; letter-spacing: 0; text-transform: none }
+.settings .field label b { float: right; color: var(--accent) }
+.settings select { width: 100%; color: var(--text); font: inherit }
+.settings input[type=range] { accent-color: var(--accent) }
+.preview-map { position: relative; overflow: hidden; border-radius: 7px }
+.preview-map canvas { display: block }
+.preview-map span { position: absolute; bottom: 8px; right: 8px; font: 12px monospace; padding: 5px; background: #041625db; border-radius: 4px }
+.win-hint { font-size: 14px; color: var(--muted); line-height: 1.5; border-left: 2px solid var(--sea); padding-left: 14px }
+.win-hint b { display: block; color: var(--sea); margin-bottom: 4px }
+.map-hint { color: var(--muted); font-size: 12px }
+.setup-foot {
+  position: sticky; bottom: 0; grid-column: 1/-1; background: #111f2c; padding: 15px 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid var(--line);
+  font-size: 14px; color: var(--muted);
+}
 .chart canvas, .room-map canvas { width: 100%; border-radius: 6px; outline: 1px solid var(--line) }
 .room-map p { margin: 12px 0 4px }
 #menu .setup input[type=range] { background: transparent; width: 100%; margin: 0; min-height: 24px }
-#menu .setup .swatches button { min-height: 24px }
 .seed-row input { flex: 1 }
 #menu .seed-row button { min-height: 41px }
-#menu .showcase { min-height: max(550px, 79dvh); max-width: 850px; margin: 0 auto; background: radial-gradient(ellipse, #1b3e4f, transparent 70%) }
-#menu .help { padding-inline: 0 }
-#menu .help .h-card { background: #0e1d27; padding: 20px }
-#menu .help h3 { font-size: 18px }
+.menu-foot { background: transparent; margin-top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px }
+#menu .menu-foot button { color: var(--muted); padding: 0; border: none; background: transparent; font-size: 13px; white-space: nowrap }
+.catalog { display: grid; grid-template-columns: 278px minmax(0,1fr); gap: 20px }
+.model-list { padding: 10px; display: grid; gap: 3px }
+#menu .model-list button { background: transparent; border-color: transparent; justify-content: start; text-align: left; font-size: 14px; gap: 14px }
+#menu .model-list button:hover { background: #214155 }
+#menu .model-list button[aria-pressed=true], #menu .guide button[aria-pressed=true] { background: #20433f; border-color: #47897f; color: var(--sea) }
+#menu .showcase { padding: 14px 30px 24px; background: radial-gradient(ellipse, #1b3e4f, transparent 72%), #0d1d2b }
+#menu .model-controls h2 { font-size: clamp(27px, 3.75vw, 46px) }
+#menu .model-controls .tiers span { color: var(--muted); margin-right: 8px; font-size: 13px }
+#menu .showcase .tiers button { min-height: 32px }
+.guide h2 { margin: 0 0 18px; font: 700 46px/1 var(--heading); text-transform: uppercase }
+.guide [role=group] { display: flex; flex-wrap: wrap; gap: 9px }
+.guide button { font-size: 14px }
+#menu .help { padding: 22px 0; gap: 20px; font-size: 15px; line-height: 1.62 }
+#menu .help .h-card { border: 1px solid var(--line); background: #111f2c; padding: clamp(16px,2.4vw,33px) }
+#menu .help .h-card p + p { margin-top: 14px }
+#menu .help h3 { font: 700 29px/1.2 var(--heading); margin-bottom: 16px }
+#menu .help h3 img { display: none }
 .waiting h2 { font-size: clamp(46px, 5vw, 65px); outline: none }
 .sharing .hero-actions { margin: 18px 0 10px }
 #menu .copy-code { font: 700 21px/1 monospace; color: #ffcc86; letter-spacing: .15em }
@@ -131,87 +183,108 @@
 
 @media (max-width: 1040px) {
   .menu-width { width: 94% }
-  .command-head .menu-width { gap: 28px }
   .menu-grid { gap: 15px }
-  .room-list li { gap: 12px; padding-inline: 16px }
   .command-head nav { gap: 0 }
-  .banner::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg,#08141ee6 0%,#08141e99 36%,transparent 70%); z-index: -1 }
-  .banner p { font-size: 14px }
+  .command-head .menu-width { gap: 11px }
+  .command-head nav button { padding-inline: 9px }
   .banner-content { padding-inline: 32px }
+  .banner::after { background: linear-gradient(90deg,#08141eed 0%,#08141eca 38%,transparent 72%) }
+  .banner p { font-size: 14px }
+  .room-list li { padding-inline: 16px; gap: 10px }
+  .join { padding-inline: 16px }
+  .join label svg { display: none }
+  .map-symbol { display: none }
 }
-@media (max-width: 850px) {
+@media (max-width: 890px) {
   .menu-grid { grid-template-columns: minmax(0,1fr); margin-top: 16px }
-  .player-tools { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start }
+  .profile .identity { display: grid; align-items: center; gap: 0 24px; grid-template-columns: 1fr 1fr }
+  .profile .name-row { grid-row: span 2 }
+  .profile .palette-title { margin-top: 0 }
   .directory { min-height: 290px }
-  .empty-rooms { padding: 18px }
-  .command-head button { padding-inline: 10px }
   .command-head h1 { font-size: 27px }
-  .card-head { padding: 12px 16px }
-  .player-tools .card { padding: 17px }
-  .horizon { right: -5% }
-  .banner::after { background: linear-gradient(90deg, #08141eeb, #08141eb8 44%, transparent 66%) }
-  .directory:has(.room-list) { min-height: 0 }
+  .card-head { padding: 10px 16px; min-height: 56px }
   .banner p, .sharing { max-width: 330px }
   #menu .hero-actions button { padding: 10px 14px }
   .hero-actions { gap: 8px }
+  .catalog { grid-template-columns: 224px minmax(0, 1fr); gap: 12px }
+  #menu .model-list button { font-size: 13px; gap: 9px; padding-inline: 4px }
+  #menu .showcase { padding-inline: 12px }
+  .room-map canvas { max-width: 440px }
 }
-@media (max-width: 710px) {
+@media (max-width: 750px) {
   .menu-width { width: calc(100% - 28px) }
-  .command-head .menu-width { height: auto; flex-wrap: wrap; gap: 0; padding-top: 15px }
-  .command-head nav { width: 100%; order: 3; height: 49px; margin-top: 6px }
-  .command-head nav button { flex: 1; font-size: 13px; padding: 0 5px; gap: 6px }
+  .command-head .menu-width { height: auto; flex-wrap: wrap; gap: 8px; padding-top: 10px }
+  .command-head nav { width: 100%; order: 3; height: 45px }
+  #menu .command-head nav button { flex: 1; font-size: 13px; padding: 0 5px; gap: 6px }
   .command-head h1 svg { width: 30px; margin-right: 8px }
+  .server-status { margin-left: auto; font-size: 12px }
+  #menu .audio-wrap { margin-left: 0 }
   .command-shell { padding-top: 15px }
-  .player-tools { grid-template-columns: 1fr; gap: 15px }
-  .player-tools form { grid-row: 1 }
-  .horizon { width: 100%; height: 195px; right: 0 }
   #menu input, #menu select { font-size: 16px }
-  .banner { align-items: end; min-height: 285px }
-  .banner::after { background: linear-gradient(0deg,#0b1924 0 33%,#0b1924ab 59%,transparent 83%),linear-gradient(90deg,#08141e99,transparent 68%) }
-  .banner-content { padding: 94px 17px 19px; min-width: 0 }
-  .banner h2 { font-size: clamp(42px,11vw,58px); margin: 8px 0 }
-  .eyebrow { font-size: 10px; text-shadow: 0 1px 4px #000 }
+  .banner { align-items: end; min-height: 308px }
+  .horizon { height: 222px; object-position: 87% center }
+  .banner::after { background: linear-gradient(0deg,#0b1924 0 32%,#0b1924c9 48%,transparent 72%),linear-gradient(90deg,#08141e99,transparent 68%) }
+  .banner-content { padding: 128px 17px 19px; min-width: 0 }
+  .banner h2 { font-size: clamp(37px,10.6vw,58px); margin: 8px 0 }
+  .eyebrow { font-size: 10px; text-shadow: 0 1px 5px #000 }
   .hero-actions { margin-top: 17px; display: grid; grid-template-columns: 1fr 1fr }
-  #menu .hero-actions button { font-size: 13px; padding: 9px 4px; gap: 5px }
+  #menu .hero-actions button { font-size: 13px; padding: 9px 4px; gap: 5px; min-height: 44px }
   #menu .hero-actions .copy-code { font-size: 17px }
   .banner p { font-size: 13px }
-  .banner.waiting { min-height: 280px }
   .card h2 { font-size: 20px; gap: 8px }
   .room-list li { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 14px 16px }
-  .map-symbol { display: none }
-  .room-list { max-height: max(340px, 55dvh); overflow: auto }
   .room-name { grid-column: 1 / -1 }
+  .empty-rooms { gap: 16px }
   .empty-rooms strong { font-size: 16px }
   .empty-rooms p { font-size: 13px }
-  .empty-rooms .radar { width: 72px; height: 72px }
+  .empty-rooms .radar { width: 66px; height: 66px }
   .directory { min-height: 260px }
-  .setup { padding: 20px 14px; gap: 13px }
+  .setup { padding: 20px 16px 0; gap: 18px; grid-template-columns: minmax(0,1fr) }
   .setup h2 { font-size: 27px }
-  .chart { grid-template-columns: 34% minmax(0,1fr); gap: 10px }
+  .participants { border-right: none; padding-right: 0; gap: 16px }
+  .participants > .field { padding-top: 13px }
+  .win-hint { display: none }
+  .setup-foot span { display: none }
+  .setup-foot button { width: 100% }
   #menu .seg button { font-size: 12px; padding-inline: 1px }
-  #menu .swatches button { min-height: 30px }
-  #menu .help { grid-template-columns: 1fr }
   .roster .card-head { flex-wrap: wrap; gap: 8px }
   .roster li { padding-inline: 14px }
   .launch .primary { width: 100% }
+  .catalog { grid-template-columns: minmax(0,1fr) }
+  .catalog .card-head { display: none }
+  .model-list { grid-template-columns: repeat(9, minmax(0,1fr)); padding: 6px }
+  #menu .model-list button { justify-content: center; padding: 0; font-size: 0; gap: 0 }
+  .model-list .building-art { width: min(8vw, 44px) }
+  #menu .showcase { min-height: min(70dvh, 595px) }
+  .showcase canvas { min-height: 245px }
+  .model-controls { gap: 4px }
+  .model-controls > button { width: 35px; height: 35px }
+  #menu .showcase .tiers span { display: none }
+  #menu .showcase .tiers button { min-width: 26px; padding: 4px }
+  #menu .help { grid-template-columns: minmax(0, 1fr); font-size: 14px }
+  #menu .keys-list { grid-template-columns: minmax(0,1fr); gap: 5px }
+  #menu .keys-list .k { white-space: normal; margin-top: 8px; line-height: 2.2 }
+  .guide [role=group] { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+  .guide button { padding: 5px 3px; font-size: 13px }
+}
+@media (max-width: 625px) {
+  .profile .identity { display: block; padding: 14px 17px 19px }
+  .profile .palette-title { margin-top: 14px }
+  .join { display: grid; grid-template-columns: 1fr auto }
+  .join label { grid-column: 1/-1 }
+  .join input { width: 100% }
+  .menu-foot { flex-wrap: wrap; gap: 3px }
 }
 @media (max-width: 375px) {
   #menu .hero-actions button { font-size: 12px }
   #menu .banner:not(.waiting) .hero-actions button svg, .command-head nav svg { display: none }
   .banner-content { padding-inline: 12px }
   .card-head { padding-inline: 12px }
+  .empty-rooms .radar { width: 48px; height: 48px }
 }
 
 .brand { flex-shrink: 0 }
 .release { font-size: 11px; color: #a4bbcb; font-variant-numeric: tabular-nums; line-height: 1.4; display: flex; flex-wrap: wrap; align-items: center; gap: 5px }
 .release b { color: #80e6d5; font: 600 11px/1.35 ui-monospace, monospace }
-.brand .release { margin: 4px 0 0 1px; white-space: nowrap }
 #pausemenu .release { justify-content: center; margin: 15px 0 4px }
 #menu .release button { font: inherit; height: auto; min-height: 0; padding: 0; color: #ffce76; text-decoration: underline; text-underline-offset: 2px }
-@media (max-width: 930px) {
-  .brand .release, .brand .release b { font-size: 10px }
-}
-@media (max-width: 420px) {
-  .brand .release, .brand .release b { font-size: 9px }
-  .command-head .server-status { font-size: 10px; gap: 4px }
-}

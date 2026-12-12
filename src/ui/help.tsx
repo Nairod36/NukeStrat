@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, BATTERY_RANGE, BOAT_MIN_TROOPS, BUILDINGS, BUILDING_TYPES,
   CARGO_LOOT, ELIMINATION_LOOT, MARKET_FEE, MARKET_FEE_PORT, MAP_TYPES, MAX_ALLIES, MAX_BOATS, NUKES, NUKE_TYPES, SHELTER_RADIUS,
@@ -6,6 +6,8 @@ import {
 } from '../game/constants';
 import type { BuildingType } from '../game/constants';
 import { buildingIconUrl, miscIconUrl, nukeIconUrl } from '../render/icons';
+import { RUSH_BONUS, RUSH_COST, RUSH_SECONDS, WOOD_CAP } from '../game/strategy';
+import { BuildingArt } from './BuildingArt';
 import { kbd } from './icons';
 
 const HIco = ({ src }: { src: string }) => <img className="h-ico" src={src} alt="" />;
@@ -52,11 +54,11 @@ export function KeysList({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function BuildingRow({ t }: { t: BuildingType }) {
+function BuildingRow({ t, art }: { t: BuildingType; art: boolean }) {
   const d = BUILDINGS[t];
   return (
     <li>
-      <HIco src={buildingIconUrl(t, undefined, 40)} />
+      {art ? <BuildingArt type={t}/> : <HIco src={buildingIconUrl(t, undefined, 40)} />}
       <div>
         <b>{d.name}</b> {kbd(d.hotkey)}
         <br />
@@ -66,19 +68,44 @@ function BuildingRow({ t }: { t: BuildingType }) {
   );
 }
 
-export function HelpBody() {
+const chapters = {
+  start: 'Premiers pas', world: 'Cartes et bâtiments', diplomacy: 'Alliances et marché',
+  sea: 'Navigation', defense: 'Défense et nucléaire', keys: 'Raccourcis',
+};
+type Chapter = keyof typeof chapters;
+
+export function Guide() {
+  const [chapter, choose] = useState<Chapter>('start');
+  return <section className="guide">
+    <h2>Guide de jeu</h2>
+    <div role="group" aria-label="Chapitres">
+      {(Object.keys(chapters) as Chapter[]).map(key =>
+        <button key={key} aria-pressed={key === chapter} onClick={() => choose(key)}>{chapters[key]}</button>)}
+    </div>
+    <HelpBody topic={chapter}/>
+  </section>;
+}
+
+export function HelpBody({ topic }: { topic?: Chapter }) {
   const min = (s: number) => Math.round(s / 60);
   return (
     <div className="help">
-      <article className="h-card">
+      {(!topic || topic === 'start') && <article className="h-card">
         <h3>Développer sa nation</h3>
         <p>Les forêts saines et non bâties produisent des crédits. Toutes les dix cases forestières, vos chantiers accélèrent de 2 %, jusqu’à 30 %. Les cratères ne produisent rien.</p>
+        <p>Dans <b>Nation → Forêts</b>, activez la coupe pour stocker jusqu’à {WOOD_CAP} bois. Elle réduit de moitié les crédits forestiers et s’arrête quand le stock est plein. Dépensez {RUSH_COST} bois pour accélérer tous vos chantiers de {RUSH_BONUS} % pendant {RUSH_SECONDS} s, y compris ceux que vous lancerez entre-temps. Aucun bâtiment n’exige de bois.</p>
         <p>Ouvrez <b>Villes</b> pour gérer plusieurs chantiers à la fois. Chaque ville évolue jusqu’au niveau VI et gagne 6 crédits/s et 1 250 places par palier. Les autres bâtiments ont trois niveaux. La production continue pendant les travaux. La capture transfère le chantier.</p>
         <p>Après avoir atteint 200 cases, perdre 35 % de votre territoire maximal débloque une réserve à usage unique. Choisissez des renforts ou de quoi reconstruire.</p>
         <p>Rejoignez un salon public depuis l’accueil ou créez un salon privé. Dans la salle d’attente, cliquez sur le code pour le copier ou sur <b>Copier le lien</b> pour inviter directement vos amis. La partie continue dans les menus. Si vous quittez, une IA reprend votre nation.</p>
-      </article>
-      <article className="h-card">
-        <h3>🗺️ Conquérir</h3>
+      </article>}
+      {(!topic || topic === 'start') && <article className="h-card">
+        <h3>{!topic && '🗺️ '}Conquérir</h3>
+        <p>
+          Cliquez sur une nation au classement pour la localiser. <b>Moi</b> ou {kbd('Espace')} vous ramène chez vous et {kbd('F')} rétablit la vue globale. Cliquez sur la mini-carte pour déplacer la caméra.
+        </p>
+        <p>
+          À défense égale, une case de montagne demande <b>4,5 fois</b> l’effectif nécessaire en plaine. Contournez les sommets pour économiser vos forces.
+        </p>
         <p>
           Choisissez votre point de départ, puis <b>cliquez</b> sur une terre neutre ou un voisin pour l’attaquer avec la part de troupes réglée en
           bas. Seules les troupes disponibles défendent le territoire. Le total inclut aussi les troupes au front et en mer.
@@ -100,8 +127,8 @@ export function HelpBody() {
           Cliquez sur A, B ou C pour les repérer. Un clic sur la terre à conquérir oriente votre progression.
           La perte de la majorité remet le compteur à zéro. Éliminer une nation vous fait <b>piller {Math.round(ELIMINATION_LOOT * 100)} % de ses réserves</b>.
         </p>
-      </article>
-      <article className="h-card">
+      </article>}
+      {(!topic || topic === 'diplomacy') && <article className="h-card">
         <h3>
           <HIco src={miscIconUrl('alliance', 40)} /> Alliances
         </h3>
@@ -118,8 +145,8 @@ export function HelpBody() {
           La <b>rompre</b> fait de vous un traître pendant {min(TRAITOR_SECONDS)} min : plus personne ne s’allie avec vous, et la victime s’en
           souvient.
         </p>
-      </article>
-      <article className="h-card">
+      </article>}
+      {(!topic || topic === 'sea') && <article className="h-card">
         <h3>
           <HIco src={miscIconUrl('boat', 40)} /> Débarquements
         </h3>
@@ -134,9 +161,9 @@ export function HelpBody() {
           Débarquer coûte plus cher qu’une attaque terrestre, et les bateaux sont lents : ils peuvent être <b>coulés</b> par une bombe ou par une{' '}
           <b>batterie côtière</b> ennemie. Sur les cartes à îles, tout passe par là.
         </p>
-      </article>
-      <article className="h-card">
-        <h3>🧭 Cartes</h3>
+      </article>}
+      {(!topic || topic === 'world') && <article className={topic ? 'h-card wide' : 'h-card'}>
+        <h3>{!topic && '🧭 '}Cartes</h3>
         <ul className="h-plain">
           {MAP_TYPES.map((m) => (
             <li key={m.type}>
@@ -148,20 +175,20 @@ export function HelpBody() {
           La caméra est libre : <b>clic droit + glisser</b> (ou <b>Alt + glisser</b>, ou <b>Q / E</b>) pour la faire pivoter, <b>molette</b> pour
           zoomer, la <b>boussole</b> remet le nord en haut.
         </p>
-      </article>
-      <article className="h-card wide">
-        <h3>🏗️ Bâtiments</h3>
+      </article>}
+      {(!topic || topic === 'world') && <article className="h-card wide">
+        <h3>{!topic && '🏗️ '}Bâtiments</h3>
         <ul className="h-list">
           {BUILDING_TYPES.map((t) => (
-            <BuildingRow key={t} t={t} />
+            <BuildingRow art={!!topic} key={t} t={t} />
           ))}
         </ul>
         <p>
           Les mines se posent sur les gisements de métal et d’uranium (l’uranium est indispensable aux bombes), les <b>puits de pétrole</b> sur un
           gisement de pétrole : ils rapportent des crédits en continu.
         </p>
-      </article>
-      <article className="h-card">
+      </article>}
+      {(!topic || topic === 'sea') && <article className="h-card">
         <h3>
           <HIco src={miscIconUrl('cargo', 40)} /> Ports et cargos
         </h3>
@@ -173,8 +200,8 @@ export function HelpBody() {
           Les <b>batteries côtières</b> ({BATTERY_RANGE} tuiles de portée) coulent les cargos ennemis et en <b>pillent {Math.round(CARGO_LOOT * 100)} %</b>{' '}
           de la cargaison. Protégez vos routes avec les vôtres.
         </p>
-      </article>
-      <article className="h-card">
+      </article>}
+      {(!topic || topic === 'diplomacy') && <article className="h-card">
         <h3>
           <HIco src={miscIconUrl('market', 40)} /> Marché mondial
         </h3>
@@ -186,9 +213,9 @@ export function HelpBody() {
           Chaque échange est taxé de {Math.round(MARKET_FEE * 100)} % ; un <b>port</b> en service ramène la taxe à {Math.round(MARKET_FEE_PORT * 100)} %.
           Le prix exact est affiché avant de cliquer. Survolez vos crédits pour le <b>détail de vos revenus</b>.
         </p>
-      </article>
-      <article className="h-card">
-        <h3>🛖 Abri et 🎯 batterie</h3>
+      </article>}
+      {(!topic || topic === 'defense') && <article className="h-card">
+        <h3>{!topic && '🛖 '}Abri et {!topic && '🎯 '}batterie</h3>
         <p>
           L’<b>abri antiatomique</b> protège la population dans un rayon de {SHELTER_RADIUS} tuiles : le territoire couvert résiste aux bombes,
           perd moins de troupes et subit moins l’hiver nucléaire. Seul un impact en plein cœur le détruit.
@@ -196,9 +223,9 @@ export function HelpBody() {
         <p>
           La <b>batterie côtière</b> se bâtit près de la mer et canonne les navires ennemis à {BATTERY_RANGE} tuiles de portée.
         </p>
-      </article>
-      <article className="h-card">
-        <h3>☢️ Nucléaire</h3>
+      </article>}
+      {(!topic || topic === 'defense') && <article className="h-card">
+        <h3>{!topic && '☢️ '}Nucléaire</h3>
         <p>
           Chaque <b>silo</b> dispose de {SILO_CAPACITY} tirs et en récupère un toutes les {SILO_COOLDOWN / TPS} s.
           Choisissez la taille de la <b>salve</b> avant de cliquer sur la cible. Le prix affiché couvre toute la salve.
@@ -228,11 +255,11 @@ export function HelpBody() {
           le cratère et ouvrir un passage aux navires. Les relais restent sur la terre ferme.
           Chaque explosion nourrit l’<b>hiver nucléaire</b>, qui ralentit l’économie de tous… sauf de ceux qui sont à l’abri.
         </p>
-      </article>
-      <article className="h-card wide">
-        <h3>⌨️ Contrôles</h3>
+      </article>}
+      {(!topic || topic === 'keys') && <article className="h-card wide">
+        <h3>{!topic && '⌨️ '}Contrôles</h3>
         <KeysList />
-      </article>
+      </article>}
     </div>
   );
 }

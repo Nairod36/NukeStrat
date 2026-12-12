@@ -1,9 +1,10 @@
 import { memo, useEffect, useRef } from 'react';
-import { useCtl } from './context';
+import { useCtl, useUi } from './context';
 
 /** Carte orientée au nord. Le cadre blanc suit aussi la rotation de la vue principale. */
 export const MiniMap = memo(function MiniMap() {
   const { game: g, renderer } = useCtl();
+  const spawning = useUi(s => s.spawn.active);
   const canvas = useRef<HTMLCanvasElement>(null);
   const W = 384, H = Math.round(W * g.h / g.w);
   useEffect(() => {
@@ -13,13 +14,8 @@ export const MiniMap = memo(function MiniMap() {
     const pixels = ctx.createImageData(W, H);
     const scale = W / g.w;
     const draw = () => {
-      if (document.hidden) return;
+      if (document.hidden || g.phase !== 'play' || !node.clientWidth) return;
       const area = renderer.viewport();
-      const bounds = node.parentElement!;
-      const visible = g.phase === 'play' && (renderer.zoom * g.w > window.innerWidth * 0.94 ||
-        area.some(p => p.x > 0 && p.x < g.w && p.z > 0 && p.z < g.h));
-      bounds.hidden = !visible;
-      if (!visible || !node.clientWidth) return;
       for (let y = 0; y < H; y++) {
         const row = Math.min(g.h - 1, Math.floor(y / scale)) * g.w;
         for (let x = 0; x < W; x++) {
@@ -66,8 +62,8 @@ export const MiniMap = memo(function MiniMap() {
     const timer = window.setInterval(draw, 180);
     return () => clearInterval(timer);
   }, [g, renderer, H]);
-  return <section className="panel mini-map" hidden>
-    <div className="mini-head">Carte du monde<button type="button" onClick={() => renderer.fit()}>Vue globale · F</button></div>
+  return <section id="mini-map" className="panel mini-map" style={{ visibility: spawning ? 'hidden' : 'visible' }}>
+    <div className="mini-head"><span>Monde</span><button type="button" onClick={() => renderer.fit()}>Vue globale · F</button></div>
     <canvas width={W} height={H} ref={canvas} title="Cliquer pour déplacer la vue" aria-label="Mini-carte des territoires" onClick={e => {
       const r = e.currentTarget.getBoundingClientRect();
       const x = Math.floor((e.clientX - r.left) * g.w / r.width);

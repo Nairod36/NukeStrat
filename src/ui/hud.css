@@ -8,21 +8,6 @@
   pointer-events: none;
   user-select: none;
 }
-.act .ico {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-}
-.act .ico .ico-img {
-  display: block;
-  width: 28px;
-  height: 28px;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
-}
-.act:disabled .ico .ico-img {
-  filter: grayscale(0.7);
-}
 .ico-emo {
   display: inline-flex;
   flex: none;

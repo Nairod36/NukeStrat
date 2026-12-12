@@ -1,5 +1,5 @@
 import { TPS } from '../../game/constants';
-import { HOLD_TICKS } from '../../game/strategy';
+import { HOLD_TICKS, RUSH_BONUS, RUSH_COST, RUSH_SECONDS, WOOD_CAP } from '../../game/strategy';
 import { CITY_RANKS } from '../../game/upgrades';
 import { useState } from 'react';
 import { useCtl, useUi } from './context';
@@ -7,15 +7,30 @@ import { useCtl, useUi } from './context';
 export function Strategy({ closeDrawer }: { closeDrawer: () => void }) {
   const ctl = useCtl();
   const s = useUi((u) => u.res.strategy);
-  const wood = useUi((u) => u.res.income.forests);
+  const [woods, setWoods] = useState(false);
   const [open, setOpen] = useState(false);
   if (!s.active) return null;
   const ready = s.cities.filter((c) => c.canUpgrade).length;
   return <div className="districts">
-    <div className="woods" title="Chaque groupe de 10 cases boisées saines accélère vos travaux de 2 %, jusqu’à 30 %.">
+    <button className="woods" aria-expanded={woods} title="Gérer les forêts et l’exploitation du bois" onClick={() => setWoods(!woods)}>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M6 1 2 7h2l-3 5h4v3h2v-3h4L8 7h2zM11 3l-1 2 2 4h-1l2 3h3l-3-5h1z"/></svg>
-      <span>{s.forests} forêts</span><b>+{wood}/s</b><span>Travaux +{s.bonus} %</span>
-    </div>
+      <span>{s.forests} forêts</span><b>{s.wood} bois</b>
+      <span>{s.rush ? s.rush + ' s' : s.harvest ? '+' + s.harvest + '/s' : '+' + s.bonus + ' %'} {woods ? '▾' : '▸'}</span>
+    </button>
+    {woods && <div className="timber">
+      <b>Bois {s.wood}/{WOOD_CAP} · Travaux +{s.bonus} %</b>
+      <span>{!s.forests ? 'Aucune forêt productive.' : s.wood >= WOOD_CAP ? 'Stock plein. Coupe en pause.' :
+        'La coupe réduit de moitié les crédits des forêts.'}</span>
+      <button aria-pressed={s.logging} onClick={() => ctl.order({ kind: 'logging', enabled: !s.logging })}>
+        {s.logging ? 'Arrêter la coupe' : 'Exploiter le bois'}
+      </button>
+      <span>+{RUSH_BONUS} % de vitesse sur tous les chantiers pendant {RUSH_SECONDS} s.</span>
+      <button disabled={!!s.rush || s.wood < RUSH_COST || !s.hasWorks}
+        onClick={() => ctl.order({ kind: 'rush' }, 'Chantiers accélérés')}>
+        {s.rush ? 'Accélération · ' + s.rush + ' s' : 'Accélérer · ' + RUSH_COST + ' bois'}
+      </button>
+      {!s.hasWorks && !s.rush && <small>Lancez un chantier pour l’accélérer.</small>}
+    </div>}
     <button className="city-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
       <span>{open ? '▾' : '▸'} Villes · {s.cities.length}</span>
       <b>{ready ? '↑ ' + ready + ' dispo.' : 'Gérer'}</b>

@@ -3,7 +3,6 @@ import { ALLIANCE_SECONDS, TRAITOR_SECONDS } from '../../game/constants';
 import { miscIconUrl } from '../../render/icons';
 import { Ico } from '../icons';
 import type { BoardRow, DiploCard } from '../state';
-import { MiniMap } from './MiniMap';
 import { useCtl, useUi } from './context';
 
 const Badges = memo(function Badges({ row }: { row: BoardRow }) {
@@ -27,37 +26,37 @@ const Badges = memo(function Badges({ row }: { row: BoardRow }) {
   );
 });
 
-const Line = memo(function Line({ row }: { row: BoardRow }) {
-  return (
-    <tr className={(row.me ? 'me ' : '') + (row.dead ? 'dead' : '')}>
-      <td>{row.rank}</td>
-      <td>
-        <div className="lb-cell">
-          <span className="swatch" style={{ background: row.color }} />
-          <span className="lb-name">{row.name}</span>
-          <Badges row={row} />
-        </div>
-      </td>
-      <td>{row.pct}%</td>
-      <td>{row.troops}</td>
-    </tr>
-  );
+type DrawerProps = { closeDrawer: () => void };
+
+const Line = memo(function Line({ row, closeDrawer }: DrawerProps & { row: BoardRow }) {
+  const ctl = useCtl();
+  return <button type="button" className={'lb-row' + (row.me ? ' me' : '') + (row.dead ? ' dead' : '')}
+    disabled={row.dead || !row.placed}
+    title={row.dead ? 'Nation éliminée' : !row.placed ? 'En attente du placement' : 'Centrer sur ' + row.name}
+    onClick={() => { ctl.focusNation(row.id); closeDrawer(); }}>
+    <span>{row.rank}</span>
+    <span className="lb-cell">
+      <span className="swatch" style={{ background: row.color }} />
+      <span className="lb-name">{row.name}</span>
+      <Badges row={row} />
+    </span>
+    <span>{row.pct}%</span><span>{row.troops}</span>
+  </button>;
 });
 
-const Leaderboard = memo(function Leaderboard() {
+const Leaderboard = memo(function Leaderboard({ closeDrawer }: DrawerProps) {
   const board = useUi((s) => s.board);
-  return (
-    <div id="leaderboard" className="panel">
-      <div className="panel-title">Classement</div>
-      <table>
-        <tbody>
-          {board.map((r) => (
-            <Line key={r.id} row={r} />
-          ))}
-        </tbody>
-      </table>
+  const me = board.find(r => r.me);
+  const ctl = useCtl();
+  return <div id="leaderboard" className="panel">
+    <div className="panel-title">Classement
+      <button type="button" disabled={!me?.placed || me.dead} title="Recentrer sur ma nation (Espace)"
+        onClick={() => { ctl.focusHome(); closeDrawer(); }}>Moi · #{me?.rank}</button>
     </div>
-  );
+    <div className="lb-list">
+      {board.map(r => <Line key={r.id} row={r} closeDrawer={closeDrawer} />)}
+    </div>
+  </div>;
 });
 
 /** Rupture en deux temps : un clic arme le bouton, le second confirme. */
@@ -146,12 +145,11 @@ const Diplomacy = memo(function Diplomacy() {
   );
 });
 
-export const RightColumn = memo(function RightColumn() {
+export const RightColumn = memo(function RightColumn({ closeDrawer }: DrawerProps) {
   return (
     <div id="rightcol">
-      <Leaderboard />
+      <Leaderboard closeDrawer={closeDrawer} />
       <Diplomacy />
-      <MiniMap />
     </div>
   );
 });

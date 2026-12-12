@@ -13,7 +13,7 @@ export enum Terrain {
 
 export const TERRAIN_NAMES = ['Océan', 'Eaux côtières', 'Plaine', 'Forêt', 'Collines', 'Montagnes', 'Désert'];
 /** Coût de conquête relatif par type de terrain. */
-export const TERRAIN_COST = [Infinity, Infinity, 1, 1.4, 1.8, 2.6, 1.2];
+export const TERRAIN_COST = [Infinity, Infinity, 1, 1.4, 1.8, 4.5, 1.2];
 
 export enum Res {
   None = 0,

@@ -1,6 +1,7 @@
 import { ALLIANCE_REQUEST_SECONDS, BATTERY_RANGE, BUILDINGS, MARKET, MAX_ALLIES, MAX_BOATS, NUKES, TPS } from './constants';
 import type { BuildingType, Difficulty, NukeType } from './constants';
 import type { Game } from './game';
+import { RUSH_COST } from './strategy';
 import type { Player } from './player';
 
 interface DiffParams {
@@ -73,6 +74,8 @@ export function botThink(g: Game, p: Player): void {
     const candidate = g.structuresOf(p.id).find((s) => g.canUpgrade(p.id, s.id).ok);
     if (candidate && g.rng.next() < 0.35) g.upgrade(p.id, candidate.id);
     else tryBuild(g, p);
+    if (!p.logging && p.forests >= 25 && g.builtCount(p.id, 'city') >= 2) g.setLogging(p.id, true);
+    if (p.wood >= RUSH_COST && p.rushUntil <= g.tick && g.hasWorks(p.id)) g.rushWorks(p.id);
   }
 
   // ── Marché mondial ──

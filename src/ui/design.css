@@ -39,8 +39,6 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 #res .bar > div { background: var(--accent-2) }
 .reserve { margin-top: 10px; color: var(--accent); display: grid; gap: 5px }
 #leaderboard { padding: 14px; font-size: 13px }
-#leaderboard tr.me { background: #6affdb12 }
-#leaderboard tr.me td { color: var(--accent-2) }
 .objectives { gap: 6px; position: relative; padding: 5px 12px; font-size: 13px; overflow: hidden }
 .objectives span { margin-left: 6px }
 .objectives button { padding: 3px 7px; font-weight: bold }
@@ -51,7 +49,6 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 #log .msg { flex: none }
 #actions .act { border: 1px solid #92bdd221; border-radius: 4px }
 #actions .act.sel { border-color: var(--accent) }
-#actions .act:disabled { opacity: .53 }
 #ctxmenu { max-height: 90vh; overflow-y: auto }
 .live { padding: 0 9px }
 @media (max-width: 960px) {
@@ -59,11 +56,15 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
   .objectives { flex-wrap: wrap; justify-content: center }
 }
 .mobile-tabs { display: none }
-@media (max-width: 820px) {
+@media (max-width: 1099px), (max-height: 550px) {
   #hud .mobile-tabs { display: flex; position: fixed; top: 6px; left: 6px; right: 6px; justify-content: space-between; pointer-events: none; z-index: 18 }
   .mobile-tabs button { background: var(--panel); font-size: 12px; pointer-events: auto }
   #hud:not([data-drawer=left]) #res, #hud:not([data-drawer=right]) #rightcol { display: none }
   #hud #res, #hud #rightcol { top: 43px; z-index: 19; overflow-y: auto; max-height: calc(100dvh - 180px); width: min(255px, 85vw) }
+  #res .income-pop { position: static; width: 100% }
+  #topcenter { top: 6px; max-width: calc(100vw - 224px); gap: 4px }
+}
+@media (max-width: 820px) {
   #topcenter { top: 43px; width: auto; max-width: none; left: 6px; right: 6px; transform: none; gap: 4px }
   #topbar { display: none }
   .objectives, #spawnbox, #modebox { font-size: 11px; padding: 5px 8px; gap: 2px }
@@ -142,7 +143,7 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 .city-place { flex-direction: column; align-items: start; padding: 3px 0; background: transparent; border: 0; text-align: left; font-size: 12px }
 .city-list > button { padding: 5px 0; font-size: 12px }
 .city-row > span { font-size: 11px; color: var(--accent) }
-#hud:has(.city-list) #log { display: none }
+#hud:has(.city-list, .timber) #log { display: none }
 .tiers { flex-wrap: wrap; gap: 4px }
 .tiers button { min-width: 32px; padding: 5px 8px }
 
@@ -164,15 +165,11 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 #actions .act { background: #79b7d00b; border-color: #b7dff112 }
 #actions .act:not(:disabled):hover { background: #7ec5e520; border-color: #7ec5e575 }
 #actions .act.sel { background: #ffa3461c; border-color: var(--accent); color: #fff1d2 }
-#actions .act:disabled { opacity: .46 }
 #actions .act .cost { font-variant-numeric: tabular-nums; font-size: 10px }
 @media (min-width: 1221px) {
   #bottombar .tools:has(.salvo) { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center }
   #bottombar .tools:has(.salvo) .ratio { grid-column: 1/-1 }
   #bottombar .tools:has(.salvo) .fleet-btn { order: 1 }
-}
-@media (max-width: 1060px) {
-  #bottombar .fleet-btn { order: 2; align-self: center }
 }
 @media (max-width: 820px) {
   #bottombar .tools { gap: 6px; flex-direction: row; justify-content: center }
@@ -233,13 +230,50 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 
 .confirm-aim { display: flex; justify-content: center; gap: 8px; padding-top: 5px }
 .confirm-aim button { min-height: 34px }
-.mini-map { align-self: flex-end; width: min(224px, 100%); background: #061827ea; padding: 5px; border-radius: 9px }
+.mini-map { position: fixed; right: 51px; bottom: calc(var(--bar-h) + 20px); z-index: 8; width: 205px; background: #061827ea; padding: 5px; border-radius: 9px }
 .mini-map canvas { display: block; width: 100%; border-radius: 6px; cursor: crosshair }
 .mini-map .mini-head { display: flex; align-items: center; justify-content: space-between; padding: 1px 3px 4px; font-size: 11px; color: var(--muted) }
 .mini-head button { font-size: 11px; padding: 3px 6px; color: var(--accent-2) }
-@media (min-width: 1100px) and (max-height: 820px) {
-  #rightcol .mini-map { margin-right: 40px; width: 187px }
+@media (min-width: 1100px) and (min-height: 551px) {
+  #hud #rightcol { max-height: calc(100dvh - var(--bar-h) - 234px); overflow-y: auto }
 }
-@media (min-width: 1100px) {
-  #rightcol:has(#diplo) .mini-map { display: none }
+@media (max-width: 1099px), (max-height: 680px) {
+  .mini-map { width: 120px }
+  #hud ~ #toast { bottom: calc(var(--bar-h) + 130px) }
+  .mini-head span { display: none }
+  .mini-head button { width: 100% }
 }
+@media (max-height: 550px) {
+  #topbar { display: none }
+  #hud #rightcol, #hud #res { max-height: calc(100dvh - var(--bar-h) - 60px) }
+  #hud #leaderboard { min-height: 110px }
+  #hud .mini-head button { white-space: nowrap; padding-inline: 1px; font-size: 10px }
+  #hud #log { display: none }
+}
+@media (max-height: 550px) and (min-width: 570px) {
+  #topcenter { top: 6px; max-width: calc(100vw - 210px); margin-inline: auto }
+}
+@media (max-height: 480px) {
+  .mini-map { width: 102px; padding: 2px }
+  #zoombox { display: grid; grid-template-columns: repeat(2, 32px); right: 6px }
+  #hud .mini-map { right: 82px }
+  #hud ~ #toast { bottom: calc(var(--bar-h) + 12px) }
+}
+.woods { width: 100%; padding: 5px 6px }
+.timber { display: grid; gap: 5px; font-size: 12px; color: var(--muted); padding: 8px 0 }
+.timber b, .timber button[aria-pressed=true] { color: #97e5b6 }
+.timber button { padding: 6px; font-size: 12px }
+#hud:has(.timber, .city-list) #res { max-height: calc(100dvh - var(--bar-h) - 60px); overflow-y: auto; scrollbar-width: thin }
+
+.building-art {
+  display: inline-block; flex: none; width: 40px; aspect-ratio: 1;
+  background: url('./art/structures.webp') no-repeat;
+  filter: drop-shadow(0 2px 2px #0007);
+}
+#actions .act .ico { height: 36px }
+#actions .act .building-art { width: 35px }
+#actions .act:disabled { opacity: .63 }
+#actions .act:disabled .ico { filter: saturate(.58) }
+#actions .act .cost { display: flex; align-items: center; gap: 2px; color: #d3dee0 }
+#actions .act .cost svg { width: 10px; height: 10px }
+#actions .act .cost svg:not(:first-child) { margin-left: 2px }

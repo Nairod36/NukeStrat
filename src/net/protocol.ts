@@ -14,6 +14,8 @@ export type Command =
   | { kind: 'trade'; res: MarketRes; qty: number }
   | { kind: 'request' | 'break'; other: number }
   | { kind: 'respond'; other: number; accept: boolean }
+  | { kind: 'logging'; enabled: boolean }
+  | { kind: 'rush' }
   | { kind: 'recover'; choice: Reserve };
 
 export type Order = { pid: number; cmd: Command };
@@ -47,6 +49,8 @@ export function validCommand(data: unknown, g: Game): data is Command {
     case 'trade': return MARKET_RES.includes(c.res) && Number.isInteger(c.qty) && Math.abs(c.qty) <= MARKET_MAX_QTY;
     case 'request': case 'break': return 'other' in c;
     case 'respond': return 'other' in c && typeof c.accept === 'boolean';
+    case 'logging': return typeof c.enabled === 'boolean';
+    case 'rush': return true;
     case 'recover': return c.choice === 'funds' || c.choice === 'people';
     default: return false;
   }
@@ -68,6 +72,8 @@ export function execute(g: Game, pid: number, c: Command): Result & { credits?: 
     case 'request': return g.requestAlliance(pid, c.other);
     case 'respond': return g.respondAlliance(pid, c.other, c.accept);
     case 'break': return g.breakAlliance(pid, c.other);
+    case 'logging': return g.setLogging(pid, c.enabled);
+    case 'rush': return g.rushWorks(pid);
     case 'recover': return g.recover(pid, c.choice);
   }
 }
@@ -93,6 +99,7 @@ export function fingerprint(g: Game): number {
   for (const p of g.players) if (p) {
     for (const n of [p.troops, p.maxTroops, p.credits, p.metal, p.uranium, p.forests]) mix(Math.round(n * 100));
     mix(Number(p.reserveUsed));
+    mix(Number(p.logging)); mix(p.wood); mix(p.rushUntil);
   }
   for (const s of g.structures) {
     if (s.type === 'amd') mix(s.cooldown);
