@@ -94,6 +94,11 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 .locate { flex: 1; min-width: 0; gap: 6px; background: none; padding: 4px 2px; color: inherit; border-color: transparent }
 .locate span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .locate b { margin-left: auto }
+.counter { color: #ffb8ae; background: #fe73691c; border-color: #ff948b66; font-weight: 600; padding: 4px 7px; touch-action: manipulation }
+.marker .counter { pointer-events: auto; display: flex; align-items: center; justify-content: space-between; width: 106px; height: 34px; border: 0; padding: 0 5px 0 0 }
+.marker .counter span { width: 52px; height: 100%; gap: 2px; font-size: 11px; font-variant-numeric: tabular-nums; border-right: 1px solid #ff948b66; background: #0002 }
+.counter:active:not(:disabled) { transform: none }
+.counter:hover:not(:disabled), .counter:focus-visible { background: #ff948b; color: #230807 }
 .retreat { color: var(--accent); font-weight: 600; padding: 4px 7px; background: #ffba6212; border-color: #ffba6240 }
 .retreat:hover:not(:disabled), .retreat:focus-visible { background: var(--accent); color: var(--bg) }
 .operation-markers { position: fixed; inset: 0; pointer-events: none; z-index: 2; overflow: hidden }
@@ -110,4 +115,5 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 @media (pointer: coarse) {
   .operation button { min-height: 36px }
   .marker .retreat { width: 40px; height: 40px }
+  .marker .counter { height: 40px }
 }

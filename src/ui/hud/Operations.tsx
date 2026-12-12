@@ -22,9 +22,19 @@ function description(op: Operation) {
   return (op.kind === 'expand' ? op.name : titles[op.kind] + ' · ' + op.name) + ' · ' + op.troops + ' troupes';
 }
 
+function Counter({ op, compact = false }: { op: Operation; compact?: boolean }) {
+  const ctl = useCtl();
+  const ratio = useUi((s) => s.ratio);
+  const label = `Contrer ${op.name} · ${op.troops} troupes ennemies · jusqu’à ${Math.round(ratio * 100)} % des troupes disponibles`;
+  return <button type="button" className="counter" aria-label={label} title={label}
+    onClick={() => ctl.order({ kind: 'counter', id: op.id, ratio }, 'Contre-attaque engagée')}>
+    {compact && <span><SymbolIcon kind="incoming" />{op.troops}</span>}
+    Contrer
+  </button>;
+}
+
 function Retreat({ op, compact = false }: { op: Operation; compact?: boolean }) {
   const ctl = useCtl();
-  if (op.kind === 'incoming') return null;
   const label = 'Retraite · ' + description(op);
   return <button type="button" className="retreat" aria-label={label} title={label} onClick={() => ctl.retreat(op.id)}>
     {compact ? '↶' : 'Retraite'}
@@ -41,7 +51,7 @@ export function Operations({ closeDrawer }: { closeDrawer: () => void }) {
         <button className="locate" title={'Centrer · ' + description(op)} onClick={() => { ctl.renderer.focus(op.tile, 9); closeDrawer(); }}>
           <SymbolIcon kind={op.kind} /><span>{op.name}</span><b>{op.troops}</b>
         </button>
-        <Retreat op={op} />
+        {op.kind === 'incoming' ? <Counter op={op} /> : <Retreat op={op} />}
       </div>
     ))}
   </div>;
@@ -88,8 +98,10 @@ export function OperationMarkers() {
   return <div ref={layer} className="operation-markers">
     {ops.map((op) => (
       <div key={op.id} className={'marker ' + op.kind}>
-        <span><SymbolIcon kind={op.kind} /> {op.troops}</span>
-        <Retreat op={op} compact />
+        {op.kind === 'incoming' ? <Counter op={op} compact /> : <>
+          <span><SymbolIcon kind={op.kind} /> {op.troops}</span>
+          <Retreat op={op} compact />
+        </>}
       </div>
     ))}
   </div>;

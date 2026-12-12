@@ -7,6 +7,7 @@ import type { Policy, Reserve } from '../game/strategy';
 export type Command =
   | { kind: 'spawn'; tile: number }
   | { kind: 'attack' | 'boat'; tile: number; ratio: number }
+  | { kind: 'counter'; id: number; ratio: number }
   | { kind: 'build'; tile: number; type: BuildingType }
   | { kind: 'launch'; tile: number; type: NukeType }
   | { kind: 'upgrade' | 'retreat'; id: number }
@@ -37,7 +38,9 @@ export function validCommand(data: unknown, g: Game): data is Command {
   if ('other' in c && (!Number.isInteger(c.other) || !g.player(c.other))) return false;
   switch (c.kind) {
     case 'spawn': return 'tile' in c;
-    case 'attack': case 'boat': return 'tile' in c && Number.isFinite(c.ratio) && c.ratio >= 0.05 && c.ratio <= 1;
+    case 'attack': case 'boat': case 'counter':
+      return (c.kind === 'counter' ? Number.isSafeInteger(c.id) && c.id > 0 : 'tile' in c)
+        && Number.isFinite(c.ratio) && c.ratio >= 0.05 && c.ratio <= 1;
     case 'build': return 'tile' in c && BUILDING_TYPES.includes(c.type);
     case 'launch': return 'tile' in c && NUKE_TYPES.includes(c.type);
     case 'upgrade': case 'retreat': return Number.isSafeInteger(c.id) && c.id > 0;
@@ -60,6 +63,7 @@ export function execute(g: Game, pid: number, c: Command): Result & { credits?: 
     case 'launch': return g.launchNuke(pid, c.type, c.tile);
     case 'upgrade': return g.upgrade(pid, c.id);
     case 'retreat': return g.retreat(pid, c.id);
+    case 'counter': return g.counter(pid, c.id, c.ratio);
     case 'trade': return g.marketTrade(pid, c.res, c.qty);
     case 'request': return g.requestAlliance(pid, c.other);
     case 'respond': return g.respondAlliance(pid, c.other, c.accept);

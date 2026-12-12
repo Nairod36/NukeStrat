@@ -32,7 +32,7 @@ export interface ResSlice {
     id: number; kind: 'attack' | 'expand' | 'boat' | 'incoming';
     name: string; troops: string;
     tile: number; // Position actuelle pour le recentrage.
-    markerTile: number; // Point fixe de la commande de retraite.
+    markerTile: number; // Point fixe de la commande de retraite ou de contre-attaque.
   }[];
 }
 
