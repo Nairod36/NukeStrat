@@ -39,6 +39,7 @@ class Sound {
   private bar = 0;
   private tension = false;
   private paused = false;
+  private watchingTrailer = false;
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -57,10 +58,16 @@ class Sound {
     const m = this.mix;
     if (!m) return;
     for (const k of Object.keys(levels) as Channel[]) {
-      const silent = k === 'master' && (this.settings.muted || document.hidden);
+      const silent = (k === 'master' && (this.settings.muted || document.hidden))
+        || (k === 'music' && this.watchingTrailer);
       const volume = this.settings[k] / 100 * (k === 'music' && this.paused ? 0.18 : 1);
       m[k].gain.setTargetAtTime(silent ? 0 : volume, m.c.currentTime, 0.025);
     }
+  }
+
+  setTrailerActive(active: boolean) {
+    this.watchingTrailer = active;
+    this.sync();
   }
 
   scene(paused: boolean, tension: boolean) {

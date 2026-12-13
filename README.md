@@ -4,6 +4,14 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.6
+
+[Voir la bande-annonce de NukeStrat](src/ui/art/gameplay.mp4) · 27 secondes · 1080p
+
+- Cette partie mise en scène dans le moteur du jeu suit la conquête d’une île, la construction des villes et des ports, puis la frappe d’une bombe H. La caméra rejoint la flotte avant de revenir sur l’île.
+- Sur l’accueil, la vidéo tourne en boucle sans son. **Bande-annonce** lance le film depuis le début avec sa bande-son et les commandes de lecture. **V** coupe ou rétablit le son.
+- La réduction des animations et le mode économie de données désactivent la lecture automatique du fond.
+
 ## Version 0.4.5
 
 [Voir le butin après une conquête sur Continents](docs/butin-045.jpg)
@@ -22,9 +30,9 @@ Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.
 
 ## Version 0.4.3
 
-[Voir l’extrait de jeu](src/ui/art/gameplay.mp4) · [Voir le bilan d’une partie sur Archipel](docs/bilan-043.jpg)
+[Voir le bilan d’une partie sur Archipel](docs/bilan-043.jpg)
 
-- **Voir la partie** ouvre la capture d’une partie solo avec son interface complète. Le fond du menu montre le même extrait recadré et peut être mis en pause.
+- Le menu a reçu un lecteur vidéo agrandi et un bouton de pause pour l’arrière-plan.
 - **Classique** garde les relais actifs dès le départ. **Campagne longue** diffère leur décompte jusqu’à la douzième minute de jeu, en solo et en salon. Les deux formats permettent de gagner à tout moment par élimination.
 - La progression terrestre ralentit de 12 %. À partir de la deuxième minute, un orage traverse la carte pendant une minute, toutes les deux minutes et demie. Quand la tête d’un front passe sous la pluie, ce front avance encore 20 % moins vite. La mini-carte indique la zone touchée.
 - Le bilan animé permet de parcourir l’évolution des territoires, des relais et de vos effectifs. Les instantanés sont conservés en mémoire pour la partie en cours. Leur espacement augmente sur les parties longues.
