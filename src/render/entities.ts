@@ -143,6 +143,8 @@ interface MState {
   z: number;
   seen: number;
   dead: number;
+  path?: ReturnType<typeof flightCurve>;
+  fraction?: number;
   trailAcc: number;
   px: number;
   py: number;
@@ -256,11 +258,13 @@ export class EntityLayer implements EntityLayerApi {
   // ───────────────────────── API ─────────────────────────
 
   addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType, missile?: number): void {
+    const st = missile === undefined ? undefined : this.missiles.get(missile);
     if (kind === 'explosion') {
+      // Même à faible fréquence d’images, le ruban se termine au point d’impact.
+      if (st) st.fraction = 1;
       this.fx.explosion(x, y, r, nuke);
       return;
     }
-    const st = missile === undefined ? undefined : this.missiles.get(missile);
     this.fx.intercept(st ? st.x - 0.5 : x, st ? st.z - 0.5 : y,
       st?.y ?? Math.max(0, this.ctx.heightAt(x + 0.5, y + 0.5)) + 6);
   }
@@ -844,7 +848,7 @@ export class EntityLayer implements EntityLayerApi {
     const mark = this.mark;
     for (const t of ['tactical', 'strategic', 'response'] as const) for (const b of this.missB[t]) b.begin();
 
-    this.trails.begin(game.missiles.length * 2);
+    this.trails.begin(game.missiles.length * 2 + this.missiles.size);
     this.launchFlashes.clear();
     for (const m of game.missiles) {
       const def = NUKES[m.type];
@@ -886,9 +890,10 @@ export class EntityLayer implements EntityLayerApi {
       for (let i = 0; i < bs.length; i++) bs[i].push(_m, mdef.parts[i].team ? col : undefined);
 
       // Courbe de lumière stable pendant la pause, fumée plus diffuse en arrière.
-      const duration = Math.min(f, (heavy ? 78 : 64) / Math.max(1, m.dist));
+      st.path = path;
+      st.fraction = f;
       const width = clamp((heavy ? 3.4 : 2.6) / ctx.zoom, heavy ? 0.22 : 0.15, 1.5);
-      this.trails.add(ctx.camera, width, paint[m.type], (t, out) => path(f - duration * (1 - t), out));
+      this.trails.add(ctx.camera, width, paint[m.type], (t, out) => path(f * t, out), m.id, 1, f);
       // Un éclat bref à mesure que le marqueur rejoint la cible.
       if (f > 0.72) {
         const flash = THREE.MathUtils.smoothstep(f, 0.72, 1);
@@ -953,14 +958,20 @@ export class EntityLayer implements EntityLayerApi {
       } else st.trailAcc = 0;
       st.px = tx; st.py = ty; st.pz = tz;
     }
-    this.trails.end();
     // Disparus : conservés un instant (pour situer une interception).
     const now = this.ctx.time;
     for (const [id, st] of this.missiles) {
       if (st.seen === mark) continue;
       if (st.dead < 0) st.dead = now;
-      else if (now - st.dead > 1.5 || now < st.dead) this.missiles.delete(id);
+      const age = now - st.dead;
+      if (age > 1.5 || age < 0) { this.missiles.delete(id); continue; }
+      const path = st.path, f = st.fraction;
+      if (path && f) {
+        const width = clamp((st.type === 'strategic' ? 3.4 : 2.6) / ctx.zoom, .15, 1.5);
+        this.trails.add(ctx.camera, width, paint[st.type], (t, out) => path(f * t, out), id, 1 - age / 1.5, f);
+      }
     }
+    this.trails.end();
     for (const t of ['tactical', 'strategic', 'response'] as const) for (const b of this.missB[t]) b.end();
   }
 

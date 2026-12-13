@@ -3,7 +3,7 @@ import { CRUISER, updateNavy, type Cruiser } from './navy';
 import { Enclaves } from './enclaves';
 import { cityCapacity, cityIncome, maxLevel, upgradeCost } from './upgrades';
 import {
-  ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, SAM_FLIGHT, samRadius, samReload, BASTION_RADIUS, BATTERY_COAST_DIST,
+  ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, SAM_FLIGHT, samRadius, samReload, samHeight, arcHeight, BASTION_RADIUS, BATTERY_COAST_DIST,
   BOAT_MIN_TROOPS, BOAT_SPEED, BOT_NAMES, BUILDINGS, CARGO_ALLY_MUL, CARGO_BASE, CARGO_DEST_SHARE,
   CARGO_HP, CARGO_MAX_DIST, CARGO_OWN_MUL, CARGO_PER_TILE, CARGO_SPEED, ELIMINATION_LOOT, LANDING_COST_MUL, MARKET,
   MARKET_FEE, MARKET_FEE_PORT, MARKET_HISTORY, MARKET_MAX_QTY, MARKET_RES, MAX_ALLIES, MAX_BOATS, NUKES, OIL_RADIUS, OIL_YIELD,
@@ -44,8 +44,14 @@ export interface Structure {
 }
 
 /** Progression terrestre en cases par tick. La réserve fractionnaire est conservée par front. */
-export function landAdvance(troops: number, neutral: boolean): number {
-  return 0.88 * Math.min(60, 1 + Math.sqrt(troops) / (neutral ? 5 : 14));
+export function landAdvance(committed: number, defenders: number | null): number {
+  if (committed <= 0) return 0;
+  // Seuls les soldats présents sur ce front et les réserves ennemies comptent.
+  // Une terre neutre est distincte d'un territoire sans garnison.
+  const strength = Math.sqrt(committed);
+  if (defenders === null) return .4 + 16 * strength / (130 + strength);
+  const share = committed / (committed + Math.max(0, defenders));
+  return (.42 + 6.6 * strength / (140 + strength)) * (.15 + 1.35 * share);
 }
 
 export interface Attack {
@@ -134,7 +140,7 @@ export interface AllianceRequest {
 
 export type GameEvent =
   | { kind: 'log'; text: string; color?: string; to?: number; important?: boolean }
-  | { kind: 'explosion'; x: number; y: number; r: number; nuke: NukeType }
+  | { kind: 'explosion'; x: number; y: number; r: number; nuke: NukeType; missile: number }
   | { kind: 'intercept'; x: number; y: number; missile: number }
   | { kind: 'launch'; owner: number; target: number; nuke: NukeType }
   | { kind: 'response'; owner: number; target: number }
@@ -722,8 +728,12 @@ export class Game {
     return stormAt(this.opts.seed, this.tick, this.w, this.h);
   }
 
+  frontSpeed(a: Attack): number {
+    const pace = inStorm(this.storm, a.front ?? a.origin, this.w) ? 1 - RAIN_PENALTY / 100 : 1;
+    return landAdvance(a.troops, a.target ? this.players[a.target]!.troops : null) * pace;
+  }
+
   private processAttacks(): void {
-    const storm = this.storm;
     const done: Attack[] = [];
     for (const a of this.attacks) {
       const att = this.players[a.attacker];
@@ -737,8 +747,7 @@ export class Game {
         done.push(a);
         continue;
       }
-      const pace = inStorm(storm, a.front ?? a.origin, this.w) ? 1 - RAIN_PENALTY / 100 : 1;
-      a.acc += landAdvance(a.troops, a.target === 0) * pace;
+      a.acc += this.frontSpeed(a);
       let finished = false;
       while (a.acc >= 1 && a.troops > 0) {
         const next = a.heap.pop();
@@ -1034,6 +1043,7 @@ export class Game {
           if (!s.alive || s.type !== 'amd' || s.progress < 1 || s.cooldown > 0) continue;
           if (s.owner === m.owner || this.areAllied(s.owner, m.owner)) continue;
           if ((s.x - x) ** 2 + (s.y - y) ** 2 > samRadius(s.level) ** 2) continue;
+          if (arcHeight(m.dist, m.arc, f) > samHeight(s.level)) continue;
           s.cooldown = samReload(s.level);
           const remaining = Math.ceil((m.dist - m.traveled) * TPS / def.speed);
           m.response = { owner: s.owner, x: s.x, y: s.y, start: this.tick, end: this.tick + Math.max(0, Math.min(remaining, SAM_FLIGHT)) };
@@ -1218,7 +1228,7 @@ export class Game {
     for (const [o, lost] of hit) if (lost > 0 && this.areAllied(m.owner, o)) this.breakAlliance(m.owner, o);
 
     this.winter += def.winter;
-    this.events.push({ kind: 'explosion', x: cx, y: cy, r: R, nuke: m.type });
+    this.events.push({ kind: 'explosion', x: cx, y: cy, r: R, nuke: m.type, missile: m.id });
     const victim = this.players[[...hit.keys()].sort((a, b) => hit.get(b)! - hit.get(a)!)[0] ?? 0];
     const mp = this.players[m.owner];
     if (victim && victim.id !== m.owner) {

@@ -18,5 +18,6 @@ export function App({ initial }: { initial: Launch | null }) {
   useEffect(() => sound.mount(), []);
   const [launch, setLaunch] = useState<Launch | null>(initial);
   const start = useCallback((opts: GameOptions, session?: Session) => setLaunch({ opts, dev: {}, session }), []);
-  return launch ? <GameView {...launch} /> : <Menu onStart={start} />;
+  return launch ? <GameView {...launch} /> : <Menu onStart={start}
+    onTutorial={opts => setLaunch({ opts, dev: { tutorial: true } })} />;
 }

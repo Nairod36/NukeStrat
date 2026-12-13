@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/game';
-import { NUKES, Terrain, TPS, samRadius, samReload, SAM_FLIGHT } from '../src/game/constants';
+import { NUKES, Terrain, TPS, samHeight, arcHeight, samRadius, samReload, SAM_FLIGHT } from '../src/game/constants';
 import { forestBonus } from '../src/game/strategy';
 import { buildRes } from '../src/ui/snapshot';
 import { execute, fingerprint, validCommand } from '../src/net/protocol';
@@ -118,12 +118,12 @@ test('plusieurs villes se développent en parallèle depuis le tableau des ville
   }
   assert.equal(g.structures.length, 2);
   advance(g, 9 * TPS);
-  const cities = buildRes(g).strategy.cities;
+  const cities = buildRes(g).strategy.sites;
   for (const c of cities) {
     assert.ok(c.canUpgrade);
     assert.ok(execute(g, 1, { kind: 'upgrade', id: c.id }).ok);
   }
-  assert.ok(buildRes(g).strategy.cities.every((c) => c.progress === 0 && !c.canUpgrade));
+  assert.ok(buildRes(g).strategy.sites.every((c) => c.progress === 0 && !c.canUpgrade));
   advance(g, 7 * TPS);
   assert.deepEqual(g.structures.map((s) => s.level), [2, 2]);
   assert.equal(g.human.incomeCities, 36);
@@ -170,4 +170,24 @@ test('changement de cap, conservation des troupes et rappel sur une route mariti
     assert.equal(g.owner[t], 0);
   }
   assert.equal(fingerprint(games[0]), fingerprint(games[1]));
+});
+
+test('le plafond de jeu dépend du niveau et de la hauteur actuelle sur la courbe', () => {
+  assert.deepEqual([1, 2, 3].map(samHeight), [18, 25, 32]);
+  assert.equal(arcHeight(100, 'standard', .5), 25);
+  for (const [level, arc, inside] of [[1, 'haute', false], [1, 'basse', true], [3, 'haute', true]] as const) {
+    const g = setup();
+    const site = station(g);
+    site.level = level;
+    wave(g, 1);
+    const m = g.missiles[0];
+    m.arc = arc;
+    const sign = Math.sign(m.sx - m.tx);
+    m.sx = site.x + sign * 27;
+    m.tx = site.x - sign * 27;
+    m.traveled = 27 - NUKES.tactical.speed / TPS;
+    g.update();
+    assert.equal(Boolean(m.response), inside);
+    assert.equal(site.cooldown > 0, inside);
+  }
 });

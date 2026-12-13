@@ -19,7 +19,7 @@ function SymbolIcon({ kind }: { kind: Operation['kind'] }) {
 const titles = { attack: 'Attaque', expand: 'Expansion', boat: 'Flotte', incoming: 'Attaque subie' };
 
 function description(op: Operation) {
-  return (op.kind === 'expand' ? op.name : titles[op.kind] + ' · ' + op.name) + ' · ' + op.troops + ' troupes';
+  return (op.kind === 'expand' ? op.name : titles[op.kind] + ' · ' + op.name) + ' · ' + op.troops + ' troupes' + (op.pace == null ? '' : ' · ' + op.pace.toLocaleString('fr-FR') + ' cases/s');
 }
 
 function Counter({ op, compact = false }: { op: Operation; compact?: boolean }) {
@@ -50,7 +50,7 @@ export function Operations({ closeDrawer }: { closeDrawer: () => void }) {
     {ops.map((op) => (
       <div className={'operation ' + op.kind} key={op.id}>
         <button className="locate" title={'Centrer · ' + description(op)} onClick={() => { ctl.renderer.focus(op.tile, 9); if (op.kind === 'boat' && !op.returning) ctl.selectFleet(op.id); closeDrawer(); }}>
-          <SymbolIcon kind={op.kind} /><span>{op.name}</span>{op.kind === 'boat' && !op.returning && <small>{op.eta}s</small>}<b>{op.troops}</b>
+          <SymbolIcon kind={op.kind} /><span>{op.name}{op.pace != null && <small className="pace">{op.pace.toLocaleString('fr-FR')} cases/s</small>}</span>{op.kind === 'boat' && !op.returning && <small>{op.eta}s</small>}<b>{op.troops}</b>
         </button>
         {op.kind === 'incoming' ? <Counter op={op} /> : <Retreat op={op} />}
       </div>

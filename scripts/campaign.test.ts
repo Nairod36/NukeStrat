@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Game } from '../src/game/game';
+import { Game, landAdvance } from '../src/game/game';
 import { TPS } from '../src/game/constants';
 import { CAMPAIGN_MINUTES, HOLD_TICKS } from '../src/game/strategy';
 import { inStorm, stormAt } from '../src/game/weather';
@@ -48,8 +48,8 @@ test('la tempête suit la même trajectoire pour tous et ne ralentit que les fro
     g.attacks[0].front = center;
     const before = g.human.id === 1 ? g.human.tiles : g.players[1]!.tiles;
     g.update();
-    assert.equal(g.players[1]!.tiles - before, 3);
-    assert.ok(Math.abs(g.attacks[0].acc - .52) < 1e-8);
+    assert.equal(g.players[1]!.tiles - before, 2);
+    assert.ok(Math.abs(g.attacks[0].acc - (landAdvance(400, null) * .8 % 1)) < 1e-8);
     assert.deepEqual(g.storm, storm);
   }
   assert.equal(fingerprint(a), fingerprint(b));

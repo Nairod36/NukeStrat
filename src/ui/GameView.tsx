@@ -8,6 +8,8 @@ import { CtxMenu, LogPanel, Toasts, Tooltip, ZoomBox } from './hud/Floating';
 import { MarketPanel } from './hud/MarketPanel';
 import { EndScreen } from './hud/EndScreen';
 import { HelpOverlay, PauseMenu } from './hud/Overlays';
+import { Tutorial } from './hud/Tutorial';
+import { SiteMarkers } from './hud/SiteMarkers';
 import { OperationMarkers } from './hud/Operations';
 import { ResourcePanel } from './hud/ResourcePanel';
 import { MiniMap } from './hud/MiniMap';
@@ -49,6 +51,7 @@ export function GameView({ opts, dev, session }: Launch) {
               <button onClick={() => setDrawer(drawer === 'left' ? '' : 'left')}>Nation</button>
               <button onClick={() => setDrawer(drawer === 'right' ? '' : 'right')}>Classement</button>
             </div>
+            <SiteMarkers />
             <OperationMarkers />
             <ResourcePanel closeDrawer={closeDrawer} />
             <div id="topcenter">
@@ -57,6 +60,7 @@ export function GameView({ opts, dev, session }: Launch) {
               <Incoming />
               <ModeBox />
               <SpawnBox />
+              {ctl.tutorial && <Tutorial/>}
             </div>
             <RightColumn closeDrawer={closeDrawer} />
             <MiniMap />

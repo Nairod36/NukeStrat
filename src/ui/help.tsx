@@ -28,6 +28,7 @@ function controls(): [ReactNode, string][] {
     [[...kbd('Molette'), ' ', ...kbd('+'), ' ', ...kbd('−')], 'Zoomer ou dézoomer, y compris par pincement à deux doigts'],
     [[...kbd(builds[0]!), ' – ', ...kbd(builds[builds.length - 1]!)], 'Choisir un bâtiment'],
     [kbd(...nukes), 'Choisir une bombe'],
+    [kbd('I'), 'Retrouver ses bâtiments et les améliorer depuis la carte ou la liste'],
     [kbd('U'), 'Améliorer le bâtiment survolé ou changer la parabole pendant la visée'],
     [[...kbd('↑'), ' ', ...kbd('↓')], 'Troupes envoyées ± 10 %'],
     [kbd('G'), 'Carte étendue, masquer ou afficher les panneaux latéraux'],
@@ -95,7 +96,7 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
         <h3>Développer sa nation</h3>
         <p>Les forêts saines et non bâties produisent des crédits. Toutes les dix cases forestières, vos chantiers accélèrent de 2 %, jusqu’à 30 %. Les cratères ne produisent rien.</p>
         <p>Dans <b>Nation → Forêts</b>, activez la coupe pour stocker jusqu’à {WOOD_CAP} bois. Elle réduit de moitié les crédits forestiers et s’arrête quand le stock est plein. Dépensez {RUSH_COST} bois pour accélérer tous vos chantiers de {RUSH_BONUS} % pendant {RUSH_SECONDS} s, y compris ceux que vous lancerez entre-temps. Aucun bâtiment n’exige de bois.</p>
-        <p>Ouvrez <b>Villes</b> pour gérer plusieurs chantiers à la fois. Chaque ville évolue jusqu’au niveau VI et gagne 6 crédits/s et 1 250 places par palier. Les autres bâtiments ont trois niveaux. La production continue pendant les travaux. La capture transfère le chantier.</p>
+        <p>Les fanions à votre couleur signalent vos bâtiments. Ouvrez <b>Mes bâtiments</b> avec {kbd('I')} pour les retrouver, filtrer les améliorations disponibles et lancer plusieurs chantiers. Cliquez sur la flèche dorée dans la liste ou sur la carte. Chaque ville évolue jusqu’au niveau VI et gagne 6 crédits/s et 1 250 places par palier. Les autres bâtiments ont trois niveaux. La production continue pendant les travaux. La capture transfère le chantier.</p>
         <p>Après avoir atteint 200 cases, perdre 35 % de votre territoire maximal débloque une réserve à usage unique. Choisissez des renforts ou de quoi reconstruire.</p>
         <p>Dans <b>Multijoueur</b>, rejoignez un salon public, saisissez un code ou créez votre propre salon. Dans la salle d’attente, cliquez sur le code pour le copier ou sur <b>Copier le lien</b> pour inviter directement vos amis. La partie continue dans les menus. Si vous quittez, une IA reprend votre nation.</p>
       </article>}
@@ -109,7 +110,7 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
         </p>
         <p>
           Choisissez votre point de départ, puis <b>cliquez</b> sur une terre neutre ou un voisin pour l’attaquer avec la part de troupes réglée en
-          bas. Seules les troupes disponibles défendent le territoire. Le total inclut aussi les troupes au front et en mer.
+          bas. La vitesse en cases par seconde dépend des soldats engagés sur ce front et des réserves adverses. Un renfort fait avancer le front plus vite. Seules les troupes disponibles défendent le territoire. Le total inclut aussi les troupes au front et en mer.
         </p>
         <p>
           Le compteur reste sur la cible ou la plage de débarquement et indique les survivants. Cliquez sur <b>↶</b> ou <b>Retraite</b> dans Votre nation pour les rappeler
@@ -243,9 +244,9 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
           Chaque <b>silo</b> dispose de {SILO_CAPACITY} tirs et en récupère un toutes les {SILO_COOLDOWN / TPS} s.
           Choisissez la taille de la <b>salve</b> avant de cliquer sur la cible. Le prix affiché couvre toute la salve.
           Survolez la carte pour voir la trajectoire depuis chaque silo. La touche <b>U</b> ou le bouton de visée changent la courbe
-          (standard, haute ou basse). Ce choix est visuel et conserve la durée de vol et les règles de la partie.
+          (standard, haute ou basse). La hauteur de jeu varie selon la courbe. La durée reste identique.
           Sur écran tactile, touchez la cible pour prévisualiser puis confirmez dans le bandeau.
-          Maintenez <b>Maj</b> pour viser plusieurs cases à la suite. Chaque SAM intercepte un projectile par charge. Les trois niveaux couvrent 24, 30 et 36 cases et se rechargent en 8, 7 et 6 secondes. Pendant la visée, les cercles cyan indiquent vos défenses et celles des alliés, les orange celles des adversaires. Les pointillés indiquent une recharge.
+          Maintenez <b>Maj</b> pour viser plusieurs cases à la suite. Chaque SAM intercepte un projectile par charge. Les trois niveaux couvrent 24, 30 et 36 cases au sol avec des plafonds de 18, 25 et 32. Survolez la station pour voir son volume. Les stations se rechargent en 8, 7 et 6 secondes. Pendant la visée, les cercles cyan indiquent vos défenses et celles des alliés, les orange celles des adversaires. Les pointillés indiquent une recharge.
         </p>
         <ul className="h-list">
           {NUKE_TYPES.map((n) => {

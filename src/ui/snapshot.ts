@@ -37,7 +37,7 @@ export function buildRes(g: Game): ResSlice {
     const tile = a.front ?? a.origin ?? g.players[a.attacker]!.labelTile;
     attacks.push({
       id: a.id, kind: !out ? 'incoming' : a.target ? 'attack' : 'expand',
-      name: other ? g.players[other]!.name : 'Expansion', troops: fmt(a.troops),
+      name: other ? g.players[other]!.name : 'Expansion', troops: fmt(a.troops), pace: r1(g.frontSpeed(a) * TPS),
       tile, markerTile: out ? a.focus ?? a.origin ?? tile : a.origin ?? tile,
     });
   }
@@ -59,11 +59,11 @@ export function buildRes(g: Game): ResSlice {
       logging: h.logging, wood: h.wood, harvest: harvest(h), hasWorks: g.hasWorks(me),
       rush: Math.max(0, Math.ceil((h.rushUntil - g.tick) / TPS)),
       forests: h.forests, bonus: workBonus(h, g.tick + 1), recover: g.canRecover(h),
-      cities: g.structuresOf(me).filter((s) => s.type === 'city').map((s) => {
+      sites: g.structuresOf(me).map((s) => {
         const c = upgradeCost(s);
         const progress = s.progress < 1 ? s.progress : s.upgrade;
-        return { id: s.id, tile: s.tile, level: s.level, progress: progress === null ? null : Math.floor(progress * 100),
-          income: s.progress < 1 ? 0 : r1(cityIncome(s.level) * g.growthFactor(h)),
+        return { type: s.type, id: s.id, tile: s.tile, level: s.level, progress: progress === null ? null : Math.floor(progress * 100),
+          income: s.type !== 'city' || s.progress < 1 ? 0 : r1(cityIncome(s.level) * g.growthFactor(h)),
           price: s.level < maxLevel(s.type) ? c.credits + ' crédits · ' + c.metal + ' métal' : '',
           seconds: workSeconds(h, g.tick, c.seconds), canUpgrade: g.canUpgrade(me, s.id).ok };
       }),

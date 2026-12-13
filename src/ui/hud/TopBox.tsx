@@ -12,7 +12,7 @@ export const ModeBox = memo(function ModeBox() {
   const seconds = useUi((s) => s.voyageSeconds);
   if (mode.kind === 'none') return null;
   const what = mode.kind === 'fleet' ? (mode.cruiser ? 'Croiseur · choisir une position en mer' : mode.id ? 'Changer de destination' : 'Flotte · choisir une côte')
-    : mode.kind === 'build' ? BUILDINGS[mode.type].name + (mode.type === 'amd' ? ' · rayon 24 cases' : '')
+    : mode.kind === 'build' ? BUILDINGS[mode.type].name + (mode.type === 'amd' ? ' · rayon 24 · plafond 18' : '')
     : `${NUKES[mode.type].name} ×${salvo} · rayon ${NUKES[mode.type].radius} cases`;
   return (
     <div id="modebox" className={why ? 'bad' : ''}>
@@ -41,7 +41,7 @@ export const ModeBox = memo(function ModeBox() {
 export const SpawnBox = memo(function SpawnBox() {
   const ctl = useCtl();
   const sp = useUi((s) => s.spawn);
-  if (!sp.active) return null;
+  if (!sp.active || ctl.tutorial) return null;
   return (
     <div id="spawnbox" className="panel">
       <div id="spawn-text">

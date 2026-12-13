@@ -348,7 +348,7 @@
 @media (prefers-reduced-motion: no-preference) { .menu-movie { transition: opacity .65s ease } }
 .movie-release, .movie-controls { display: flex; align-items: center; gap: 12px }
 .movie-controls { gap: 4px }
-#menu dialog:has(.gameplay-preview) { width: min(94vw, 144vh, 1320px); max-width: none }
+#menu dialog:has(.gameplay-preview) { width: min(96vw, 148vh, 1920px); max-width: none }
 #menu .gameplay-preview h2 { font-size: 22px; margin: 0; padding: 14px 54px 14px 18px }
 .gameplay-preview video { width: 100%; display: block; background: #051224; aspect-ratio: 16/9 }
 #menu .menu-foot .movie-watch {
@@ -376,4 +376,12 @@
   #menu.start .release { display: grid; text-align: right; gap: 0; font-size: 0 }
   #menu.start .release time { font-size: 10px }
   #menu.start .release button { font-size: 11px }
+}
+
+#menu .game-actions { grid-template-columns: 1fr 1.18fr .82fr }
+#menu .game-actions .extra { gap: .85cqw; font-size: clamp(15px,3.35cqw,23px); padding: 0 4px; letter-spacing: .01em }
+#menu .game-actions .learn { --edge: linear-gradient(130deg,#9bf1e2,#3a7d8e); color: #bcffed }
+#menu .game-actions .learn svg { color: #89efcb }
+@media (max-width: 720px), (max-height: 570px) {
+  #menu .game-actions .extra svg { display: none }
 }

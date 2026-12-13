@@ -121,6 +121,7 @@ export function fingerprint(g: Game): number {
       const r = m.response;
       mix(r.owner); mix(r.start); mix(r.end); mix(r.x); mix(r.y);
     }
+    mix(m.sx); mix(m.sy); mix(Math.round(m.dist * 1000));
     mix(ARCS.indexOf(m.arc ?? 'standard')); mix(m.target ?? 0);
     mix(m.id); mix(m.owner); mix(NUKE_TYPES.indexOf(m.type)); mix(m.tx); mix(m.ty); mix(Math.round(m.traveled * 100));
   }

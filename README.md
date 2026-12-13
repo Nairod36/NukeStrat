@@ -4,6 +4,14 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.4
+
+- Le **Tutoriel** propose une partie guidée à six étapes sur une petite carte avec trois bots en difficulté facile. Le placement est libre de toute limite de temps et le budget de départ est majoré pour la leçon. Une fois le tutoriel terminé, la partie continue.
+- **Mes bâtiments** ou **I** affiche les niveaux, les prix et les travaux de toutes vos structures. Cliquez sur un nom pour le localiser ou sur une flèche pour l’améliorer. Sur la carte, le fanion blanc rempli de votre couleur signale vos bâtiments.
+- Les fronts indiquent leur vitesse en cases par seconde. Elle dépend des troupes encore engagées et des réserves disponibles chez le défenseur. Les renforts et les pertes actualisent ce rythme. L'expansion neutre a sa propre limite de vitesse.
+- La démo en boucle est une capture Full HD du jeu. Les trajectoires en jeu laissent un sillage persistant. La hauteur du vol compte pour la défense.
+- Le [kit de réparation des profils](deploy/README.md) permet à l’administrateur d’appliquer la configuration sur son VPS depuis son propre client SSH.
+
 ## Version 0.4.3
 
 [Voir l’extrait de jeu](src/ui/art/gameplay.mp4) · [Voir le bilan d’une partie sur Archipel](docs/bilan-043.jpg)
@@ -101,7 +109,7 @@ location = /play {
 - **Réserve de crise.** Après avoir atteint 200 cases, une perte de 35 % du maximum territorial ouvre un choix à usage unique. Récupérez jusqu’à 40 % de la capacité en troupes, ou recevez 1 500 crédits et 80 métal pour reconstruire.
 - **Bâtiments.** Chaque palier ajoute des éléments 3D et un bonus que le menu détaille. Les prix et les délais s’affichent au survol. Le bâtiment reste actif pendant les travaux. La capture transfère au nouveau propriétaire les niveaux acquis et le chantier en cours.
 - **Impacts** — À proximité de l’eau, une dépression peut devenir navigable et couper une île en deux. Les cuvettes à l’intérieur des terres restent sèches. Les pertes sur une offensive dépendent de la case où se trouve son front. Au centre, la bombe A retire 90 % des troupes engagées, la bombe H peut les éliminer. Les structures détruites perdent leur capacité immédiatement.
-- **Visée** — Les courbes indiquent le départ de chaque projectile. Appuyez sur U ou utilisez le bouton pour changer la parabole. La courbe choisie est visuelle. La bombe A utilise des effets ambrés, la H des effets violets. Les sons diffèrent aussi. Sur écran tactile, touchez une case puis confirmez.
+- **Visée** — Les courbes indiquent le départ de chaque projectile. Appuyez sur U ou utilisez le bouton pour changer la parabole. La courbe choisie modifie la hauteur dans le jeu. La bombe A utilise des effets ambrés, la H des effets violets. Les sons diffèrent aussi. Sur écran tactile, touchez une case puis confirmez.
 - **Alerte** — Une sirène prévient le pays visé. Le bandeau donne le temps de vol restant et permet de localiser la cible.
 - **Caméra et classement** — Cliquez sur une nation au classement pour la localiser. Le bouton **Moi**, le drapeau ou Espace vous ramènent chez vous. F ou 0 rétablit la vue globale. La mini-carte reste affichée en partie et permet de changer de région sans modifier le zoom. Les conquêtes et les sillages des débarquements reprennent la couleur du joueur.
 
@@ -123,7 +131,7 @@ location = /play {
 - **Butin** : éliminer une nation rapporte la moitié de ses réserves.
 - **Silo nucléaire** — Chaque silo terminé offre trois tirs immédiats et récupère un tir toutes les 10 secondes. Le compteur affiche le stock cumulé et le délai avant le prochain tir récupéré.
 - **Salve** — Choisissez ×1, ×2 ou ×3, puis la bombe et la cible. Tous les missiles de la salve partent au même instant vers cette case. Les prix affichés couvrent toute la salve. Les silos les plus proches participent selon leur stock. Pour viser plusieurs cases, choisissez ×1 et maintenez Maj en cliquant sur les cases successives.
-- **Bombes** — Le rayon de la bombe A est de 13 cases et celui de la bombe H de 28 cases. Elles rasent les bâtiments, tuent des troupes et irradient la zone. Les SAM neutralisent chacun un projectile par charge. La visée affiche les portées de 24, 30 ou 36 cases, en cyan pour votre camp et orange pour les adversaires. Les pointillés indiquent une recharge (8, 7 ou 6 secondes).
+- **Bombes** — Le rayon de la bombe A est de 13 cases et celui de la bombe H de 28 cases. Elles rasent les bâtiments, tuent des troupes et irradient la zone. Les SAM neutralisent chacun un projectile par charge et ont un plafond de 18, 25 ou 32 selon leur niveau. La visée affiche les portées de 24, 30 ou 36 cases, en cyan pour votre camp et orange pour les adversaires. Les pointillés indiquent une recharge (8, 7 ou 6 secondes).
 - **Abri antiatomique** : dans son rayon (10), le territoire résiste aux explosions et la population perd deux fois moins de troupes. Il ne tombe que sous une frappe très proche, ajoute +500 troupes max et atténue l'hiver nucléaire.
 - **Batterie côtière** — Elle protège en priorité les côtes visées par un débarquement, puis les croiseurs adverses. Les niveaux couvrent 20, 23 et 26 cases.
 - **Croiseur** — Depuis un port terminé, choisissez Créer un croiseur (3 200 crédits et 90 métal). Cliquez en mer pour fixer sa destination. Il tient sa position, protège sa zone et récupère près d’un port ami de votre nation hors combat. Sélectionnez le croiseur ou son port pour changer de cap. Limite d’un par port et de trois par nation.
@@ -148,6 +156,7 @@ location = /play {
 | Bombes | `A` (A), `Z` (H), `U` pour faire défiler les paraboles |
 | Ratio de troupes | curseur, `↑` / `↓` |
 | Marché / aide | `M` / `H` ou `?` |
+| Mes bâtiments | `I` puis flèche sur la carte ou dans la liste |
 | Pause / vitesse | `P`, boutons 1× 2× 4× |
 | Centrer sur soi / vue d'ensemble | `Espace` / `F` ou `0` |
 | Annuler l'action en cours, sinon menu pause | `Échap` |

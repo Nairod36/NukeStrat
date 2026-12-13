@@ -1,4 +1,4 @@
-# NukeStrat 0.4.3 sur un serveur Linux
+# NukeStrat 0.4.4 sur un serveur Linux
 
 Le site et les salons restent utilisables en invité. Les profils et la page Admin nécessitent un deuxième service, indépendant des parties en mémoire. Les noms de nations sont libres. Un profil enregistre un identifiant unique, une nation et sa couleur. Les parties et les victoires ne sont pas associées aux comptes.
 
@@ -33,6 +33,18 @@ L’installation cible un seul bloc HTTPS avec `server_name` exact et `listen 44
 Le programme conserve le fichier d’environnement existant et la base. Il ne remplace pas un service qui répond pour cette origine. Il sauvegarde les fichiers modifiés dans /var/backups, contrôle la configuration avant de recharger nginx, puis vérifie la réponse JSON en HTTPS. En cas d’échec, il tente de restaurer les fichiers et l’état initial du service. Le processus des salons n’est pas redémarré. L’accès admin reste à configurer séparément. N’exécutez pas cette opération pendant une autre mise à jour de la configuration.
 
 Pour tester les règles de sélection et la restauration sans modifier votre système, utilisez `python3 -B -m unittest discover -s deploy`.
+
+## Réparer depuis un poste avec SSH
+
+Après compilation de l’API **pour Linux et l’architecture du VPS**, un administrateur peut préparer un fichier autonome pour macOS ou Linux. Le dossier de licences contient les licences de Go, bbolt, x/crypto et x/sys, respectivement sous les noms Go.txt, bbolt.txt, x-crypto.txt et x-sys.txt.
+
+```sh
+python3 deploy/package_profiles.py jeu.example root@jeu.example /chemin/vers/licences dist-api/profils.sh
+sh dist-api/profils.sh --check
+sh dist-api/profils.sh
+```
+
+Le kit inclut le binaire, les licences et la configuration. Il utilise le client SSH local avec sa vérification habituelle de la clé hôte. Aucun mot de passe n’est enregistré. Vérifiez le destinataire et la provenance du kit avant de l’exécuter. Le serveur vérifie l’intégrité du transfert avec SHA-256, puis exécute la procédure ci-dessus dans un répertoire temporaire privé. Après installation, vérifiez également la réponse publique depuis votre poste avec `curl -fsSi https://jeu.example/api/me`.
 
 ## Site et salons
 

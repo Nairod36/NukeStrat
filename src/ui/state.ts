@@ -8,7 +8,7 @@ export interface ResSlice {
   strategy: {
     logging: boolean; wood: number; harvest: number; rush: number; hasWorks: boolean;
     active: boolean; forests: number; bonus: number; recover: boolean;
-    cities: { id: number; tile: number; level: number; progress: number | null;
+    sites: { type: BuildingType; id: number; tile: number; level: number; progress: number | null;
       income: number; price: string; seconds: number; canUpgrade: boolean }[];
     relays: { color: string; name: string }[]; leader: string; ticks: number; relayDelay: number;
   };
@@ -33,7 +33,7 @@ export interface ResSlice {
   attacks: {
     id: number; kind: 'attack' | 'expand' | 'boat' | 'incoming';
     name: string; troops: string;
-    returning?: boolean; eta?: number;
+    returning?: boolean; eta?: number; pace?: number;
     tile: number; // Position actuelle pour le recentrage.
     markerTile: number; // Point fixe de la commande de retraite ou de contre-attaque.
   }[];
@@ -208,6 +208,7 @@ export interface UiState {
   touchAim: number;
   voyageSeconds: number | null;
   wideMap: boolean;
+  manage: boolean;
   ratio: number;
   speed: number;
   overlay: Overlay;

@@ -75,7 +75,7 @@ export function useMenuMovie(active: boolean, covered: boolean, watch: () => voi
 
 export function GameplayVideo() {
   return <section className="gameplay-preview">
-    <h2 id="setup-title">NukeStrat · Partie solo</h2>
+    <h2 id="setup-title">NukeStrat · Partie solo · 1080p</h2>
     <video src={movie} controls playsInline autoPlay muted loop aria-label="Extrait de partie avec l’interface complète" />
   </section>;
 }

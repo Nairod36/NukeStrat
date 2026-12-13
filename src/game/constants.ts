@@ -49,6 +49,7 @@ export function validSalvo(n: number): boolean {
 
 /** Valeurs de jeu en cases de carte et en ticks. */
 export const samRadius = (level: number) => 24 + 6 * (level - 1);
+export const samHeight = (level: number) => 18 + 7 * (level - 1);
 export const samReload = (level: number) => (9 - level) * TPS;
 export const SAM_FLIGHT = 6;
 
@@ -67,7 +68,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   amd: {
     type: 'amd', name: 'Défense SAM', icon: '🛡️', credits: 2500, metal: 150, escalation: 0.4, time: 10,
-    key: 'Digit7', hotkey: '7', desc: 'Intercepte un projectile par charge. Portée de 24 à 36 cases selon le niveau.', radius: samRadius(1),
+    key: 'Digit7', hotkey: '7', desc: 'Intercepte un projectile par charge. Portée de 24 à 36 cases, plafond de 18 à 32 selon le niveau.', radius: samRadius(1),
   },
   silo: {
     type: 'silo', name: 'Silo nucléaire', icon: '🚀', credits: 3500, metal: 200, escalation: 0.5, time: 15,
@@ -102,6 +103,12 @@ export const BUILDING_TYPES: BuildingType[] = ['city', 'mine', 'oilwell', 'port'
 
 export const ARCS = ['standard', 'haute', 'basse'] as const;
 export type Arc = typeof ARCS[number];
+
+// Hauteur de jeu relative au plateau. Indépendante du relief décoratif et du zoom.
+const arcFactor = { basse: .48, standard: 1, haute: 1.65 };
+export function arcHeight(distance: number, arc: Arc = 'standard', fraction: number): number {
+  return Math.min(60, 5 + distance * .2) * arcFactor[arc] * 4 * fraction * (1 - fraction);
+}
 export type NukeType = 'tactical' | 'strategic';
 
 export interface NukeDef {
@@ -122,12 +129,12 @@ export interface NukeDef {
 
 export const NUKES: Record<NukeType, NukeDef> = {
   tactical: {
-    type: 'tactical', name: 'Bombe A', icon: '💣', credits: 5000, metal: 0, uranium: 25, radius: 13, speed: 54,
+    type: 'tactical', name: 'Bombe A', icon: '💣', credits: 5000, metal: 0, uranium: 25, radius: 13, speed: 38,
     radiation: 0.8, winter: 1, shock: 0.03, key: 'a',
     desc: 'Rase la zone et l\'irradie.',
   },
   strategic: {
-    type: 'strategic', name: 'Bombe H', icon: '☢️', credits: 14000, metal: 50, uranium: 100, radius: 28, speed: 36,
+    type: 'strategic', name: 'Bombe H', icon: '☢️', credits: 14000, metal: 50, uranium: 100, radius: 28, speed: 30,
     radiation: 1, winter: 4, shock: 0.1, key: 'z',
     desc: 'Dévastatrice, fort impact sur l\'hiver nucléaire.',
   },

@@ -9,7 +9,7 @@ import type { Command, Message } from '../net/protocol';
 import { BENEFIT, CITY_RANKS, cityCapacity, cityIncome, maxLevel, upgradeCost } from '../game/upgrades';
 import { flushSync } from 'react-dom';
 import {
-  ARCS, BOAT_MIN_TROOPS, BOAT_SPEED, Terrain, samRadius, ALLIANCE_SECONDS, batteryRange, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_COST, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
+  ARCS, BOAT_MIN_TROOPS, BOAT_SPEED, Terrain, samRadius, samHeight, ALLIANCE_SECONDS, batteryRange, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_COST, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
 } from '../game/constants';
 import type { Arc, BuildingType, MarketRes, NukeType } from '../game/constants';
 import { Game } from '../game/game';
@@ -105,6 +105,7 @@ export class GameController {
       touchAim: -1,
       voyageSeconds: null,
       wideMap: false,
+      manage: false,
       ratio: this.ratio,
       speed: this._speed,
       connection: session ? 'Chargement des joueurs…' : '',
@@ -174,6 +175,9 @@ export class GameController {
     if (!this.disposed) this.store.set(patch);
   }
 
+  get tutorial(): boolean { return !!this.dev.tutorial && !this.session; }
+  tutorialStartTiles = 0;
+
   get speed(): number {
     return this._speed;
   }
@@ -241,7 +245,7 @@ export class GameController {
     this.last = now;
     const g = this.game;
     if (this.session) this.acc += dt;
-    else if (this._speed > 0) {
+    else if (this._speed > 0 && !(this.tutorial && g.phase === 'spawn')) {
       this.acc += dt * this._speed;
       let steps = 0;
       while (this.acc >= TICK_MS && steps < 8 * this._speed) {
@@ -286,7 +290,7 @@ export class GameController {
         if (impacts.has(key)) continue;
         impacts.add(key);
         sound.play(e.nuke === 'strategic' ? 'impactH' : 'impact');
-        r.addEffect('explosion', e.x, e.y, e.r, e.nuke);
+        r.addEffect('explosion', e.x, e.y, e.r, e.nuke, e.missile);
       } else if (e.kind === 'intercept') {
         sound.play('intercept');
         r.addEffect('intercept', e.x, e.y, 0, undefined, e.missile);
@@ -554,6 +558,7 @@ export class GameController {
   private onKey(e: KeyboardEvent): void {
     if (this.store.get().end) return;
     const target = e.target as HTMLElement;
+    if (target.tagName === 'SELECT') return;
     if (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range') return;
     // Touche maintenue : seuls le zoom, la rotation et la part de troupes se répètent (pas la pause, le marché ni les modes).
     if (e.repeat && !REPEAT_KEYS.has(e.code) && !REPEAT_CHARS.has(e.key)) return;
@@ -564,7 +569,8 @@ export class GameController {
       this.setMode({ kind: 'none' });
       this.hideCtx();
       if (this.store.get().marketOpen) this.setMarket(false);
-      if (!busy) this.togglePause();
+      if (!busy && this.store.get().manage) this.toggleSites();
+      else if (!busy) this.togglePause();
       return;
     }
     // Cmd/Ctrl + touche reste au navigateur (zoom de la page, recherche…).
@@ -596,7 +602,8 @@ export class GameController {
         return;
       }
     }
-    if (k === 'g') this.toggleMap();
+    if (k === 'i' && this.game.phase === 'play') this.toggleSites();
+    else if (k === 'g') this.toggleMap();
     else if (k === 'b') this.selectFleet();
     else if (k === 'p') this.setSpeed(this._speed === 0 ? 1 : 0);
     else if (k === 'm') this.setMarket(!this.store.get().marketOpen);
@@ -712,8 +719,14 @@ export class GameController {
   }
 
   startPlay(): void {
-    if (this.session) return;
+    if (this.session || this.game.phase !== 'spawn') return;
     this.game.startPlay();
+    if (this.tutorial) {
+      this.tutorialStartTiles = this.game.human.tiles;
+      this.game.human.credits += 1800;
+      this.game.human.metal += 60;
+      this.focusHome();
+    }
     this.refresh();
   }
 
@@ -853,7 +866,11 @@ export class GameController {
     this.order({ kind: 'break', other });
   }
 
-  private quickUpgrade(tile: number): void {
+  toggleSites(): void {
+    this.set({ manage: !this.store.get().manage });
+  }
+
+  quickUpgrade(tile: number): void {
     const g = this.game;
     const site = g.structById.get(g.surfStruct[tile]);
     if (!site || site.owner !== g.human.id) return;
@@ -1085,7 +1102,7 @@ export class GameController {
         if (s.type === 'city') {
           rows.push({ text: CITY_RANKS[s.level - 1] + ' · +' + cityIncome(s.level) + ' crédits/s de base · +' + fmt(cityCapacity(s.level)) + ' places' });
         } else if (s.type === 'amd' && s.progress >= 1) {
-          rows.push({ text: 'Rayon ' + samRadius(s.level) + ' cases · ' + (s.cooldown ? 'recharge ' + Math.ceil(s.cooldown / TPS) + ' s' : 'prêt') });
+          rows.push({ text: 'Rayon ' + samRadius(s.level) + ' · plafond ' + samHeight(s.level) + ' · ' + (s.cooldown ? 'recharge ' + Math.ceil(s.cooldown / TPS) + ' s' : 'prêt') });
         } else if (s.type === 'silo') {
           const next = s.cooldown ? ` · +1 dans ${Math.ceil(s.cooldown / TPS)} s` : '';
           const state = s.progress < 1 ? 'en construction' : `${s.siloStock}/${SILO_CAPACITY} tirs${next}`;
