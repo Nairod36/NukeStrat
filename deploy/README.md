@@ -36,6 +36,20 @@ Pour tester les règles de sélection et la restauration sans modifier votre sys
 
 ## Réparer depuis un poste avec SSH
 
+### Vérifier l’accès depuis le poste qui lance la réparation
+
+Si le domaine public fonctionne mais que la vérification HTTPS sur `127.0.0.1:443` échoue, lancez cette commande depuis la racine du dépôt sur votre Mac ou poste Linux. Remplacez les deux arguments par votre destination SSH et le domaine du jeu.
+
+```sh
+bash deploy/repair_profiles.sh root@serveur jeu.example
+```
+
+Le poste doit disposer de Bash, ssh, curl, tar et shasum. Le script utilise une seule connexion SSH et transmet les sources de l’API avec un contrôle SHA-256. Le VPS doit pouvoir télécharger Go et les dépendances si l’API locale est absente. Sur Linux x86-64 ou ARM64, la compilation utilise une copie temporaire de Go 1.27.5 dont le script vérifie l’empreinte. Si l’API répond déjà localement, le script passe directement à la configuration nginx.
+
+Gardez le terminal ouvert. Après le rechargement de nginx, le poste vérifie le certificat et demande `/api/me` sur le domaine public sans cookie ni redirection. Seule une réponse HTTP 200 de type `application/json` contenant `null` valide l’installation. En cas de refus, de coupure du canal de confirmation ou de délai dépassé (60 secondes), l’installateur restaure la configuration précédente. Le test public affiche le statut et le type de réponse, sans imprimer la page reçue. Le service de salons reste en place.
+
+### Préparer un kit autonome
+
 Après compilation de l’API **pour Linux et l’architecture du VPS**, un administrateur peut préparer un fichier autonome pour macOS ou Linux. Le dossier de licences contient les licences de Go, bbolt, x/crypto et x/sys, respectivement sous les noms Go.txt, bbolt.txt, x-crypto.txt et x-sys.txt.
 
 ```sh

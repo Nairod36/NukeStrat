@@ -55,6 +55,45 @@ server { listen 443 ssl; server_name admin.example; }
                 self.assertFalse(include.exists())
                 run.assert_called_with('systemctl', 'reload', 'nginx')
 
+    def test_missing_client_confirmation_rolls_back_fresh_install(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            site = root / 'game'
+            site.write_text(self.conf)
+            files = {key: root / key for key in ('BINARY', 'ENV', 'INCLUDE', 'UNIT_FILE')}
+            files['ENV'].write_text('NS_ORIGIN=https://jeu.example\nNS_ADMIN_ID=conserver\n')
+            binary = root / 'dist-api' / 'BINARY'
+            binary.parent.mkdir()
+            binary.write_bytes(b'\x7fELF\x02\x01' + bytes(12) + b'\x3e\x00')
+            here = root / 'deploy'
+            here.mkdir()
+            for name in [setup.UNIT, 'api.nginx.conf']:
+                (here / name).write_bytes(b'test')
+            saved = root / 'backup'
+            saved.mkdir()
+            with patch.multiple(setup, HERE=here, **files), \
+                    patch.object(setup, 'nginx_files', return_value={site: self.conf}), \
+                    patch.object(setup, 'https_api', return_value=False), \
+                    patch.object(setup, 'local_api', side_effect=[False, True]), \
+                    patch.object(setup, 'client_check', side_effect=RuntimeError('Refus client')), \
+                    patch.object(setup.os, 'geteuid', return_value=0), \
+                    patch.object(setup.shutil, 'which', return_value='ok'), \
+                    patch.object(setup.tempfile, 'mkdtemp', return_value=str(saved)), \
+                    patch.object(setup, 'platform') as platform, patch.object(setup, 'run') as run, \
+                    patch.object(setup.subprocess, 'run') as command:
+                platform.system.return_value = 'Linux'
+                platform.machine.return_value = 'x86_64'
+                command.return_value.returncode = 1
+                with self.assertRaisesRegex(RuntimeError, 'Refus client'):
+                    setup.install(self.host, False, verify_client=True)
+                command.assert_any_call(['systemctl', 'stop', setup.UNIT])
+                command.assert_any_call(['systemctl', 'disable', setup.UNIT])
+                run.assert_called_with('systemctl', 'reload', 'nginx')
+            self.assertEqual(site.read_text(), self.conf)
+            self.assertIn('NS_ADMIN_ID=conserver', files['ENV'].read_text())
+            for key in ['BINARY', 'INCLUDE', 'UNIT_FILE']:
+                self.assertFalse(files[key].exists())
+
 
 if __name__ == '__main__':
     unittest.main()
