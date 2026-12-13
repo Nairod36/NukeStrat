@@ -15,9 +15,9 @@ export const BENEFIT: Record<BuildingType, string> = {
   mine: '+50 % du rendement initial',
   oilwell: '+50 % du rendement initial',
   port: '+50 % de la valeur initiale des départs',
-  shelter: '+500 de capacité',
+  shelter: '+500 places (soutien limité à 1 000)',
   bastion: '+0,5 de défense locale',
-  battery: '+500 de capacité',
+  battery: '+3 cases de portée, recharge −0,2 s',
   amd: '+6 cases de portée et −1 s de recharge',
   silo: '+1 métal/s',
 };

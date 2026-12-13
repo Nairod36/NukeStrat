@@ -27,7 +27,7 @@ function controls(): [ReactNode, string][] {
     [[...kbd('Molette'), ' ', ...kbd('+'), ' ', ...kbd('−')], 'Zoomer ou dézoomer, y compris par pincement à deux doigts'],
     [[...kbd(builds[0]!), ' – ', ...kbd(builds[builds.length - 1]!)], 'Choisir un bâtiment'],
     [kbd(...nukes), 'Choisir une bombe'],
-    [kbd('U'), 'Changer la parabole pendant la visée'],
+    [kbd('U'), 'Améliorer le bâtiment survolé ou changer la parabole pendant la visée'],
     [[...kbd('↑'), ' ', ...kbd('↓')], 'Troupes envoyées ± 10 %'],
     [kbd('G'), 'Carte étendue, masquer ou afficher les panneaux latéraux'],
     [kbd('B'), 'Flotte et aperçu du trajet'],
@@ -120,7 +120,13 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
           Le curseur fixe le maximum à engager. Le surplus reste disponible.
         </p>
         <p>
-          La perte d’un bâtiment terminé réduit aussi les effectifs en mission. Les villes et les abris augmentent votre capacité de recrutement.
+          Sans ville, vos terres permettent de recruter jusqu’à <b>3 000 soldats</b>. Les abris et batteries ajoutent au plus 1 000 places en tout. Une ville apporte 2 500 places, puis 1 250 de plus par niveau. Sa perte touche aussi les unités au front et en mer.
+        </p>
+        <p>
+          Survolez un bâtiment et appuyez sur {kbd('U')} ou utilisez {kbd('Maj')} + clic pour l’améliorer. Sur écran tactile, touchez le bâtiment puis <b>Améliorer</b>.
+        </p>
+        <p>
+          Les <b>enclaves</b> sont hachurées en orange. Ces terres entièrement encerclées coûtent 55 % de moins à prendre. Rouvrez un passage vers une côte, une terre neutre ou un allié pour restaurer la défense.
         </p>
         <p>
           Gagnez en restant la dernière nation en vie ou en tenant <b>deux relais sur trois pendant 90 secondes</b>.
@@ -156,6 +162,9 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
         </p>
         <p>
           Choisissez <b>Flotte</b> ou {kbd('B')} pour voir le trajet et la durée avant de partir. Cliquez sur un navire en mer ou sur sa ligne dans les opérations pour changer son cap. Avec <b>Rappel</b>, il revient par la mer. Les survivants redeviennent disponibles à l’arrivée.
+        </p>
+        <p>
+          Cliquez sur un port puis <b>Créer un croiseur</b>. Choisissez une case en mer. Cliquez sur le navire ou sur son port pour changer de cap. Il protège sa zone automatiquement et regagne des points de vie près de vos ports hors combat. Un par port, trois au maximum.
         </p>
         <p>
           Débarquer coûte plus cher qu’une attaque terrestre, et les bateaux sont lents : ils peuvent être <b>coulés</b> par une bombe ou par une{' '}
@@ -221,8 +230,9 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
           perd moins de troupes et subit moins l’hiver nucléaire. Seul un impact en plein cœur le détruit.
         </p>
         <p>
-          La <b>batterie côtière</b> se bâtit près de la mer et canonne les navires ennemis à {BATTERY_RANGE} tuiles de portée.
+          La <b>batterie côtière</b> couvre {BATTERY_RANGE} cases et gagne 3 cases par niveau. Elle donne la priorité aux invasions de votre côte, puis aux croiseurs ennemis.
         </p>
+
       </article>}
       {(!topic || topic === 'defense') && <article className="h-card">
         <h3>{!topic && '☢️ '}Nucléaire</h3>

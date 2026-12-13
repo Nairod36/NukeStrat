@@ -71,8 +71,10 @@ export function botThink(g: Game, p: Player): void {
   // ── Constructions ──
   if (g.tick >= p.aiBuildNext) {
     p.aiBuildNext = g.tick + d.buildInterval + g.rng.int(20);
+    const harbor = p.credits >= 5200 && p.metal >= 145 && g.structuresOf(p.id, 'port').find(s => g.canCommission(p.id, s.id).ok);
+    if (harbor) g.commission(p.id, harbor.id);
     const candidate = g.structuresOf(p.id).find((s) => g.canUpgrade(p.id, s.id).ok);
-    if (candidate && g.rng.next() < 0.35) g.upgrade(p.id, candidate.id);
+    if (candidate && g.countOf(p.id, 'city') && g.rng.next() < 0.35) g.upgrade(p.id, candidate.id);
     else tryBuild(g, p);
     if (!p.logging && p.forests >= 25 && g.builtCount(p.id, 'city') >= 2) g.setLogging(p.id, true);
     if (p.wood >= RUSH_COST && p.rushUntil <= g.tick && g.hasWorks(p.id)) g.rushWorks(p.id);
@@ -144,6 +146,7 @@ function tryBuild(g: Game, p: Player): void {
   const cities = count('city');
 
   const d = DIFF[p.difficulty];
+  if (cities === 0) wants.push('city');
   if (mines < 1) wants.push('mine');
   // Le pétrole d'abord : c'est le revenu le plus rentable quand on a un gisement.
   if (count('oilwell') < 1 + p.tiles / 1500) wants.push('oilwell');

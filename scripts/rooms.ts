@@ -7,6 +7,7 @@ import type { GameOptions } from '../src/game/game';
 import { advance, fingerprint, ROOM_CAPACITY, validCommand } from '../src/net/protocol';
 import type { Directory, Frame, Message, Order, RoomSettings } from '../src/net/protocol';
 import { isDifficulty, isMapType, isSize, sizeDims } from '../src/ui/options';
+import { multiplayer } from './simulation';
 
 interface Peer {
   ws: WebSocket;
@@ -22,6 +23,7 @@ interface Room {
   seed: number;
   peers: Peer[];
   game?: Game;
+  initialHash?: number;
   orders: Order[];
   left: number[];
   deadline: number;
@@ -36,7 +38,7 @@ function lobby(room: Room) {
   const names = room.peers.map((p) => p.name);
   const colors = room.peers.map((p) => p.color);
   room.peers.forEach((p, i) => send(p, {
-    kind: 'lobby', ...room.settings, code: room.code, public: room.public, seed: room.seed,
+    kind: 'lobby', ...multiplayer, ...room.settings, code: room.code, public: room.public, seed: room.seed,
     names, colors, seat: i, host: i === 0,
   }));
 }
@@ -46,10 +48,11 @@ function start(room: Room) {
   const { size, ...settings } = room.settings;
   const opts: GameOptions = { ...sizeDims(size), ...settings, seed: room.seed, seats, playerName: seats[0].name };
   room.game = new Game(opts);
+  room.initialHash = fingerprint(room.game);
   room.deadline = Date.now() + 60_000;
   room.peers.forEach((p, i) => {
     p.id = i + 1;
-    send(p, { kind: 'start', opts, pid: p.id });
+    send(p, { kind: 'start', ...multiplayer, opts, pid: p.id });
   });
 }
 
@@ -76,7 +79,7 @@ export function attachRooms(server: HttpServer) {
       if (!room.public || room.game || !room.peers.length || Date.now() > room.deadline) continue;
       list.push({ ...room.settings, code: room.code, host: room.peers[0].name, players: room.peers.length });
     }
-    return { kind: 'rooms', rooms: list.reverse() };
+    return { kind: 'rooms', ...multiplayer, rooms: list.reverse() };
   }
   function publish() {
     if (!viewers.size) return;
@@ -133,6 +136,9 @@ export function attachRooms(server: HttpServer) {
           return;
         }
         viewers.delete(peer);
+        if (m.simulation !== multiplayer.simulation) {
+          return reject('Version du jeu incompatible avec le serveur v' + multiplayer.version + '. Actualisez le site avant de rejoindre un salon.');
+        }
         if (typeof m.name !== 'string' || !m.name.trim()) return reject('Choisissez un nom de nation');
         peer.name = m.name.trim().slice(0, 20);
         if (m.kind === 'create') {
@@ -162,10 +168,20 @@ export function attachRooms(server: HttpServer) {
         if (room.public) publish();
       } else if (!room.game) {
         if (m.kind === 'start' && room.peers[0] === peer && room.peers.length >= 2) {
+          // Les très grands mondes partagent le même processus de simulation.
+          const cells = [...rooms.values()].reduce((n, r) => n + (r.game?.N ?? 0), 0);
+          const { width, height } = sizeDims(room.settings.size);
+          if (cells + width * height > 4_096_000) {
+            send(peer, { kind: 'error', reason: 'Serveur de parties chargé. Réessayez dans quelques instants.' });
+            return;
+          }
           start(room);
           if (room.public) publish();
         }
       } else if (m.kind === 'ready') {
+        if (peer.ready) return;
+        // Aucun tick ne part avant que chaque navigateur ait généré la même carte.
+        if (m.hash !== room.initialHash) return reject('La carte diffère de celle du serveur. Actualisez le site et relancez une partie.');
         peer.ready = true;
       } else if (peer.ready && room.game.phase !== 'ended') {
         if (!validCommand(m, room.game) || room.orders.filter((o) => o.pid === peer.id).length >= 5) return reject('Commande invalide ou trop fréquente');
@@ -173,7 +189,12 @@ export function attachRooms(server: HttpServer) {
       }
     });
   });
+  let previous = performance.now(), lagMs = 0, peakLag = 0;
   const timer = setInterval(() => {
+    const now = performance.now();
+    lagMs = Math.max(0, Math.round(now - previous - TICK_MS));
+    peakLag = Math.max(peakLag, lagMs);
+    previous = now;
     for (const room of rooms.values()) {
       if (Date.now() > room.deadline) {
         for (const p of room.peers) {
@@ -188,5 +209,15 @@ export function attachRooms(server: HttpServer) {
     for (const ws of wss.clients) ws.terminate();
     wss.close();
   });
-  return wss;
+  // Aucune donnée individuelle, aucun code de salon dans les mesures.
+  return Object.assign(wss, { stats() {
+    const all = [...rooms.values()];
+    return {
+      ...multiplayer, waiting: all.filter(r => !r.game).length,
+      playing: all.filter(r => r.game && r.game.phase !== 'ended').length,
+      players: all.reduce((n, r) => n + r.peers.length, 0), viewers: viewers.size,
+      lagMs, peakLag, memoryMiB: Math.round(process.memoryUsage().rss / 1048576),
+      uptime: Math.floor(process.uptime()),
+    };
+  } });
 }

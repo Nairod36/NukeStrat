@@ -82,8 +82,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   battery: {
     type: 'battery', name: 'Batterie côtière', icon: '🎯', credits: 1800, metal: 100, escalation: 0.3, time: 8,
     key: 'Digit6', hotkey: '6',
-    desc: 'À bâtir près de la mer. Canonne les navires ennemis à portée (rayon 16) toutes les 2 s et peut les couler.',
-    radius: 16,
+    desc: 'Protège 20 cases de littoral. Priorité aux débarquements, puis aux croiseurs. Chaque niveau ajoute 3 cases.',
+    radius: 20,
   },
   oilwell: {
     type: 'oilwell', name: 'Puits de pétrole', icon: '🛢️', credits: 1200, metal: 60, escalation: 0.3, time: 8,
@@ -122,12 +122,12 @@ export interface NukeDef {
 
 export const NUKES: Record<NukeType, NukeDef> = {
   tactical: {
-    type: 'tactical', name: 'Bombe A', icon: '💣', credits: 5000, metal: 0, uranium: 25, radius: 13, speed: 30,
+    type: 'tactical', name: 'Bombe A', icon: '💣', credits: 5000, metal: 0, uranium: 25, radius: 13, speed: 54,
     radiation: 0.8, winter: 1, shock: 0.03, key: 'a',
     desc: 'Rase la zone et l\'irradie.',
   },
   strategic: {
-    type: 'strategic', name: 'Bombe H', icon: '☢️', credits: 14000, metal: 50, uranium: 100, radius: 28, speed: 22,
+    type: 'strategic', name: 'Bombe H', icon: '☢️', credits: 14000, metal: 50, uranium: 100, radius: 28, speed: 36,
     radiation: 1, winter: 4, shock: 0.1, key: 'z',
     desc: 'Dévastatrice, fort impact sur l\'hiver nucléaire.',
   },
@@ -147,8 +147,9 @@ export const SHELTER_RADIUS = 10;
 /** Un abri ne tombe que si l'explosion le frappe à moins de cette fraction du rayon. */
 export const SHELTER_HARDNESS = 0.35;
 export const BASTION_RADIUS = 7;
-export const BATTERY_RANGE = 16;
-export const BATTERY_RELOAD = 2 * TPS;
+export const BATTERY_RANGE = 20;
+export const batteryRange = (level: number) => BATTERY_RANGE + (level - 1) * 3;
+export const batteryReload = (level: number) => 14 - 2 * (level - 1);
 /** Distance maximale entre une batterie et l'eau. */
 export const BATTERY_COAST_DIST = 3;
 export const SPAWN_RADIUS = 3;
@@ -246,12 +247,13 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 
 export type MapType = 'continents' | 'mixed' | 'archipelago';
 
-export type MapSize = 'small' | 'medium' | 'large' | 'huge';
-export const MAP_SIZE_KEYS: MapSize[] = ['small', 'medium', 'large', 'huge'];
+export type MapSize = 'small' | 'medium' | 'large' | 'huge' | 'atlas';
+export const MAP_SIZE_KEYS: MapSize[] = ['small', 'medium', 'large', 'huge', 'atlas'];
 export const MAP_SIZES: Record<MapSize, { w: number; h: number; name: string; desc: string }> = {
   small: { w: 320, h: 200, name: 'Petite', desc: 'Partie rapide, frontières tout de suite.' },
   medium: { w: 480, h: 300, name: 'Moyenne', desc: 'L\'équilibre : de la place pour bâtir.' },
   large: { w: 640, h: 400, name: 'Grande', desc: 'Longue campagne, routes maritimes lointaines.' },
+  atlas: { w: 1280, h: 800, name: 'Atlas', desc: '1 024 000 cases. Grande campagne, ordinateur conseillé.' },
   huge: { w: 800, h: 500, name: 'Immense', desc: 'Un monde entier. Prévoyez du temps.' },
 };
 

@@ -1,12 +1,13 @@
+import { CRUISER } from '../game/navy';
 import * as THREE from 'three';
 import { FlightTrails, flightCurve } from './trails';
 import { maxLevel } from '../game/upgrades';
-import { samReload, BATTERY_RANGE, BOAT_SPEED, BUILDING_TYPES, CARGO_SPEED, NUKES, SILO_COOLDOWN, SILO_HATCH_TICKS, TPS, Terrain } from '../game/constants';
+import { samReload, batteryRange, BOAT_SPEED, BUILDING_TYPES, CARGO_SPEED, NUKES, SILO_COOLDOWN, SILO_HATCH_TICKS, TPS, Terrain } from '../game/constants';
 import type { BuildingType, NukeType } from '../game/constants';
 import type { Structure } from '../game/game';
 import type { EntityLayerApi, Preview, SceneCtx } from './api';
 import { Effects } from './effects';
-import { siteCrane, animatePart, buildBoat, buildCargo, buildMissile, buildScaffold, buildStructureModels } from './models';
+import { siteCrane, animatePart, buildBoat, buildCruiser, buildCargo, buildMissile, buildScaffold, buildStructureModels } from './models';
 import type { ModelDef, PartDef } from './models';
 
 // ───────────────────────── outils ─────────────────────────
@@ -115,6 +116,7 @@ interface SState {
 }
 
 interface VState {
+  cruiser: boolean;
   id: number;
   owner: number;
   x: number;
@@ -176,6 +178,9 @@ export class EntityLayer implements EntityLayerApi {
   private scaffold: Batch;
   private scaffoldGeo: THREE.BufferGeometry;
   private boatDef: ModelDef;
+  private cruiserDef = buildCruiser();
+  private cruiserB: Batch[];
+  private cruisers = new Map<number, VState>();
   private cargoDef: ModelDef;
   private boatB: Batch[];
   private cargoB: Batch[];
@@ -229,6 +234,7 @@ export class EntityLayer implements EntityLayerApi {
     this.scaffoldGeo = buildScaffold();
     this.scaffold = new Batch(this.scaffoldGeo, this.mat, false, this.group, 16);
     this.boatDef = buildBoat();
+    this.cruiserB = this.cruiserDef.parts.map(p => new Batch(p.geo, this.mat, p.team, this.group, 16));
     this.cargoDef = buildCargo();
     this.boatB = this.boatDef.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 16));
     this.cargoB = this.cargoDef.parts.map((p) => new Batch(p.geo, this.mat, p.team, this.group, 32));
@@ -270,7 +276,7 @@ export class EntityLayer implements EntityLayerApi {
     // Vise devant la cible en mouvement.
     let near: VState | null = null;
     let nd = 2.5;
-    for (const map of [this.cargos, this.boats]) {
+    for (const map of [this.cargos, this.boats, this.cruisers]) {
       for (const v of map.values()) {
         const dd = Math.hypot(v.x - bx, v.z - bz);
         if (dd < nd) {
@@ -280,7 +286,7 @@ export class EntityLayer implements EntityLayerApi {
       }
     }
     if (near) {
-      const sp = near.cargo ? CARGO_SPEED : BOAT_SPEED;
+      const sp = near.pos >= near.len - 1 ? 0 : near.cruiser ? CRUISER.speed : near.cargo ? CARGO_SPEED : BOAT_SPEED;
       bx = near.x + Math.sin(near.yaw) * sp * T;
       bz = near.z + Math.cos(near.yaw) * sp * T;
     }
@@ -452,7 +458,7 @@ export class EntityLayer implements EntityLayerApi {
       let recoil = 0;
       if (type === 'battery' && !building) {
         let ta = st.sea;
-        let bd = BATTERY_RANGE * BATTERY_RANGE;
+        let bd = batteryRange(s.level) ** 2;
         for (let i = 0; i < this.tgx.length; i++) {
           const d = (this.tgx[i] - cx) ** 2 + (this.tgz[i] - cz) ** 2;
           if (d < bd && this.tgo[i] !== s.owner && !game.areAllied(this.tgo[i], s.owner)) {
@@ -663,13 +669,16 @@ export class EntityLayer implements EntityLayerApi {
     for (const b of this.boatB) b.begin();
     for (const b of this.cargoB) b.begin();
 
-    this.wakes.begin(game.boats.length);
+    for (const b of this.cruiserB) b.begin();
+    this.wakes.begin(game.boats.length + game.cruisers.length);
+    this.syncVessels(this.cruisers, game.cruisers, false, interp, dt);
     this.syncVessels(this.boats, game.boats, false, interp, dt);
     this.wakes.end();
     this.syncVessels(this.cargos, game.cargos, true, interp, dt);
 
     const sinkNow = this.sinking;
     // Dessin.
+    for (const v of this.cruisers.values()) if (v.seen === this.mark) this.drawVessel(v, time, 0, dt, v.hit);
     for (const v of this.boats.values()) if (v.seen === this.mark) this.drawVessel(v, time, 0, dt, v.hit);
     for (const v of this.cargos.values()) if (v.seen === this.mark) this.drawVessel(v, time, 0, dt, v.hit);
     for (let i = sinkNow.length - 1; i >= 0; i--) {
@@ -682,19 +691,21 @@ export class EntityLayer implements EntityLayerApi {
       this.drawVessel(v, time, v.u, dt, true);
     }
     for (const b of this.boatB) b.end();
+    for (const b of this.cruiserB) b.end();
     for (const b of this.cargoB) b.end();
   }
 
   private syncVessels(map: Map<number, VState>, list: { id: number; owner: number; path: number[]; pos: number; hitTick: number }[], cargo: boolean, interp: number, dt: number): void {
     const game = this.ctx.game;
     const w = game.w;
-    const speed = cargo ? CARGO_SPEED : BOAT_SPEED;
+    const cruiser = map === this.cruisers;
+    const speed = cruiser ? CRUISER.speed : cargo ? CARGO_SPEED : BOAT_SPEED;
     const mark = this.mark;
     for (const b of list) {
-      const path = b.path;
+      const path = cruiser && b.path.length === 1 ? [b.path[0], b.path[0]] : b.path;
       if (path.length < 2) continue;
       let v = map.get(b.id);
-      const idx = Math.min(path.length - 1, b.pos + interp * (speed / TPS));
+      const idx = Math.min(b.path.length - 1, b.pos + interp * (speed / TPS));
       const k = Math.min(path.length - 2, Math.floor(idx));
       const f = idx - k;
       const a = path[k];
@@ -705,7 +716,7 @@ export class EntityLayer implements EntityLayerApi {
       const cz = (((c / w) | 0)) + 0.5;
       const x = ax + (cx - ax) * f;
       const z = az + (cz - az) * f;
-      if (!cargo && idx > 0.2) {
+      if (!cargo && idx > 0.2 && idx < path.length - 1) {
         const scale = modelScale(this.ctx.zoom);
         const length = Math.min(idx, 9 + scale * 2);
         this.wakes.add(this.ctx.camera, 0.38 * scale, this.color(b.owner).getHex(), (t, out) => {
@@ -732,13 +743,13 @@ export class EntityLayer implements EntityLayerApi {
       }
       const ty = Math.atan2(dx, dz);
       if (!v) {
-        v = { id: b.id, owner: b.owner, x, z, yaw: ty, pos: idx, len: path.length, fresh: true, seen: mark, wakeAcc: 0, smokeAcc: 0, hit: false, cargo, sc: 1, t0: 0 };
+        v = { id: b.id, owner: b.owner, x, z, yaw: ty, pos: idx, len: b.path.length, fresh: true, seen: mark, wakeAcc: 0, smokeAcc: 0, hit: false, cargo, cruiser, sc: 1, t0: 0 };
         map.set(b.id, v);
       } else {
         v.yaw += wrapPi(ty - v.yaw) * (1 - Math.exp(-dt * 4.5));
         v.x = x;
         v.z = z;
-        v.len = path.length;
+        v.len = b.path.length;
         v.pos = idx;
         v.seen = mark;
       }
@@ -751,13 +762,13 @@ export class EntityLayer implements EntityLayerApi {
     for (const [id, v] of map) {
       if (v.seen === mark) continue;
       map.delete(id);
-      if (v.pos < v.len - 1.5) this.sinking.push({ ...v, u: 0 });
+      if (v.cruiser || v.pos < v.len - 1.5) this.sinking.push({ ...v, u: 0 });
     }
   }
 
   private drawVessel(v: VState, time: number, sink: number, dt: number, smoking: boolean): void {
     const ctx = this.ctx;
-    const def = v.cargo ? this.cargoDef : this.boatDef;
+    const def = v.cruiser ? this.cruiserDef : v.cargo ? this.cargoDef : this.boatDef;
     const sc = modelScale(ctx.zoom) * (v.cargo ? 0.59 : 0.74);
     v.sc = sc;
     _sph.center.set(v.x, 0.5, v.z);
@@ -775,11 +786,11 @@ export class EntityLayer implements EntityLayerApi {
     _e.set(pitch, v.yaw, roll, 'YXZ');
     _q.setFromEuler(_e);
     _m.compose(_p.set(v.x, y, v.z), _q, _s.set(sc, sc, sc));
-    const batches = v.cargo ? this.cargoB : this.boatB;
+    const batches = v.cruiser ? this.cruiserB : v.cargo ? this.cargoB : this.boatB;
     const col = this.color(v.owner);
     for (let i = 0; i < batches.length; i++) batches[i].push(_m, def.parts[i].team ? col : undefined);
 
-    if (sink === 0 && dt > 0) {
+    if (sink === 0 && dt > 0 && v.pos < v.len - 1) {
       // Sillage : mousse blanche derrière la coque.
       v.wakeAcc += dt * (v.cargo ? CARGO_SPEED : BOAT_SPEED);
       const sx = Math.sin(v.yaw);
@@ -871,9 +882,14 @@ export class EntityLayer implements EntityLayerApi {
       for (let i = 0; i < bs.length; i++) bs[i].push(_m, mdef.parts[i].team ? col : undefined);
 
       // Courbe de lumière stable pendant la pause, fumée plus diffuse en arrière.
-      const duration = Math.min(f, (heavy ? 58 : 40) / Math.max(1, m.dist));
-      const width = clamp((heavy ? 3 : 2.1) / ctx.zoom, heavy ? 0.22 : 0.15, 1.5);
+      const duration = Math.min(f, (heavy ? 78 : 64) / Math.max(1, m.dist));
+      const width = clamp((heavy ? 3.4 : 2.6) / ctx.zoom, heavy ? 0.22 : 0.15, 1.5);
       this.trails.add(ctx.camera, width, paint[m.type], (t, out) => path(f - duration * (1 - t), out));
+      // Un éclat bref à mesure que le marqueur rejoint la cible.
+      if (f > 0.72) {
+        const flash = THREE.MathUtils.smoothstep(f, 0.72, 1);
+        this.fx.fire.put(x, y, z, (1.2 + 3.2 * flash) * sc, 1, heavy ? 0.48 : 0.8, heavy ? 1 : 0.32, flash * 0.82);
+      }
       if (m.response) {
         const r = m.response;
         const u = clamp((game.tick + interp - r.start) / Math.max(1, r.end - r.start), 0, 1);
@@ -896,7 +912,7 @@ export class EntityLayer implements EntityLayerApi {
       if (!st.born) {
         st.born = true;
         const site = m.sy * game.w + m.sx;
-        if (f < 0.1 && !this.launchFlashes.has(site)) {
+        if (m.traveled <= def.speed / TPS + 1e-6 && !this.launchFlashes.has(site)) {
           this.launchFlashes.add(site);
           for (let i = 0; i < 22; i++) {
             const a = Math.random() * TAU;
@@ -956,8 +972,8 @@ export class EntityLayer implements EntityLayerApi {
     for (const geo of this.craneGeo) geo.dispose();
     this.scaffold.dispose();
     this.scaffoldGeo.dispose();
-    for (const b of [...this.boatB, ...this.cargoB, ...this.missB.tactical, ...this.missB.strategic, ...this.missB.response, ...this.siloMiss]) b.dispose();
-    for (const d of [this.boatDef, this.cargoDef, this.missDef.tactical, this.missDef.strategic, this.missDef.response]) for (const p of d.parts) p.geo.dispose();
+    for (const b of [...this.boatB, ...this.cruiserB, ...this.cargoB, ...this.missB.tactical, ...this.missB.strategic, ...this.missB.response, ...this.siloMiss]) b.dispose();
+    for (const d of [this.boatDef, this.cruiserDef, this.cargoDef, this.missDef.tactical, this.missDef.strategic, this.missDef.response]) for (const p of d.parts) p.geo.dispose();
     this.gaugeBg.dispose();
     this.gaugeFg.dispose();
     this.gaugeGeo.dispose();

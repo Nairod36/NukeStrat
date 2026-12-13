@@ -1,7 +1,7 @@
 {
   "name": "nukestrat",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,8 +9,10 @@
     "preview": "vite preview",
     "stamp": "node scripts/stamp-release.mjs",
     "typecheck": "tsc --noEmit",
+    "playtest": "node --import tsx scripts/playtest.ts",
     "sim": "node --import tsx scripts/headless-sim.ts",
     "server": "node --import tsx scripts/server.ts",
+    "check:server": "node scripts/check-server.mjs",
     "test": "node --import tsx --test scripts/*.test.ts"
   },
   "devDependencies": {

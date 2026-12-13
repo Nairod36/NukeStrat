@@ -30,6 +30,7 @@ export interface RendererApi {
   readonly game: Game;
   /** Aperçu de construction ou de frappe sous le curseur. */
   preview: Preview;
+  selectedCruiser: number | null;
   seaPreview: number[] | null;
   /** Tuile survolée (−1 : aucune). */
   hoverTile: number;
@@ -66,6 +67,8 @@ export interface RendererApi {
   /** Centre la vue sur une tuile ; `zoom` : niveau de zoom minimal souhaité (pixels par tuile). */
   focus(tile: number, zoom?: number): void;
 
+  /** Rafraîchir le monde après une reprise réseau sans déplacer la caméra. */
+  resync(): void;
   clearImpactTrees(x: number, y: number, radius: number): void;
   addEffect(kind: 'explosion' | 'intercept', x: number, y: number, r: number, nuke?: NukeType, missile?: number): void;
   addShot(x1: number, y1: number, x2: number, y2: number, sunk: boolean): void;

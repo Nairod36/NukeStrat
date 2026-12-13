@@ -6,7 +6,8 @@ import type { Reserve } from '../game/strategy';
 export type Command =
   | { kind: 'spawn'; tile: number }
   | { kind: 'attack' | 'boat'; tile: number; ratio: number }
-  | { kind: 'redirect'; id: number; tile: number }
+  | { kind: 'cruiser'; id: number }
+  | { kind: 'redirect' | 'sail'; id: number; tile: number }
   | { kind: 'counter'; id: number; ratio: number }
   | { kind: 'build'; tile: number; type: BuildingType }
   | { kind: 'launch'; tile: number; type: NukeType; count?: number; arc?: Arc }
@@ -23,13 +24,14 @@ export type Frame = { kind: 'frame'; tick: number; orders: Order[]; left: number
 export const ROOM_CAPACITY = 4;
 export type RoomSettings = { size: MapSize; mapType: MapType; difficulty: Difficulty; bots: number };
 export type PublicRoom = RoomSettings & { code: string; host: string; players: number };
-export type Lobby = RoomSettings & {
+export type Multiplayer = { version: string; simulation: string };
+export type Lobby = RoomSettings & Multiplayer & {
   kind: 'lobby'; code: string; public: boolean; seed: number;
   names: string[]; colors: number[]; seat: number; host: boolean;
 };
-export type Directory = { kind: 'rooms'; rooms: PublicRoom[] };
+export type Directory = Multiplayer & { kind: 'rooms'; rooms: PublicRoom[] };
 export type Message = Directory | Lobby | Frame | { kind: 'error'; reason: string } |
-  { kind: 'start'; opts: GameOptions; pid: number };
+  (Multiplayer & { kind: 'start'; opts: GameOptions; pid: number });
 
 // Validation de la forme à la frontière réseau. La simulation vérifie ensuite coûts, phase et propriété.
 export function validCommand(data: unknown, g: Game): data is Command {
@@ -39,7 +41,8 @@ export function validCommand(data: unknown, g: Game): data is Command {
   if ('other' in c && (!Number.isInteger(c.other) || !g.player(c.other))) return false;
   switch (c.kind) {
     case 'spawn': return 'tile' in c;
-    case 'redirect': return 'tile' in c && Number.isSafeInteger(c.id) && c.id > 0;
+    case 'cruiser': return Number.isSafeInteger(c.id) && c.id > 0;
+    case 'sail': case 'redirect': return 'tile' in c && Number.isSafeInteger(c.id) && c.id > 0;
     case 'attack': case 'boat': case 'counter':
       return (c.kind === 'counter' ? Number.isSafeInteger(c.id) && c.id > 0 : 'tile' in c)
         && Number.isFinite(c.ratio) && c.ratio >= 0.05 && c.ratio <= 1;
@@ -61,6 +64,8 @@ export function execute(g: Game, pid: number, c: Command): Result & { credits?: 
   switch (c.kind) {
     case 'spawn': return g.chooseSpawn(pid, c.tile);
     case 'attack': return g.attackTile(pid, c.tile, c.ratio);
+    case 'cruiser': return g.commission(pid, c.id);
+    case 'sail': return g.sail(pid, c.id, c.tile);
     case 'redirect': return g.redirectBoat(pid, c.id, c.tile);
     case 'boat': return g.sendBoat(pid, c.tile, c.ratio);
     case 'build': return g.build(pid, c.type, c.tile);
@@ -95,16 +100,20 @@ export function advance(g: Game, frame: Frame, onLocal?: (result: ReturnType<typ
 export function fingerprint(g: Game): number {
   let hash = g.tick;
   const mix = (n: number) => { hash = Math.imul(hash ^ n, 16777619); };
-  for (let i = 0; i < g.N; i++) mix(g.owner[i] | (g.map.terrain[i] << 8));
+  mix(g.spawnTicks);
+  mix(g.rng.state);
+  for (let i = 0; i < g.N; i++) mix(g.owner[i] | (g.map.terrain[i] << 8) | (g.map.surfRes[i] << 16));
   for (const p of g.players) if (p) {
     for (const n of [p.troops, p.maxTroops, p.credits, p.metal, p.uranium, p.forests]) mix(Math.round(n * 100));
+    mix(p.citySlots); mix(p.supportCapacity); mix(Math.round(p.regen * 100));
+    mix(p.spawnTile); mix(Number(p.spawned)); mix(Number(p.isBot));
     mix(Number(p.reserveUsed));
     mix(Number(p.logging)); mix(p.wood); mix(p.rushUntil);
   }
   for (const s of g.structures) {
     if (s.type === 'amd') mix(s.cooldown);
     if (s.type === 'silo') { mix(s.siloStock); mix(s.cooldown); }
-    mix(s.id); mix(s.tile); mix(s.level); mix(Math.round((s.upgrade ?? s.progress) * 100));
+    mix(s.owner); mix(BUILDING_TYPES.indexOf(s.type)); mix(s.id); mix(s.tile); mix(s.level); mix(Math.round((s.upgrade ?? s.progress) * 100));
   }
   for (const m of g.missiles) {
     if (m.response) {
@@ -121,6 +130,13 @@ export function fingerprint(g: Game): number {
     mix(b.id); mix(b.owner); mix(Number(b.returning)); mix(b.path.length);
     for (const t of b.path) mix(t);
     mix(b.target); mix(Math.round(b.pos * 100)); mix(Math.round(b.troops * 100));
+  }
+  for (const c of g.cruisers) {
+    mix(c.id); mix(c.port); mix(c.owner); mix(c.hp); mix(c.cooldown); mix(Math.round(100 * c.pos));
+    for (const t of c.path) mix(t);
+  }
+  for (const c of g.cargos) {
+    mix(c.id); mix(c.owner); mix(c.hp); mix(c.to); mix(Math.round(c.pos * 100));
   }
   mix(g.heldTicks); mix(g.winner);
   return hash;

@@ -1,13 +1,17 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { invitationLink, readRoomMessage, roomCode } from '../src/ui/rooms';
+import { invitationLink, readRoomMessage as readMessage, roomCode } from '../src/ui/rooms';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
 import type { AddressInfo } from 'node:net';
-import type { Message } from '../src/net/protocol';
+import { fingerprint, type Message } from '../src/net/protocol';
+import { Game } from '../src/game/game';
+import { multiplayer } from './simulation';
 import { attachRooms } from './rooms';
+
+const readRoomMessage = (data: unknown) => readMessage(data, multiplayer.simulation);
 
 async function setup(t: TestContext) {
   const server = createServer();
@@ -46,14 +50,14 @@ async function setup(t: TestContext) {
 test('salon privé, hôte, quatre places, ordres synchronisés et départ', { timeout: 10000 }, async (t) => {
   const connect = await setup(t);
   const a = await connect();
-  a.send({ kind: 'create', size: 'small', seed: 1, bots: 0, name: 'A', color: 2, difficulty: 'easy', mapType: 'continents' });
+  a.send({ simulation: multiplayer.simulation, kind: 'create', size: 'small', seed: 1, bots: 0, name: 'A', color: 2, difficulty: 'easy', mapType: 'continents' });
   const first = await a.next('lobby');
   assert.equal(first.host, true);
   assert.equal(first.public, false);
   const players = [a];
   for (const name of ['B', 'C', 'D', 'E']) {
     const peer = await connect();
-    peer.send({ kind: 'join', name, color: 2, code: first.code });
+    peer.send({ simulation: multiplayer.simulation, kind: 'join', name, color: 2, code: first.code });
     if (name === 'E') assert.match((await peer.next('error')).reason, /complet/);
     else {
       const room = await peer.next('lobby');
@@ -63,9 +67,13 @@ test('salon privé, hôte, quatre places, ordres synchronisés et départ', { ti
   }
   a.send({ kind: 'start' });
   const starts = await Promise.all(players.map((p) => p.next('start')));
+  for (const msg of starts) assert.deepEqual(readRoomMessage(JSON.stringify(msg)), msg);
   assert.deepEqual(starts.map((s) => s.pid), [1, 2, 3, 4]);
   assert.equal(new Set(starts[0].opts.seats!.map((s) => s.color)).size, 4);
-  for (const peer of players) peer.send({ kind: 'ready' });
+  players.forEach((peer, i) => {
+    const { opts, pid } = starts[i];
+    peer.send({ kind: 'ready', hash: fingerprint(new Game(opts, pid)) });
+  });
   players[1].send({ kind: 'spawn', tile: 123, pid: 1 });
   async function orderFrame(peer: typeof a) {
     for (;;) {
@@ -82,7 +90,7 @@ test('salon privé, hôte, quatre places, ordres synchronisés et départ', { ti
   assert.deepEqual(next.left, [3]);
 });
 
-const options = { kind: 'create', size: 'small', seed: 7, bots: 2, color: 2, difficulty: 'easy', mapType: 'mixed' };
+const options = { ...multiplayer, kind: 'create', size: 'small', seed: 7, bots: 2, color: 2, difficulty: 'easy', mapType: 'mixed' };
 
 test('les réponses anciennes ou incomplètes ne parviennent pas à la salle d’attente', () => {
   const legacy = { kind: 'lobby', code: 'ABC123', names: ['A'], host: true, bots: 0 };
@@ -94,6 +102,51 @@ test('les réponses anciennes ou incomplètes ne parviennent pas à la salle d�
     assert.equal(readRoomMessage(JSON.stringify(message)), null);
   }
   assert.equal(readRoomMessage('réponse illisible'), null);
+  const error = { kind: 'error', reason: 'Version incompatible' };
+  assert.deepEqual(readRoomMessage(JSON.stringify(error)), error);
+  const start = { ...multiplayer, kind: 'start', opts: { seats: [{ name: 'A', color: 2 }] }, pid: 1 };
+  for (const msg of [{ kind: 'rooms', ...multiplayer, rooms: [] }, lobby, start]) {
+    for (const simulation of [undefined, 'autres-règles']) {
+      assert.equal(readRoomMessage(JSON.stringify({ ...msg, simulation })), null);
+    }
+  }
+});
+
+test('les anciens clients ne peuvent ni créer un salon ni le rejoindre par invitation', { timeout: 10000 }, async t => {
+  const connect = await setup(t);
+  const host = await connect();
+  host.send({ ...options, name: 'A' });
+  const { code } = await host.next('lobby');
+  for (const simulation of [undefined, 'autres-règles']) {
+    for (const request of [options, { kind: 'join', code }]) {
+      const guest = await connect();
+      guest.send({ ...request, name: 'B', simulation });
+      assert.match((await guest.next('error')).reason, /incompatible/);
+    }
+  }
+  const guest = await connect();
+  guest.send({ kind: 'join', code, name: 'C', simulation: multiplayer.simulation });
+  assert.deepEqual((await guest.next('lobby')).names, ['A', 'C']);
+});
+
+test('la carte est vérifiée avant le premier tour et un joueur écarté ne bloque pas les autres', { timeout: 10000 }, async t => {
+  const connect = await setup(t);
+  const host = await connect();
+  host.send({ ...options, name: 'A' });
+  const { code } = await host.next('lobby');
+  const guest = await connect();
+  guest.send({ kind: 'join', code, name: 'B', simulation: multiplayer.simulation });
+  await guest.next('lobby');
+  host.send({ kind: 'start' });
+  const { opts } = await host.next('start');
+  await guest.next('start');
+  const hash = fingerprint(new Game(opts));
+  host.send({ kind: 'ready', hash });
+  guest.send({ kind: 'ready', hash: hash ^ 1 });
+  assert.match((await guest.next('error')).reason, /carte diffère/);
+  const first = await host.next('frame');
+  assert.equal(first.tick, 1);
+  assert.deepEqual(first.left, [2]);
 });
 
 test('un visiteur peut vérifier l’annuaire puis créer un salon public sur la même connexion', { timeout: 10000 }, async (t) => {
@@ -104,7 +157,7 @@ test('un visiteur peut vérifier l’annuaire puis créer un salon public sur la
   const host = await connect();
   host.send({ kind: 'watch' });
   const directory = await host.next('rooms');
-  assert.deepEqual(readRoomMessage(JSON.stringify(directory)), { kind: 'rooms', rooms: [] });
+  assert.deepEqual(readRoomMessage(JSON.stringify(directory)), { kind: 'rooms', ...multiplayer, rooms: [] });
   host.send({ ...options, name: 'A', public: true });
   const first = await host.next('lobby');
   assert.deepEqual(readRoomMessage(JSON.stringify(first)), first);
@@ -112,7 +165,7 @@ test('un visiteur peut vérifier l’annuaire puis créer un salon public sur la
   const list = await guest.next('rooms');
   assert.deepEqual(readRoomMessage(JSON.stringify(list)), list);
   assert.deepEqual(list.rooms.map((room) => room.code), [first.code]);
-  guest.send({ kind: 'join', name: 'B', code: first.code });
+  guest.send({ simulation: multiplayer.simulation, kind: 'join', name: 'B', code: first.code });
   const joined = await guest.next('lobby');
   assert.deepEqual(readRoomMessage(JSON.stringify(joined)), joined);
   assert.deepEqual(joined.names, ['A', 'B']);
@@ -128,7 +181,7 @@ test('annuaire en direct, salons privés invisibles, changement d’hôte et fer
   observer.send({ kind: 'watch' });
   assert.deepEqual((await observer.next('rooms')).rooms, []);
   const invited = await connect();
-  invited.send({ kind: 'join', code: secret.code, name: 'Invité' });
+  invited.send({ simulation: multiplayer.simulation, kind: 'join', code: secret.code, name: 'Invité' });
   assert.equal((await invited.next('lobby')).public, false);
 
   const host = await connect();
@@ -137,7 +190,7 @@ test('annuaire en direct, salons privés invisibles, changement d’hôte et fer
   const expected = { code, host: 'A', players: 1, size: 'small', bots: 2, difficulty: 'easy', mapType: 'mixed' };
   assert.deepEqual((await observer.next('rooms')).rooms, [expected]);
   const guest = await connect();
-  guest.send({ kind: 'join', name: 'B', code, color: 2 });
+  guest.send({ simulation: multiplayer.simulation, kind: 'join', name: 'B', code, color: 2 });
   const lobby = await guest.next('lobby');
   assert.equal(lobby.public, true);
   assert.equal(lobby.seat, 1);
@@ -152,7 +205,7 @@ test('annuaire en direct, salons privés invisibles, changement d’hôte et fer
   guest.close();
   assert.deepEqual((await observer.next('rooms')).rooms, []);
   const late = await connect();
-  late.send({ kind: 'join', code, name: 'C' });
+  late.send({ simulation: multiplayer.simulation, kind: 'join', code, name: 'C' });
   assert.match((await late.next('error')).reason, /introuvable/);
 });
 
@@ -168,7 +221,7 @@ test('un salon public complet peut se rouvrir et disparaît dès le lancement', 
   for (const name of ['B', 'C', 'D']) {
     const p = await connect();
     guests.push(p);
-    p.send({ kind: 'join', code, name });
+    p.send({ simulation: multiplayer.simulation, kind: 'join', code, name });
     assert.equal((await browser.next('rooms')).rooms[0].players, guests.length + 1);
   }
   guests[0].close();
@@ -180,7 +233,7 @@ test('un salon public complet peut se rouvrir et disparaît dès le lancement', 
   assert.equal(opts.seed, options.seed);
   assert.deepEqual((await browser.next('rooms')).rooms, []);
   const late = await connect();
-  late.send({ kind: 'join', code, name: 'E' });
+  late.send({ simulation: multiplayer.simulation, kind: 'join', code, name: 'E' });
   assert.match((await late.next('error')).reason, /commencé/);
 });
 

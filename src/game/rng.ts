@@ -4,6 +4,10 @@ export class RNG {
   constructor(seed: number) {
     this.s = seed >>> 0 || 1;
   }
+  /** Lire l’état pour le contrôle réseau sans avancer la séquence. */
+  get state(): number {
+    return this.s;
+  }
   next(): number {
     this.s = (this.s + 0x6d2b79f5) | 0;
     let t = Math.imul(this.s ^ (this.s >>> 15), 1 | this.s);
