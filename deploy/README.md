@@ -1,4 +1,4 @@
-# NukeStrat 0.4.4 sur un serveur Linux
+# NukeStrat 0.4.5 sur un serveur Linux
 
 Le site et les salons restent utilisables en invité. Les profils et la page Admin nécessitent un deuxième service, indépendant des parties en mémoire. Les noms de nations sont libres. Un profil enregistre un identifiant unique, une nation et sa couleur. Les parties et les victoires ne sont pas associées aux comptes.
 

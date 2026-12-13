@@ -337,3 +337,48 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 
 .site.detail button { margin-bottom: var(--lift, 0) }
 .site.detail::after { position: absolute; content: ''; top: 26px; left: 50%; width: 1px; height: var(--lift, 0); background: #e0efffaf }
+
+/* Le butin reste visible en vue globale, même lorsque le journal est masqué. */
+#topcenter > .loot-notice {
+  pointer-events: none; display: flex; align-items: center; gap: 12px; max-width: 100%;
+  background: linear-gradient(110deg, #263032fa, #0b1b2afa 48%); color: #ffca75;
+  border: 1px solid #ffcb7545; border-left: 3px solid; border-radius: 6px;
+  box-shadow: 0 7px 22px #0004; padding: 9px 15px; text-align: left;
+}
+.loot-notice svg, .loot-title time { flex: none }
+.loot-notice > div, .loot-nation { min-width: 0 }
+.loot-title, .loot-nation, .loot-amounts, .loot-log summary { display: flex; align-items: center; gap: 7px }
+.loot-title strong, .loot-result > strong {
+  font: 700 16px/1.1 var(--heading); color: #ffca75; text-transform: uppercase; letter-spacing: .06em;
+}
+.loot-nation { color: #f5fbff; font-weight: 600; font-size: 14px }
+.loot-nation i { width: 9px; height: 9px; flex: none; border-radius: 2px; outline: 1px solid #ffffff36 }
+.loot-nation bdi { overflow-wrap: anywhere }
+.loot-amounts { flex-wrap: wrap; gap: 2px 13px; margin-top: 4px; font-size: 13px; color: #c6d9e7 }
+.loot-amounts span { white-space: nowrap }
+.loot-amounts b { color: #91efc9; font-size: 1.13em; font-variant-numeric: tabular-nums }
+.loot-log { border-block: 1px solid #accfe725; margin: 4px 0 }
+.loot-log summary { cursor: pointer; padding: 6px 0; font-size: 12px; color: #ffca75; list-style: none }
+.loot-log summary::-webkit-details-marker { display: none }
+.loot-log summary::before { content: '▸' }
+.loot-log[open] summary::before { content: '▾' }
+.loot-log summary b, .loot-title time { margin-left: auto }
+.loot-records { max-height: min(195px, 26dvh); overflow-y: auto; scrollbar-width: thin }
+.loot-records > div { border-top: 1px solid #accfe71c; padding: 6px 4px 7px 0 }
+.loot-records .loot-nation, .loot-records strong { font-size: 12px }
+.loot-records time { font-size: 11px; color: #a1bbce }
+.loot-records .loot-amounts { gap: 2px 9px; font-size: 11px }
+#hud:has(.loot-log[open]) #res { max-height: calc(100dvh - var(--bar-h) - 60px); overflow-y: auto; scrollbar-width: thin }
+.loot-result { border-top: 1px solid #93d4ff30; margin-top: 15px; padding-top: 14px }
+.loot-result > strong { display: block; margin-top: 12px }
+.loot-result .loot-amounts { font-size: clamp(13px,1.1vw,17px) }
+@media (prefers-reduced-motion: no-preference) {
+  .loot-notice { animation: loot-in .28s ease-out }
+}
+@keyframes loot-in { from { opacity: 0; transform: translateY(-6px) } }
+@media (max-width: 650px), (max-height: 500px) {
+  #topcenter > .loot-notice { padding: 5px 8px; gap: 6px }
+  .loot-notice svg { display: none }
+  .loot-notice .loot-amounts { gap: 2px 7px; font-size: 11px }
+  .loot-notice .loot-nation { font-size: 12px }
+}

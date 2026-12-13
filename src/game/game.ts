@@ -579,13 +579,18 @@ export class Game {
       important: true,
       color: '#ff8a65',
     });
-    // Butin : le vainqueur met la main sur une part des réserves du vaincu.
-    if (killer && killer.alive) {
-      const credits = Math.floor(p.credits * ELIMINATION_LOOT);
-      killer.credits += credits;
-      killer.metal += p.metal * ELIMINATION_LOOT;
-      killer.uranium += p.uranium * ELIMINATION_LOOT;
-      if (credits > 0) this.log(`💰 Butin pris à ${p.name} : +${credits} crédits`, { to: killer.id, color: '#ffd166' });
+    // Enregistrer les montants réellement versés avant de vider les stocks du vaincu.
+    if (killer?.alive) {
+      const loot = {
+        nation: p.id, tick: this.tick,
+        credits: Math.floor(p.credits * ELIMINATION_LOOT),
+        metal: p.metal * ELIMINATION_LOOT,
+        uranium: p.uranium * ELIMINATION_LOOT,
+      };
+      killer.credits += loot.credits;
+      killer.metal += loot.metal;
+      killer.uranium += loot.uranium;
+      killer.conquests = [...killer.conquests, loot];
     }
     p.credits = 0;
     p.metal = 0;

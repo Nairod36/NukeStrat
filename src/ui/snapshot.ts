@@ -54,6 +54,7 @@ export function buildRes(g: Game): ResSlice {
   const deployed = g.deployedTroops(me);
   const total = h.troops + deployed;
   return {
+    conquests: h.conquests,
     strategy: {
       active: h.alive && g.phase === 'play',
       logging: h.logging, wood: h.wood, harvest: harvest(h), hasWorks: g.hasWorks(me),

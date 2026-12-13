@@ -1,5 +1,6 @@
 import { fmt } from '../../render/labels';
 import { Operations } from './Operations';
+import { ConquestLog } from './Conquests';
 import { Strategy } from './Strategy';
 import { memo, useState } from 'react';
 import { useUi } from './context';
@@ -123,6 +124,7 @@ export const ResourcePanel = memo(function ResourcePanel({ closeDrawer }: { clos
       <Operations closeDrawer={closeDrawer} />
       <Credits />
       <Stocks />
+      <ConquestLog />
       <Territory />
       <Strategy closeDrawer={closeDrawer} />
     </div>
