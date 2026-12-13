@@ -5,7 +5,7 @@ import './style.css';
 import './ui/hud.css';
 import './ui/design.css';
 import './ui/menu.css';
-import './ui/coast.css';
+import './ui/title.css';
 import { App } from './ui/App';
 import { restartOptions, urlOptions } from './ui/options';
 

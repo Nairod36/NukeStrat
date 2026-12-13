@@ -77,7 +77,7 @@ function Figures({ rows }: { rows: [string, string | number][] }) {
   return <dl>{rows.map(([title, value]) => <div key={title}><dt>{title}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
-export function Monitor({ close }: {close: () => void}) {
+export function Monitor() {
   const [data, set] = useState<Metrics>();
   const [samples, record] = useState<number[]>([]);
   const [error, fail] = useState('');
@@ -103,7 +103,6 @@ export function Monitor({ close }: {close: () => void}) {
   const r = data?.rooms;
   const max = Math.max(100, ...samples);
   return <section className="monitor">
-    <button onClick={close}>← Accueil</button>
     <h2>État des services</h2>
     {!data ? <p role="status">{error || 'Lecture des mesures…'}</p> : <>
       <p>Dernière mesure à {new Date(data.now).toLocaleTimeString('fr-FR')} · Actualisation toutes les 5 s</p>
@@ -118,7 +117,7 @@ export function Monitor({ close }: {close: () => void}) {
               Retard de simulation · {r.lagMs} ms
               <svg role="img" aria-label="Retard de la boucle, 60 dernières mesures au maximum" viewBox="0 0 360 70">
                 {samples.map((v,i) => <rect key={i} x={360-(samples.length-i)*6} y={68-v/max*65}
-                  width="4" height={2+v/max*65} fill={v>=100?'#c54b2b':'#226860'}/>)}
+                  width="4" height={2+v/max*65} fill={v>=100?'#ff8466':'#6de1c7'}/>)}
               </svg>
               Pic depuis le démarrage · {r.peakLag} ms
             </div>

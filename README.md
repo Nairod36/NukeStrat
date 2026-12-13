@@ -4,6 +4,10 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.1
+
+Le blason de l’écran titre ouvre le choix de nation. **Jouer en solo** permet de configurer la carte. **Multijoueur** réunit les salons, leur création et la saisie des codes. **Bâtiments** et **Guide** sont accessibles directement. Les flèches parcourent les quatre commandes. **Entrée** valide et **Échap** revient au menu depuis les pages secondaires. Le bouton de plein écran apparaît sur les navigateurs compatibles.
+
 ## Version 0.4.0
 
 - Survolez un bâtiment et appuyez sur **U**, ou faites **Maj + clic** pour lancer son amélioration. En mode visée, U conserve sa fonction de changement de parabole.
@@ -23,7 +27,7 @@ npm run sim        # simulation sans affichage (IA contre IA) pour équilibrer
 npm run sim -- 600 42 archipelago large 12   # durée (s), graine, carte (continents | mixed | archipelago), taille (small | medium | large | huge | atlas), bots
 ```
 
-La galerie donne un accès direct aux neuf maquettes et le guide est organisé par chapitre. Le bandeau est une illustration vectorielle dans `src/ui/Horizon.tsx`. Pour régénérer les icônes de la barre d’actions depuis la scène du jeu, exécutez `blender -b art/NukeStrat.blend --python-exit-code 1 --python art/menu.py` avec Blender 4.3.
+La galerie donne un accès direct aux neuf maquettes et le guide est organisé par chapitre. Le lettrage est dessiné dans `src/ui/TitleScreen.tsx` et le décor est fourni par `src/ui/art/armada.webp`. Pour régénérer les icônes de la barre d’actions depuis la scène du jeu, exécutez `blender -b art/NukeStrat.blend --python-exit-code 1 --python art/menu.py` avec Blender 4.3.
 
 La taille Grande (640 × 400) est proposée au premier lancement. Les préférences déjà enregistrées sont conservées. Le menu propose trois types de carte (continents, continent et îles, archipel), cinq tailles (de 320 × 200 à 1 280 × 800 cases sur Atlas), le nombre d'adversaires, la difficulté, la couleur et la graine, avec un aperçu de la carte qui sera jouée.
 
@@ -35,7 +39,7 @@ Pour préparer une nouvelle version, utilisez par exemple `npm version patch --n
 
 ## Multijoueur
 
-L’accueil affiche les salons publics en temps réel. Choisissez le nom et la couleur de votre nation, puis cliquez sur **Rejoindre**. Les salons complets restent visibles jusqu’au lancement. **Jouer en solo** fonctionne aussi sans serveur de salons.
+Choisissez le nom et la couleur de votre nation depuis le blason. Dans **Multijoueur**, cliquez sur **Rejoindre** à côté d’un salon public ou saisissez un code à six caractères. Les salons complets restent visibles jusqu’au lancement. **Jouer en solo** fonctionne aussi sans serveur de salons.
 
 **Créer un salon** propose une visibilité publique par défaut. Sélectionnez **Privé** pour jouer uniquement sur invitation. L’hôte choisit la carte, sa taille, la graine et de zéro à six IA. Dans la salle d’attente, cliquez sur le code pour le copier ou sur **Copier le lien** pour partager une invitation directe. Ouvrir ce lien rejoint le salon avec la nation mémorisée. Tout détenteur du code ou du lien peut entrer tant qu’il reste une place. Les salons sans joueur sont fermés et les invitations expirent au lancement ou après quinze minutes d’attente.
 
