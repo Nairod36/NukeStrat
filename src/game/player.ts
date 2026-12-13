@@ -1,5 +1,14 @@
 import type { Difficulty } from './constants';
 
+/** Un reçu par nation conquise, conservé même après avoir dépensé le butin. */
+export interface Conquest {
+  readonly nation: number;
+  readonly tick: number;
+  readonly credits: number;
+  readonly metal: number;
+  readonly uranium: number;
+}
+
 export class Player {
   forests = 0;
   logging = false;
@@ -33,6 +42,7 @@ export class Player {
   /** Cumul des recettes de commerce et des gains ou pertes au marché. */
   tradeTotal = 0;
   marketTotal = 0;
+  conquests: readonly Conquest[] = [];
 
   tiles = 0;
   tileList: number[] = [];

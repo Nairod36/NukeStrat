@@ -1,10 +1,12 @@
 import type { Arc, BuildingType, MarketRes, NukeType } from '../game/constants';
+import type { Conquest } from '../game/player';
 
 /** Types de l'état d'interface : tout est immuable et sérialisable, sauf les callbacks du menu contextuel. */
 
 export type Mode = { kind: 'fleet'; id?: number; cruiser?: number } | { kind: 'none' } | { kind: 'build'; type: BuildingType } | { kind: 'nuke'; type: NukeType; arc: Arc };
 
 export interface ResSlice {
+  conquests: readonly Conquest[];
   strategy: {
     logging: boolean; wood: number; harvest: number; rush: number; hasWorks: boolean;
     active: boolean; forests: number; bonus: number; recover: boolean;

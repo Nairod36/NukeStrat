@@ -7,6 +7,7 @@ import { Crest } from '../TitleScreen';
 import type { EndInfo } from '../state';
 import type { GameController } from '../controller';
 import { useCtl, useUi } from './context';
+import { ConquestResult } from './Conquests';
 import './end.css';
 
 /** Échantillons du relief et de l'occupation. Les anciennes côtes restent visibles après une inondation. */
@@ -110,7 +111,7 @@ function Result({ end }: { end: EndInfo }) {
   const summary = useMemo(() => {
     const g = ctl.game;
     const frames = ctl.history.frames.slice();
-    return { frames, duration: clock(Math.floor(frames.at(-1)!.tick / TPS)), peak: g.human.peakTiles,
+    return { frames, duration: clock(Math.floor(frames.at(-1)!.tick / TPS)), peak: g.human.peakTiles, conquests: g.human.conquests,
       finished: g.phase === 'ended', map: MAP_TYPES.find(m => m.type === g.opts.mapType)?.name };
   }, [ctl, end]);
   useLayoutEffect(() => {
@@ -132,6 +133,7 @@ function Result({ end }: { end: EndInfo }) {
           <h1 id="end-title">{end.title}</h1>
           <p id="end-text">{end.text}</p>
           <div className="result-score"><strong>{summary.peak.toLocaleString('fr-FR')}</strong> cases au maximum</div>
+          <ConquestResult entries={summary.conquests} />
         </div>
         <Timeline key={summary.duration + end.text} frames={summary.frames}/>
       </div>

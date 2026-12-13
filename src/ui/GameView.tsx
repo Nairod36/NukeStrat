@@ -7,6 +7,7 @@ import { CtlContext } from './hud/context';
 import { CtxMenu, LogPanel, Toasts, Tooltip, ZoomBox } from './hud/Floating';
 import { MarketPanel } from './hud/MarketPanel';
 import { EndScreen } from './hud/EndScreen';
+import { ConquestNotice } from './hud/Conquests';
 import { HelpOverlay, PauseMenu } from './hud/Overlays';
 import { Tutorial } from './hud/Tutorial';
 import { SiteMarkers } from './hud/SiteMarkers';
@@ -61,6 +62,7 @@ export function GameView({ opts, dev, session }: Launch) {
               <ModeBox />
               <SpawnBox />
               {ctl.tutorial && <Tutorial/>}
+              <ConquestNotice />
             </div>
             <RightColumn closeDrawer={closeDrawer} />
             <MiniMap />

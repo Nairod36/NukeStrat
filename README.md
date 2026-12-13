@@ -4,6 +4,14 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.5
+
+[Voir le butin après une conquête sur Continents](docs/butin-045.jpg)
+
+- Un bandeau affiche pendant six secondes le butin de vos conquêtes, y compris lorsque le journal est masqué. Les prises rapprochées sont regroupées.
+- Ouvrez **Votre nation → Butin** pour retrouver les montants reçus par adversaire et le total de la partie. Le bilan final rappelle la dernière prise et le cumul.
+- Publiez le site et le serveur de salons issus de la même compilation. La signature multijoueur change avec l’enregistrement des conquêtes.
+
 ## Version 0.4.4
 
 - Le **Tutoriel** propose une partie guidée à six étapes sur une petite carte avec trois bots en difficulté facile. Le placement est libre de toute limite de temps et le budget de départ est majoré pour la leçon. Une fois le tutoriel terminé, la partie continue.
@@ -128,7 +136,7 @@ location = /play {
 - **Puits de pétrole** : à poser sur un gisement de pétrole (taches sombres) ; il rapporte des crédits en continu.
 - **Port** : sur la côte d'une mer assez grande. Il envoie régulièrement un cargo vers un autre port ; à l'arrivée, les deux ports sont payés, d'autant plus que la route est longue, et davantage entre alliés. Une batterie côtière ennemie peut couler un cargo et empocher une partie de sa cargaison.
 - **Marché mondial** (`M`) : achat et vente de métal et d'uranium. Le cours glisse avec les échanges de tout le monde (les IA commercent aussi) puis revient vers son prix de base. Taxe de 25 %, réduite à 10 % avec un port.
-- **Butin** : éliminer une nation rapporte la moitié de ses réserves.
+- **Butin** — La nation qui prend la dernière case reçoit immédiatement 50 % des crédits restants, arrondis à l’entier inférieur, et la moitié du métal et de l’uranium. Le bois ne fait pas partie du butin. Si la dernière case redevient neutre, personne ne reçoit ces ressources.
 - **Silo nucléaire** — Chaque silo terminé offre trois tirs immédiats et récupère un tir toutes les 10 secondes. Le compteur affiche le stock cumulé et le délai avant le prochain tir récupéré.
 - **Salve** — Choisissez ×1, ×2 ou ×3, puis la bombe et la cible. Tous les missiles de la salve partent au même instant vers cette case. Les prix affichés couvrent toute la salve. Les silos les plus proches participent selon leur stock. Pour viser plusieurs cases, choisissez ×1 et maintenez Maj en cliquant sur les cases successives.
 - **Bombes** — Le rayon de la bombe A est de 13 cases et celui de la bombe H de 28 cases. Elles rasent les bâtiments, tuent des troupes et irradient la zone. Les SAM neutralisent chacun un projectile par charge et ont un plafond de 18, 25 ou 32 selon leur niveau. La visée affiche les portées de 24, 30 ou 36 cases, en cyan pour votre camp et orange pour les adversaires. Les pointillés indiquent une recharge (8, 7 ou 6 secondes).

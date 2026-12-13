@@ -135,7 +135,11 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
           qui la traversent avancent {RAIN_PENALTY} % moins vite. Les navires conservent leur vitesse.
           <br/>Gagnez en restant la dernière nation en vie ou en tenant <b>deux relais sur trois pendant {HOLD_SECONDS} secondes</b>.
           Cliquez sur A, B ou C pour les repérer. Un clic sur la terre à conquérir oriente votre progression.
-          En campagne longue, le décompte ne commence qu’à {CAMPAIGN_MINUTES} minutes de jeu. La perte de la majorité remet le compteur à zéro. Éliminer une nation vous fait <b>piller {Math.round(ELIMINATION_LOOT * 100)} % de ses réserves</b>.
+          En campagne longue, le décompte ne commence qu’à {CAMPAIGN_MINUTES} minutes de jeu. La perte de la majorité remet le compteur à zéro.
+        </p>
+        <p>
+          Prenez la <b>dernière case</b> d’une nation pour recevoir {Math.round(ELIMINATION_LOOT * 100)} % de ses crédits restants
+          (arrondis à l’entier inférieur), de son métal et de son uranium. Consultez <b>Votre nation → Butin</b> pour le détail de chaque conquête.
         </p>
       </article>}
       {(!topic || topic === 'diplomacy') && <article className="h-card">
