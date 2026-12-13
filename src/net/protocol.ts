@@ -22,7 +22,7 @@ export type Command =
 export type Order = { pid: number; cmd: Command };
 export type Frame = { kind: 'frame'; tick: number; orders: Order[]; left: number[]; hash?: number };
 export const ROOM_CAPACITY = 4;
-export type RoomSettings = { size: MapSize; mapType: MapType; difficulty: Difficulty; bots: number };
+export type RoomSettings = { campaign?: boolean; size: MapSize; mapType: MapType; difficulty: Difficulty; bots: number };
 export type PublicRoom = RoomSettings & { code: string; host: string; players: number };
 export type Multiplayer = { version: string; simulation: string };
 export type Lobby = RoomSettings & Multiplayer & {
@@ -101,6 +101,7 @@ export function fingerprint(g: Game): number {
   let hash = g.tick;
   const mix = (n: number) => { hash = Math.imul(hash ^ n, 16777619); };
   mix(g.spawnTicks);
+  mix(Number(!!g.opts.campaign));
   mix(g.rng.state);
   for (let i = 0; i < g.N; i++) mix(g.owner[i] | (g.map.terrain[i] << 8) | (g.map.surfRes[i] << 16));
   for (const p of g.players) if (p) {
@@ -124,7 +125,7 @@ export function fingerprint(g: Game): number {
     mix(m.id); mix(m.owner); mix(NUKE_TYPES.indexOf(m.type)); mix(m.tx); mix(m.ty); mix(Math.round(m.traveled * 100));
   }
   for (const a of g.attacks) {
-    mix(a.id); mix(a.attacker); mix(a.target); mix(a.front ?? -1); mix(Math.round(a.troops * 100));
+    mix(a.id); mix(a.attacker); mix(a.target); mix(a.front ?? -1); mix(Math.round(a.acc * 1e6)); mix(Math.round(a.troops * 100));
   }
   for (const b of g.boats) {
     mix(b.id); mix(b.owner); mix(Number(b.returning)); mix(b.path.length);
@@ -138,6 +139,6 @@ export function fingerprint(g: Game): number {
   for (const c of g.cargos) {
     mix(c.id); mix(c.owner); mix(c.hp); mix(c.to); mix(Math.round(c.pos * 100));
   }
-  mix(g.heldTicks); mix(g.winner);
+  mix(g.leader); mix(g.heldTicks); mix(g.winner);
   return hash;
 }

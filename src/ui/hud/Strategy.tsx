@@ -1,5 +1,7 @@
+import { RAIN_PENALTY } from '../../game/weather';
+import { clock } from '../snapshot';
 import { TPS } from '../../game/constants';
-import { HOLD_TICKS, RUSH_BONUS, RUSH_COST, RUSH_SECONDS, WOOD_CAP } from '../../game/strategy';
+import { HOLD_SECONDS, HOLD_TICKS, RUSH_BONUS, RUSH_COST, RUSH_SECONDS, WOOD_CAP } from '../../game/strategy';
 import { CITY_RANKS } from '../../game/upgrades';
 import { useState } from 'react';
 import { useCtl, useUi } from './context';
@@ -61,12 +63,17 @@ export function Strategy({ closeDrawer }: { closeDrawer: () => void }) {
 export function Objectives() {
   const ctl = useCtl();
   const status = useUi((u) => u.connection);
-  const { relays, leader, ticks } = useUi((u) => u.res.strategy);
+  const rain = useUi(u => u.top.rainSeconds);
+  const { relays, leader, ticks, relayDelay } = useUi((u) => u.res.strategy);
   if (status) return <div className="objectives panel" role="status">{status} <button onClick={() => ctl.quit()}>Menu</button></div>;
   return <div className="objectives panel">
     {relays.map((r, i) => <button key={i} style={{ color: r.color }} title={'Relais ' + 'ABC'[i] + ' · ' + r.name}
       onClick={() => ctl.renderer.focus(ctl.game.relays[i], 9)}>◇ {'ABC'[i]}</button>)}
-    <span>{leader ? leader + ' · ' + Math.ceil((HOLD_TICKS - ticks) / TPS) + ' s' : 'Tenir 2 relais pendant 90 s'}</span>
+    <span>{relayDelay ? `Activation dans ${clock(relayDelay)}` : leader ? leader + ' · ' + Math.ceil((HOLD_TICKS - ticks) / TPS) + ' s' : `Tenir 2 relais pendant ${HOLD_SECONDS} s`}</span>
+    {rain > 0 && <span className="rain" title={`Progression terrestre réduite de ${RAIN_PENALTY} % dans le cercle bleu`}>
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <path d="M5 15a4 4 0 0 1 1-8 6 6 0 0 1 11.6 1A3.5 3.5 0 0 1 19 15M9 14l-2 5m7-5-3 7m7-4-1 2"/>
+      </svg>Averse · −{RAIN_PENALTY} % · {rain} s</span>}
     <div className="objective-fill" style={{ width: ticks * 100 / HOLD_TICKS + '%' }} />
   </div>;
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Game } from '../src/game/game';
+import { Game, landAdvance } from '../src/game/game';
 import { Terrain } from '../src/game/constants';
 import { advance, execute, fingerprint, validCommand } from '../src/net/protocol';
 import { buildRes } from '../src/ui/snapshot';
@@ -264,4 +264,16 @@ test('le même contre est rejoué par les deux clients', () => {
     assert.ok(g.players[1]!.troops < 210);
   }
   assert.equal(fingerprint(a), fingerprint(b));
+});
+
+test('progression réduite de 12 % sur les deux types de fronts, plafond compris', () => {
+  assert.equal(landAdvance(400, true), 5 * .88);
+  assert.equal(landAdvance(784, false), 3 * .88);
+  assert.equal(landAdvance(1e6, false), 60 * .88);
+  const g = game();
+  const start = g.human.tiles;
+  assert.ok(g.attack(1, 0, .4).ok);
+  g.update();
+  assert.equal(g.human.tiles - start, 4);
+  assert.ok(Math.abs(g.attacks[0].acc - .4) < 1e-8);
 });

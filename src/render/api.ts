@@ -26,6 +26,8 @@ export interface Insets {
 
 /** Ce que l'interface connaît du moteur de rendu. */
 export interface RendererApi {
+  /** Repères interactifs de la carte, en pixels CSS depuis le coin supérieur gauche. */
+  markerBoxes: { x: number; y: number; w: number; h: number }[];
   readonly canvas: HTMLCanvasElement;
   readonly game: Game;
   /** Aperçu de construction ou de frappe sous le curseur. */

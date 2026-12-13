@@ -4,6 +4,16 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.3
+
+[Voir l’extrait de jeu](src/ui/art/gameplay.mp4) · [Voir le bilan d’une partie sur Archipel](docs/bilan-043.jpg)
+
+- **Voir la partie** ouvre la capture d’une partie solo avec son interface complète. Le fond du menu montre le même extrait recadré et peut être mis en pause.
+- **Classique** garde les relais actifs dès le départ. **Campagne longue** diffère leur décompte jusqu’à la douzième minute de jeu, en solo et en salon. Les deux formats permettent de gagner à tout moment par élimination.
+- La progression terrestre ralentit de 12 %. À partir de la deuxième minute, un orage traverse la carte pendant une minute, toutes les deux minutes et demie. Quand la tête d’un front passe sous la pluie, ce front avance encore 20 % moins vite. La mini-carte indique la zone touchée.
+- Le bilan animé permet de parcourir l’évolution des territoires, des relais et de vos effectifs. Les instantanés sont conservés en mémoire pour la partie en cours. Leur espacement augmente sur les parties longues.
+- Pour le multijoueur, mettez à jour le client et le serveur de jeu ensemble. Les anciennes versions ne partagent pas les mêmes règles de simulation.
+
 ## Version 0.4.2
 
 L’accueil présente une boucle muette de 15 secondes tournée avec le moteur du jeu. Le bouton près du numéro de version permet de la suspendre. La vidéo s’arrête dans les fenêtres de réglages et les onglets masqués. L’illustration reste disponible en cas d’erreur de lecture ou si le navigateur demande une réduction des animations ou des données.
@@ -81,7 +91,7 @@ location = /play {
 
 ## Décisions stratégiques
 
-- **Relais.** Cliquez sur A, B ou C dans le bandeau pour situer les balises. La conquête de leur case donne le contrôle. Tenez au moins deux relais pendant 90 secondes consécutives pour gagner. Si la majorité change ou disparaît, le compteur repart à zéro.
+- **Relais.** Cliquez sur A, B ou C dans le bandeau pour situer les balises. La conquête de leur case donne le contrôle. Tenez au moins deux relais pendant 150 secondes consécutives une fois le décompte ouvert pour gagner. Si la majorité change ou disparaît, le compteur repart à zéro.
 - **Forêts.** Les cases boisées saines, sans bâtiment ni cratère, rapportent 0,4 × la racine carrée de leur nombre en crédits par seconde, avant l’effet de l’hiver. Chaque groupe de dix accélère les travaux de 2 % dans la limite de 30 %.
 - **Bois** — La coupe facultative se règle dans **Nation → Forêts**. Chaque seconde, elle produit la racine carrée du nombre de forêts productives divisée par cinq, arrondie à l’entier supérieur. En contrepartie, les crédits forestiers sont divisés par deux pendant la récolte. À 180 bois, la coupe se suspend. Dépenser 60 bois pendant un chantier ajoute 50 points de pourcentage à la vitesse de construction et d’amélioration pendant 30 secondes. Le bonus profite aussi aux chantiers lancés ensuite et ne se cumule pas avec lui-même.
 - **Montagnes** — À défense égale, une case de montagne exige 4,5 fois l’effectif nécessaire en plaine. Cela vaut aussi pour les débarquements.

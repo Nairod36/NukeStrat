@@ -378,7 +378,10 @@ export class EntityLayer implements EntityLayerApi {
   }
 
   private structScale(type: BuildingType): number {
-    return modelScale(this.ctx.zoom) * (type === 'city' ? 1.08 : 1);
+    // Une maquette lointaine doit laisser voir la côte et la couleur de la case.
+    const z = this.ctx.zoom;
+    const size = Math.min(modelScale(z), 1.55 + .26 * z);
+    return size * (type === 'city' ? 1.08 : 1);
   }
 
   // ───────────────────────── structures ─────────────────────────
@@ -553,7 +556,7 @@ export class EntityLayer implements EntityLayerApi {
           _l.makeScale(1, length, 1).setPosition(0, 0, 1.45 + 0.3 * Math.sin(cycle));
           this.crane[2].push(_m.multiply(_l));
         }
-        this.gauge(cx, st.y + 2.3 * 1.5 * sc, cz, progress, this.yellow);
+        if (zoom >= 6 || s.owner === game.human.id) this.gauge(cx, st.y + 3.45 * sc, cz, progress, this.yellow);
         if (zoom > 8 && Math.random() < dt * 12) {
           const a = time * 2.8 + st.phase;
           const x = cx + Math.sin(a) * ss, z = cz + Math.cos(a) * ss;
@@ -627,8 +630,9 @@ export class EntityLayer implements EntityLayerApi {
     const cam = this.ctx.camera;
     const dist = _d.set(x, y, z).distanceTo(cam.position);
     const u = this.fx.upp(dist);
-    const W = 44 * u;
-    const H = 6 * u;
+    const size = THREE.MathUtils.smoothstep(this.ctx.zoom, 2, 15);
+    const W = (14 + size * 24) * u;
+    const H = (2 + size * 2.5) * u;
     _m.compose(_p.set(x, y, z), cam.quaternion, _s.set(W + 2 * u, H + 2 * u, 1));
     this.gaugeBg.push(_m, this.dark);
     const f = Math.max(0.02, frac) * W;

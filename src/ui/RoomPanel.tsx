@@ -101,7 +101,7 @@ export function Directory({ directory, join, busy, children }: {
           <div className={'map-symbol ' + r.mapType} aria-hidden="true"><Icon name="globe" size={27}/></div>
           <div className="room-name">
             <strong>{r.host}</strong>
-            <span>{mapName(r)} · {MAP_SIZES[r.size].name} · {r.bots} IA{r.bots > 0 && ' (' + difficulties[r.difficulty].toLowerCase() + ')'}</span>
+            <span>{r.campaign && 'Campagne · '}{mapName(r)} · {MAP_SIZES[r.size].name} · {r.bots} IA{r.bots > 0 && ' (' + difficulties[r.difficulty].toLowerCase() + ')'}</span>
           </div>
           <span className="population"><Icon name="users" size={17}/>{r.players}/{ROOM_CAPACITY}</span>
           <button className="join-room" disabled={full || busy} onClick={() => join(r.code)}
@@ -184,7 +184,7 @@ export function WaitingRoom({ room, start, leave }: { room: Lobby; start: () => 
       <aside className="card room-map">
         <h2><Icon name="globe"/> {mapName(room)}</h2>
         <MapPreview {...room}/>
-        <p>{MAP_SIZES[room.size].name} · {room.bots} IA{room.bots > 0 && ' · ' + difficulties[room.difficulty]}</p>
+        <p>{room.campaign && 'Campagne · '}{MAP_SIZES[room.size].name} · {room.bots} IA{room.bots > 0 && ' · ' + difficulties[room.difficulty]}</p>
         <span>Graine {room.seed}</span>
       </aside>
     </div>

@@ -55,7 +55,7 @@ export function botThink(g: Game, p: Player): void {
       const ep = g.players[best]!;
       if (p.troops * ratio > ep.troops * d.attackThreshold * 0.5 || p.troops > p.maxTroops * 0.9) target = best;
     }
-    // Contester le compte à rebours, même si des terres neutres restent disponibles.
+    // Contester la majorité, même avant le décompte et si des terres neutres restent disponibles.
     if (g.leader && enemies.includes(g.leader)) target = g.leader;
     if (target >= 0) {
       const relay = g.relays.filter((t) => g.owner[t] === target && g.hasLandBorder(p.id, target, t))

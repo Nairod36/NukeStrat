@@ -73,27 +73,46 @@ export function OperationMarkers() {
     if (!root) return;
     let frame: number;
     const place = () => {
-      const placed: { x: number; y: number }[] = [];
+      const placed: { x: number; y: number; half: number }[] = [];
+      const { left, right, top, bottom } = ctl.renderer.insets;
+      const wide = window.innerWidth >= 1100;
+      const floor = Math.max(top + 54, window.innerHeight - bottom);
+      const boxes = ctl.renderer.markerBoxes;
+      boxes.length = 0;
       ops.forEach((op, i) => {
         const marker = root.children[i] as HTMLElement;
         const point = ctl.renderer.tileToScreen(op.markerTile);
         marker.hidden = !point;
         if (!point) return;
-        const x = Math.max(54, Math.min(window.innerWidth - 54, Math.round(point.x)));
-        const base = Math.max(ctl.renderer.insets.top + 54, Math.round(point.y));
+        // Conserver les commandes entièrement visibles quand le front longe un panneau.
+        const half = op.kind === 'boat' ? 70 : 56;
+        const edge = window.innerWidth - right;
+        const safe = wide && point.x >= left - 8 && point.x <= edge + 8;
+        const x = Math.max((safe ? left : 0) + half,
+          Math.min((safe ? edge : window.innerWidth) - half, Math.round(point.x)));
+        const base = Math.max(top + 54, Math.min(floor, Math.round(point.y)));
         // Conserver le décalage même si une autre opération se termine durant le clic.
         const previous = slots.current.get(op.id);
         let y = previous?.x === x && previous.base === base ? previous.y : base;
-        const step = base < window.innerHeight / 2 ? 46 : -46;
-        while (placed.some((p) => Math.abs(p.x - x) < 110 && Math.abs(p.y - y) < 46)) y += step;
-        placed.push({ x, y });
+        const step = base < (floor + top + 54) / 2 ? 48 : -48;
+        const occupied = () => placed.some(p => Math.abs(p.x - x) < half + p.half && Math.abs(p.y - y) < 48);
+        if (y < top + 54 || y > floor) y = base;
+        while (occupied()) y += step;
+        if (y < top + 54 || y > floor) {
+          y = base;
+          while (occupied()) y -= step;
+        }
+        // Sur un très petit écran, la liste des opérations reste disponible.
+        if (y < top + 54 || y > floor) { marker.hidden = true; return; }
+        placed.push({ x, y, half });
+        boxes.push({ x, y: y - 28, w: half * 2, h: 44 });
         slots.current.set(op.id, { x, base, y });
         marker.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
       });
       frame = requestAnimationFrame(place);
     };
     place();
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); ctl.renderer.markerBoxes.length = 0; };
   }, [ctl, ops, active]);
   if (!active || !ops.length) return null;
   return <div ref={layer} className="operation-markers">

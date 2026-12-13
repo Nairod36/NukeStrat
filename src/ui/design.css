@@ -207,24 +207,24 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 #zoombox #wide-map[aria-pressed=true] { border-color: var(--accent-2); color: var(--accent-2) }
 
 
-.arc-picker, .arc-picker button, .incoming { display: flex; align-items: center; justify-content: center; gap: 10px }
+.arc-picker, .arc-picker button, #topcenter .incoming { display: flex; align-items: center; justify-content: center; gap: 10px }
 .arc-picker { --arc: #ffd17a }
 .arc-picker.strategic { --arc: #f0adff }
 .arc-picker button { gap: 6px; min-height: 30px; background: #05131e; color: var(--arc); border: 1px solid currentColor; text-transform: capitalize; pointer-events: auto }
 .arc-picker button:hover { background: #203647 }
 .arc-picker kbd { border: 1px solid #ffffff42; padding: 1px 5px; border-radius: 4px; font-size: 11px }
-.incoming { padding: 7px 11px; max-width: 100%; color: #ffb595; border: 1px solid #ff7959; border-radius: 9px; background: linear-gradient(110deg,#551c20fa,#211724fa); box-shadow: 0 4px 16px #0e090975; font-size: 13px }
-.incoming strong, .incoming span { display: block; text-align: left }
-.incoming strong { text-transform: uppercase; letter-spacing: .045em; font-weight: 700; font-variant-numeric: tabular-nums }
-.incoming span { color: #ffe2d7; font-size: 12px; overflow-wrap: anywhere }
-.incoming button { pointer-events: auto; flex-shrink: 0; color: white; border-color: #ffae83a8; background: #843e34; font-size: 12px }
+#topcenter .incoming { padding: 7px 11px; max-width: 100%; color: #ffb595; border: 1px solid #ff7959; border-radius: 9px; background: linear-gradient(110deg,#551c20fa,#211724fa); box-shadow: 0 4px 16px #0e090975; font-size: 13px }
+#topcenter .incoming strong, #topcenter .incoming span { display: block; text-align: left }
+#topcenter .incoming strong { text-transform: uppercase; letter-spacing: .045em; font-weight: 700; font-variant-numeric: tabular-nums }
+#topcenter .incoming span { color: #ffe2d7; font-size: 12px; overflow-wrap: anywhere }
+#topcenter .incoming button { pointer-events: auto; flex-shrink: 0; color: white; border-color: #ffae83a8; background: #843e34; font-size: 12px }
 @media (prefers-reduced-motion: no-preference) {
-  .incoming svg { animation: incoming-pulse 1.15s ease-in-out infinite alternate }
+  #topcenter .incoming svg { animation: incoming-pulse 1.15s ease-in-out infinite alternate }
   @keyframes incoming-pulse { from { opacity: .6 } to { filter: drop-shadow(0 0 6px #ff8565) } }
 }
 @media (max-width: 580px) {
-  .incoming { gap: 6px; padding: 5px; font-size: 11px }
-  .incoming span { font-size: 10px }
+  #topcenter .incoming { gap: 6px; padding: 5px; font-size: 11px }
+  #topcenter .incoming span { font-size: 10px }
   .arc-picker button { padding: 3px 6px; font-size: 12px }
 }
 
@@ -277,3 +277,31 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
 #actions .act .cost { display: flex; align-items: center; gap: 2px; color: #d3dee0 }
 #actions .act .cost svg { width: 10px; height: 10px }
 #actions .act .cost svg:not(:first-child) { margin-left: 2px }
+
+/* Sur la carte, la place centrale appartient au terrain. */
+#hud { font-variant-numeric: tabular-nums }
+#topbar > span, #btn-market, #btn-menu, .objectives .rain { display: inline-flex; align-items: center; gap: 5px }
+#topbar .match-time { color: #ffe2aa; font-weight: 700 }
+#topbar .winter, .objectives .rain { color: #b6e4ff }
+.objectives .rain { border-left: 1px solid #9dc4df52; padding-left: 9px; white-space: nowrap }
+#actions .act:disabled { opacity: 1; background: #05111e66; color: #9eb4c6 }
+#actions .act:disabled .ico { opacity: .76; filter: saturate(.62) }
+#actions .act:disabled .cost { color: #9eb4c6 }
+#actions .act:enabled:not(.sel) { background: linear-gradient(#254151,#122632); border-color: #9ed5e74a }
+#actions .act:enabled:not(.sel):hover { border-color: var(--accent); background: #274c5b }
+#actions .act .key { font-weight: 700; opacity: 1 }
+#actions .act:enabled .key { color: #ffcd84 }
+#hud .res-row .lbl, #hud .force-split { color: #bbcedc }
+#hud .panel-title { font-family: var(--heading); font-size: 15px; letter-spacing: .1em; color: #d3ecf7 }
+#leaderboard .lb-row.me { color: #fff; background: #66d8ff1c; box-shadow: inset 2px 0 #72d9ff }
+#hud .lb-row .swatch { outline: 1px solid #ffffff3b }
+@media (min-width: 821px) and (max-width: 1499px) {
+  #topbar .winter-detail, #topbar .bar { display: none }
+  #topbar, #sysbar { gap: 7px; padding-inline: 8px; min-height: 34px }
+  #sysbar { gap: 2px; padding: 2px 4px }
+  #speed button, #btn-menu, #btn-market { padding-inline: 6px }
+}
+@media (max-width: 485px) {
+  .objectives .rain { font-size: 10px; padding-left: 4px }
+  .objectives button { padding-inline: 4px }
+}

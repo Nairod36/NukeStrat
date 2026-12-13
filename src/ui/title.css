@@ -334,30 +334,41 @@
 
 /* Le décor fixe couvre aussi le réseau lent et les navigateurs sans décodage vidéo. */
 .menu-movie {
-  width: 100%; height: 100%; object-fit: cover; object-position: 66% center;
+  width: 100%; height: 100%; object-fit: cover; object-position: center;
+  /* Garder le terrain au premier plan. La lecture dédiée montre aussi les panneaux latéraux. */
+  transform: scale(1.43); transform-origin: 32% center;
   position: absolute; inset: 0; opacity: 0;
-  mask-image: linear-gradient(90deg, #0004, #000 55%);
 }
 .menu-movie.visible { opacity: 1 }
 .backdrop:has(.menu-movie.visible)::after {
   content: ''; position: absolute; inset: 0;
-  background: linear-gradient(180deg,#010918ba, transparent 20%,transparent 73%, #010b1add),
-    linear-gradient(90deg, #030e22cc, #04102280 32%, transparent 62%);
+  background: linear-gradient(180deg,#010918d9, transparent 24%,transparent 74%, #010b1ae8),
+    linear-gradient(90deg, #030e22f5 4%, #041022bd 32%, transparent 62%, #0410222b);
 }
 @media (prefers-reduced-motion: no-preference) { .menu-movie { transition: opacity .65s ease } }
-.movie-release { display: flex; align-items: center; gap: 16px }
+.movie-release, .movie-controls { display: flex; align-items: center; gap: 12px }
+.movie-controls { gap: 4px }
+#menu dialog:has(.gameplay-preview) { width: min(94vw, 144vh, 1320px); max-width: none }
+#menu .gameplay-preview h2 { font-size: 22px; margin: 0; padding: 14px 54px 14px 18px }
+.gameplay-preview video { width: 100%; display: block; background: #051224; aspect-ratio: 16/9 }
+#menu .menu-foot .movie-watch {
+  height: 40px; display: flex; gap: 8px; align-items: center; background: #05152ab0;
+  color: #e4effe; border: 1px solid #d5eaff65; font-size: 13px; white-space: nowrap;
+}
 #menu .menu-foot .movie-toggle {
   width: 40px; height: 40px; background: #05152ab0; color: #e4effe; border: 1px solid #d5eaff65;
 }
 #menu .movie-toggle:hover { color: #ffc96a; border-color: currentColor }
 @media (max-aspect-ratio: 1/1) {
-  .menu-movie { height: 70%; mask-image: none; object-position: 72% center }
+  .menu-movie { height: 76%; top: -10%; transform: none; object-position: 55% center }
   .backdrop:has(.menu-movie.visible)::after {
     background: linear-gradient(#011123cf, transparent 22%, transparent 32%, #051224d9 59%, #051224 70%);
   }
 }
 @media (max-width: 750px) {
-  .movie-release { gap: 8px }
+  .movie-release { gap: 6px }
+  .movie-watch span { display: none }
+  #menu .menu-foot .movie-watch { width: 36px; min-height: 36px; height: 36px; padding: 0; justify-content: center }
   #menu.start .menu-foot { padding-block: 4px 10px }
   #menu .menu-foot .movie-toggle { width: 36px; height: 36px; min-height: 36px; flex: none }
 }

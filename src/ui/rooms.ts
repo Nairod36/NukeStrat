@@ -25,7 +25,7 @@ const incompatible = 'Le site et le serveur utilisent des règles différentes. 
 const unavailable = 'Le serveur de salons est inaccessible. Vérifiez votre connexion ou réessayez plus tard.';
 
 function validSettings(r: RoomSettings) {
-  return r && isSize(r.size) && isMapType(r.mapType) && isDifficulty(r.difficulty)
+  return r && (r.campaign === undefined || typeof r.campaign === 'boolean') && isSize(r.size) && isMapType(r.mapType) && isDifficulty(r.difficulty)
     && Number.isInteger(r.bots) && r.bots >= 0 && r.bots <= 6;
 }
 
@@ -52,7 +52,8 @@ export function readRoomMessage(data: unknown, simulation: string): Message | nu
         && Number.isInteger(m.seat) && m.seat >= 0 && m.seat < m.names.length
         && m.host === (m.seat === 0) ? m : null;
     case 'start':
-      return Array.isArray(m.opts?.seats) && Number.isInteger(m.pid) && m.pid > 0 && m.pid <= m.opts.seats.length ? m : null;
+      return Array.isArray(m.opts?.seats) && (m.opts.campaign === undefined || typeof m.opts.campaign === 'boolean')
+        && Number.isInteger(m.pid) && m.pid > 0 && m.pid <= m.opts.seats.length ? m : null;
     default: return null;
   }
 }

@@ -1,3 +1,4 @@
+import { inStorm, RAIN_PENALTY, stormAt } from './weather';
 import { CRUISER, updateNavy, type Cruiser } from './navy';
 import { Enclaves } from './enclaves';
 import { cityCapacity, cityIncome, maxLevel, upgradeCost } from './upgrades';
@@ -12,7 +13,7 @@ import {
 import type { Arc, BuildingType, Difficulty, MapType, MarketRes, NukeType } from './constants';
 import { generateMap, landRegions } from './map';
 import type { GameMap } from './map';
-import { harvest, HOLD_TICKS, relaySites, RUSH_COST, RUSH_SECONDS, workBonus } from './strategy';
+import { CAMPAIGN_MINUTES, harvest, HOLD_TICKS, relaySites, RUSH_COST, RUSH_SECONDS, workBonus } from './strategy';
 import type { Reserve } from './strategy';
 import { Player } from './player';
 import { MinHeap, RNG } from './rng';
@@ -40,6 +41,11 @@ export interface Structure {
   /** Port : tuile d'eau où accostent les cargos (−1 pour les autres structures). */
   dock: number;
   alive: boolean;
+}
+
+/** Progression terrestre en cases par tick. La réserve fractionnaire est conservée par front. */
+export function landAdvance(troops: number, neutral: boolean): number {
+  return 0.88 * Math.min(60, 1 + Math.sqrt(troops) / (neutral ? 5 : 14));
 }
 
 export interface Attack {
@@ -148,6 +154,7 @@ export interface GameOptions {
   difficulty: Difficulty;
   playerName: string;
   mapType: MapType;
+  campaign?: boolean;
   /** Couleur de l'humain (index dans PLAYER_COLORS, 0 par défaut). */
   colorIndex?: number;
   /** En réseau, les humains précèdent les IA. Le point de vue reste local. */
@@ -711,7 +718,12 @@ export class Game {
     return OK;
   }
 
+  get storm() {
+    return stormAt(this.opts.seed, this.tick, this.w, this.h);
+  }
+
   private processAttacks(): void {
+    const storm = this.storm;
     const done: Attack[] = [];
     for (const a of this.attacks) {
       const att = this.players[a.attacker];
@@ -725,8 +737,8 @@ export class Game {
         done.push(a);
         continue;
       }
-      const speed = Math.min(60, 1 + Math.sqrt(a.troops) / (a.target === 0 ? 5 : 14));
-      a.acc += speed;
+      const pace = inStorm(storm, a.front ?? a.origin, this.w) ? 1 - RAIN_PENALTY / 100 : 1;
+      a.acc += landAdvance(a.troops, a.target === 0) * pace;
       let finished = false;
       while (a.acc >= 1 && a.troops > 0) {
         const next = a.heap.pop();
@@ -1948,10 +1960,21 @@ export class Game {
     return OK;
   }
 
+  /** La campagne retarde le décompte des relais, jamais une victoire par élimination. */
+  get relayDelay(): number {
+    return this.opts.campaign ? Math.max(0, CAMPAIGN_MINUTES * 60 * TPS - this.tick) : 0;
+  }
+
   private updateRelays(): void {
     const [a, b, c] = this.relays.map((t) => this.owner[t]);
     const id = a && (a === b || a === c) ? a : b && b === c ? b : 0;
-    if (id !== this.leader) {
+    // L’IA doit pouvoir contester la majorité même pendant le délai de campagne.
+    if (this.relayDelay > 0) {
+      this.leader = id;
+      return;
+    }
+    const opening = this.opts.campaign && this.tick === CAMPAIGN_MINUTES * 60 * TPS;
+    if (id !== this.leader || (opening && id)) {
       this.heldTicks = 0;
       this.leader = id;
       if (id) this.log(this.players[id]!.name + ' contrôle le réseau. Reprenez un relais !', { important: true });

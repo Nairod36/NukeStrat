@@ -28,6 +28,7 @@ export class Renderer implements RendererApi {
   selectedCruiser: number | null = null;
   seaPreview: number[] | null = null;
   private routes: SeaRoutes;
+  markerBoxes: RendererApi['markerBoxes'] = [];
   hoverTile = -1;
   insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -398,6 +399,9 @@ export class Renderer implements RendererApi {
     this.landmarks.update();
     u.uTime.value = now;
     u.uZoom.value = rig.zoom;
+    const storm = g.storm;
+    if (storm) u.uStorm.value.set(storm.x + .5, storm.y + .5, storm.radius);
+    else u.uStorm.value.set(0, 0, 0);
     const near = rig.dist * 1.15 + 0.35 * this.maxDim;
     const far = near + this.maxDim + rig.dist * 0.8;
     this.fog.near = near;
@@ -441,7 +445,7 @@ export class Renderer implements RendererApi {
     this.clearForStructures(now);
     this.trees.update(rig.zoom, t.x, t.z, rig.dist);
     this.labels.update(rig.zoom, rig.height, cam, (id) => this.territory.isAlly(id),
-      this.preview.kind === 'nuke' ? this.preview.tile : -1);
+      this.preview.kind !== 'none' ? this.preview.tile : this.hoverTile, this.markerBoxes);
     this.gl.render(this.scene, cam);
   }
 

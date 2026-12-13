@@ -10,7 +10,7 @@ export interface ResSlice {
     active: boolean; forests: number; bonus: number; recover: boolean;
     cities: { id: number; tile: number; level: number; progress: number | null;
       income: number; price: string; seconds: number; canUpgrade: boolean }[];
-    relays: { color: string; name: string }[]; leader: string; ticks: number;
+    relays: { color: string; name: string }[]; leader: string; ticks: number; relayDelay: number;
   };
   troops: string;
   available: number;
@@ -41,6 +41,7 @@ export interface ResSlice {
 
 export interface TopSlice {
   time: string;
+  rainSeconds: number;
   winterPct: number;
   winterLabel: number;
   missiles: number;

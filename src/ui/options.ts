@@ -62,6 +62,7 @@ export function store(key: string, value: string): void {
 }
 
 export interface Settings {
+  campaign: boolean;
   colorIndex: number;
   mapType: MapType;
   size: SizeKey;
@@ -69,13 +70,14 @@ export interface Settings {
   difficulty: Difficulty;
 }
 
-export const DEFAULTS: Settings = { colorIndex: 0, mapType: 'mixed', size: 'large', bots: DEFAULT_BOTS, difficulty: 'normal' };
+export const DEFAULTS: Settings = { campaign: false, colorIndex: 0, mapType: 'mixed', size: 'large', bots: DEFAULT_BOTS, difficulty: 'normal' };
 
 export function loadSettings(): Settings {
   try {
     const o = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>;
     const size = isSize(o.size) ? o.size : DEFAULTS.size;
     return {
+      campaign: o.campaign === true,
       colorIndex: clampColor(Number(o.colorIndex)),
       mapType: isMapType(o.mapType) ? o.mapType : DEFAULTS.mapType,
       size,
@@ -112,6 +114,7 @@ export function restartOptions(): GameOptions | null {
       difficulty: isDifficulty(o.difficulty) ? o.difficulty : 'normal',
       playerName: typeof o.playerName === 'string' && o.playerName ? o.playerName.slice(0, 20) : 'Vous',
       mapType: isMapType(o.mapType) ? o.mapType : 'continents',
+      campaign: o.campaign === true,
       colorIndex: clampColor(Number(o.colorIndex ?? 0)),
     };
   } catch {
@@ -141,6 +144,7 @@ export function urlOptions(): { opts: GameOptions; dev: DevOptions } | null {
       difficulty: isDifficulty(diff) ? diff : 'normal',
       playerName: (q.get('name') || savedName() || 'Vous').slice(0, 20),
       mapType: isMapType(map) ? map : DEFAULTS.mapType,
+      campaign: q.get('campaign') === '1',
       colorIndex: clampColor(Number(q.get('color') ?? 0)),
     },
     dev,

@@ -143,11 +143,11 @@ export function attachRooms(server: HttpServer) {
         peer.name = m.name.trim().slice(0, 20);
         if (m.kind === 'create') {
           if (rooms.size >= 24) return reject('Serveur complet');
-          if (!isSize(m.size) || !isMapType(m.mapType) || !isDifficulty(m.difficulty) ||
+          if ((m.campaign !== undefined && typeof m.campaign !== 'boolean') || !isSize(m.size) || !isMapType(m.mapType) || !isDifficulty(m.difficulty) ||
             !Number.isInteger(m.seed) || !Number.isInteger(m.bots) || m.bots < 0 || m.bots > 6) return reject('Options invalides');
           let code: string;
           do { code = randomInt(36 ** 6).toString(36).padStart(6, '0').toUpperCase(); } while (rooms.has(code));
-          const settings = { size: m.size, mapType: m.mapType, difficulty: m.difficulty, bots: m.bots };
+          const settings = { campaign: m.campaign === true, size: m.size, mapType: m.mapType, difficulty: m.difficulty, bots: m.bots };
           // Les anciens clients et les valeurs non booléennes restent privés.
           room = { code, public: m.public === true, settings, seed: m.seed >>> 0, peers: [], orders: [], left: [], deadline: Date.now() + 900_000 };
           rooms.set(code, room);
