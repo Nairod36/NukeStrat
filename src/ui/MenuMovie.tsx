@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { sound } from './audio';
 import { store } from './options';
 import { Icon } from './MenuIcon';
 import movie from './art/gameplay.mp4';
@@ -48,7 +49,7 @@ export function useMenuMovie(active: boolean, covered: boolean, watch: () => voi
   }, [active, enabled, covered, blocked, failed]);
 
   const playing = enabled && !blocked;
-  const label = playing ? 'Mettre la vidéo en pause' : 'Lire la vidéo de la partie';
+  const label = playing ? 'Mettre la vidéo en pause' : 'Lire la vidéo de fond';
   // Aucune source média avant le premier consentement en mode économie de données.
   const [loaded, setLoaded] = useState(enabled);
   const film = active && !failed && (enabled || loaded) && <video className="menu-movie" ref={video}
@@ -56,8 +57,8 @@ export function useMenuMovie(active: boolean, covered: boolean, watch: () => voi
     onPlaying={e => { setLoaded(true); e.currentTarget.classList.add('visible'); }}
     onError={() => setFailed(true)}/>;
   const control = active && !failed && <div className="movie-controls">
-    <button className="movie-watch" title="Voir la partie" aria-label="Voir la partie" onClick={watch}>
-      <Icon name="expand" size={16}/><span>Voir la partie</span>
+    <button className="movie-watch" title="Voir la bande-annonce" aria-label="Voir la bande-annonce" onClick={watch}>
+      <Icon name="expand" size={16}/><span>Bande-annonce</span>
     </button>
     <button className="movie-toggle" title={label} aria-label={label}
       onClick={() => {
@@ -74,8 +75,30 @@ export function useMenuMovie(active: boolean, covered: boolean, watch: () => voi
 }
 
 export function GameplayVideo() {
+  const video = useRef<HTMLVideoElement>(null);
+  // Appliquer le volume dès l’ouverture, avant la première image du film.
+  useLayoutEffect(() => {
+    const el = video.current!;
+    const sync = () => {
+      const { master, muted } = sound.settings;
+      el.volume = master / 100;
+      el.muted = muted || !master;
+    };
+    sync();
+    const unsubscribe = sound.subscribe(sync);
+    sound.setTrailerActive(true);
+    const hide = () => { if (document.hidden) el.pause(); };
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      el.pause();
+      document.removeEventListener('visibilitychange', hide);
+      unsubscribe();
+      sound.setTrailerActive(false);
+    };
+  }, []);
   return <section className="gameplay-preview">
-    <h2 id="setup-title">NukeStrat · Partie solo · 1080p</h2>
-    <video src={movie} controls playsInline autoPlay muted loop aria-label="Extrait de partie avec l’interface complète" />
+    <h2 id="setup-title">NukeStrat · Bande-annonce · 1080p</h2>
+    <video ref={video} src={movie} controls playsInline autoPlay loop
+      aria-label="Conquête d’une île, construction de villes et de ports, impact d’une bombe H et flotte en mer" />
   </section>;
 }
