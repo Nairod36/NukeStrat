@@ -331,3 +331,38 @@
   #menu .roster .launch { padding-block: 12px }
   #menu.subpage:has(.waiting) .menu-foot { padding-block: 0 15px }
 }
+
+/* Le décor fixe couvre aussi le réseau lent et les navigateurs sans décodage vidéo. */
+.menu-movie {
+  width: 100%; height: 100%; object-fit: cover; object-position: 66% center;
+  position: absolute; inset: 0; opacity: 0;
+  mask-image: linear-gradient(90deg, #0004, #000 55%);
+}
+.menu-movie.visible { opacity: 1 }
+.backdrop:has(.menu-movie.visible)::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg,#010918ba, transparent 20%,transparent 73%, #010b1add),
+    linear-gradient(90deg, #030e22cc, #04102280 32%, transparent 62%);
+}
+@media (prefers-reduced-motion: no-preference) { .menu-movie { transition: opacity .65s ease } }
+.movie-release { display: flex; align-items: center; gap: 16px }
+#menu .menu-foot .movie-toggle {
+  width: 40px; height: 40px; background: #05152ab0; color: #e4effe; border: 1px solid #d5eaff65;
+}
+#menu .movie-toggle:hover { color: #ffc96a; border-color: currentColor }
+@media (max-aspect-ratio: 1/1) {
+  .menu-movie { height: 70%; mask-image: none; object-position: 72% center }
+  .backdrop:has(.menu-movie.visible)::after {
+    background: linear-gradient(#011123cf, transparent 22%, transparent 32%, #051224d9 59%, #051224 70%);
+  }
+}
+@media (max-width: 750px) {
+  .movie-release { gap: 8px }
+  #menu.start .menu-foot { padding-block: 4px 10px }
+  #menu .menu-foot .movie-toggle { width: 36px; height: 36px; min-height: 36px; flex: none }
+}
+@media (max-width: 370px) {
+  #menu.start .release { display: grid; text-align: right; gap: 0; font-size: 0 }
+  #menu.start .release time { font-size: 10px }
+  #menu.start .release button { font-size: 11px }
+}

@@ -1,4 +1,5 @@
-import { api, ProfileForm, Monitor, type Profile } from './Account';
+import { ProfileForm, Monitor } from './Account';
+import { api, type Profile } from './profiles';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { MAP_SIZES, MAP_SIZE_KEYS, MAP_TYPES, PLAYER_COLORS } from '../game/constants';
@@ -8,6 +9,7 @@ import type { Session } from './App';
 import { Guide } from './help';
 import { Crest, ScreenMode, TitleScreen, type Page } from './TitleScreen';
 import { Icon } from './MenuIcon';
+import { useMenuMovie } from './MenuMovie';
 import { Directory, MapPreview, WaitingRoom, css, difficulties } from './RoomPanel';
 import { Version } from './Version';
 import { SoundControl } from './SoundControl';
@@ -68,6 +70,7 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
   const status = lobby ? 'online' : busy ? 'loading' : directory.status;
 
   const home = !lobby && tab === 'home';
+  const movie = useMenuMovie(home, busy || editing || !!account || !!mode);
   const back = () => { setTab('home'); setError(''); };
   useEffect(() => {
     if (home || waiting) return;
@@ -161,6 +164,7 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
 
   return <main id="menu" ref={menu} className={home ? 'start' : 'subpage'}>
     <div className="backdrop" aria-hidden="true">
+      {movie.film}
       {home && !busy && <div className="embers">{Array.from({ length: 18 }, (_, i) =>
         <i key={i} style={{left: (i * 37) % 100 + '%', bottom: (i * 19) % 45 + '%',
           animationDelay: -i * 1.7 + 's', animationDuration: 7 + i % 6 + 's'}}/>)}</div>}
@@ -211,7 +215,7 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
       <div className={'server-status ' + status} role="status">
         {status === 'online' ? 'En ligne' : status === 'loading' ? 'Connexion…' : status === 'incompatible' ? 'Versions incompatibles' : 'Hors ligne'}
       </div>
-      <Version menu={!waiting && !mode} />
+      <div className="movie-release">{movie.control}<Version menu={!waiting && !mode} /></div>
     </footer>
     {editing && <Dialog close={() => setEditing(false)}>
       <form className="setup nation-form" onSubmit={e => {e.preventDefault(); setEditing(false);}}>
@@ -222,7 +226,7 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
       </form>
     </Dialog>}
     {account && <Dialog close={() => { if (!saving) setAccount(undefined); }}>
-      <ProfileForm initial={account} profile={profile} nation={name} color={st.colorIndex} identity={identity} pending={setSaving} done={applyProfile} />
+      <ProfileForm initial={account} profile={profile} nation={name} color={st.colorIndex} identity={identity} pending={setSaving} done={applyProfile} close={() => setAccount(undefined)} />
     </Dialog>}
     {busy && <Dialog close={() => leave()}>
       <div className="setup"><h2 id="setup-title">Connexion au salon…</h2><button onClick={() => leave()}>Annuler</button></div>

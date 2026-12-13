@@ -4,6 +4,12 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.2
+
+L’accueil présente une boucle muette de 15 secondes tournée avec le moteur du jeu. Le bouton près du numéro de version permet de la suspendre. La vidéo s’arrête dans les fenêtres de réglages et les onglets masqués. L’illustration reste disponible en cas d’erreur de lecture ou si le navigateur demande une réduction des animations ou des données.
+
+Le formulaire de connexion vérifie que le site est relié au service de profils. Si la page HTML du jeu est renvoyée à la place de JSON, consultez la [procédure de réparation](deploy/README.md#réparer-les-profils-sur-un-site-déjà-en-ligne).
+
 ## Version 0.4.1
 
 Le blason de l’écran titre ouvre le choix de nation. **Jouer en solo** permet de configurer la carte. **Multijoueur** réunit les salons, leur création et la saisie des codes. **Bâtiments** et **Guide** sont accessibles directement. Les flèches parcourent les quatre commandes. **Entrée** valide et **Échap** revient au menu depuis les pages secondaires. Le bouton de plein écran apparaît sur les navigateurs compatibles.
