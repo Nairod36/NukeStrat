@@ -1,9 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Icon } from './MenuIcon';
+import { api, ProfileUnavailable, type Profile } from './profiles';
 
-export type Profile = {
-  id: string; username: string; nation: string; color: number; admin: boolean; created: string;
-};
 type Metrics = {
   accounts: number; sessions: number; requests: number; denied: number; uptime: number; heapMiB: number; now: string;
   rooms: null | {
@@ -12,27 +10,38 @@ type Metrics = {
   };
 };
 declare const __RELEASE__: { simulation: string };
-const offline = 'Service de profils indisponible. Vous pouvez jouer en invité.';
 
-export async function api<T>(path: string, body?: object): Promise<T> {
-  const r = await fetch('/api/' + path, {
-    method: body ? 'POST' : 'GET', cache: 'no-store', credentials: 'same-origin', redirect: 'error',
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body && JSON.stringify(body), signal: AbortSignal.timeout(9000),
-  }).catch(() => { throw Error(offline); });
-  if (!r.headers.get('content-type')?.includes('application/json')) throw Error(offline);
-  const data = await r.json();
-  if (!r.ok) throw Error(data.error || offline);
-  return data;
-}
-
-export function ProfileForm({ profile, initial, identity, nation, color, done, pending }: {
+export function ProfileForm({ profile, initial, identity, nation, color, done, pending, close }: {
   profile: Profile | null; initial: 'login' | 'register'; identity: ReactNode;
-  nation: string; color: number; done: (p: Profile | null) => void; pending: (v: boolean) => void;
+  close: () => void; nation: string; color: number; done: (p: Profile | null) => void; pending: (v: boolean) => void;
 }) {
   const [signup, setSignup] = useState(initial === 'register');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [check, setCheck] = useState(0);
+  const [service, setService] = useState<string | null>(profile ? '' : null);
+  useEffect(() => {
+    if (profile) { setService(''); return; }
+    let active = true;
+    setService(null);
+    void api<Profile | null>('me').then(current => {
+      if (!active) return;
+      if (current) done(current);
+      else setService('');
+    }).catch(e => { if (active) setService(e.message); });
+    return () => {active = false;};
+  }, [check, profile]);
+
+  if (service !== '') return <div className="setup account">
+    <h2 id="setup-title">{service === null ? 'Connexion aux profils…' : 'Profils hors ligne'}</h2>
+    {service && <>
+      <div role="alert">{service}</div>
+      <p>Votre nom et votre couleur restent enregistrés sur cet appareil.</p>
+      <button className="primary" onClick={() => setCheck(n => n + 1)}><Icon name="refresh"/>Réessayer</button>
+      <button onClick={close}>Continuer en invité</button>
+    </>}
+  </div>;
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -45,7 +54,8 @@ export function ProfileForm({ profile, initial, identity, nation, color, done, p
     try {
       done(await api<Profile | null>(action, logout ? {} : profile ? values : signup ? { ...credentials, ...values } : credentials));
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof ProfileUnavailable && !profile) setService(e.message);
+      else setError((e as Error).message);
     } finally { setBusy(false); pending(false); }
   }
   return <form className="setup account" onSubmit={submit}>
