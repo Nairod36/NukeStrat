@@ -5,7 +5,9 @@ import os
 from pathlib import Path
 import platform
 import re
+import select
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -80,14 +82,27 @@ def local_api(origin):
         return False
 
 
-def https_api(host):
-    result = subprocess.run(['curl', '--noproxy', '*', '--silent', '--max-time', '5',
+def https_api(host, *, diagnose=False):
+    result = subprocess.run(['curl', '-q', '--noproxy', '*', '--silent', '--show-error', '--max-time', '5',
                              '--resolve', host + ':443:127.0.0.1', '-H', 'Origin: https://' + host,
                              '-w', '\n%{http_code} %{content_type}', 'https://' + host + '/api/me'],
-                            stdout=subprocess.PIPE, text=True)
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace')
     data, _, status = result.stdout.rpartition('\n')
-    return (result.returncode == 0 and status.split(';')[0] == '200 application/json'
-            and data.strip() == 'null')
+    ok = (result.returncode == 0 and status.split(';')[0].strip().lower() == '200 application/json'
+          and data.strip() == 'null')
+    if diagnose and not ok:
+        reason = result.stderr.strip() if result.returncode else 'HTTP ' + status
+        print('HTTPS local sur 127.0.0.1:443 —', reason[:250], file=sys.stderr)
+    return ok
+
+
+def client_check():
+    """Le client SSH vérifie le domaine public pendant que la sauvegarde est disponible."""
+    print('NUKESTRAT_VERIFY_PROFILES', flush=True)
+    if not select.select([sys.stdin], [], [], 60)[0]:
+        raise RuntimeError('Délai dépassé pour la vérification depuis le client SSH.')
+    if os.read(sys.stdin.fileno(), 1) != b'Y':
+        raise RuntimeError('Le client SSH n’a pas confirmé la réponse JSON publique de /api/me.')
 
 
 def wait_for(check, value):
@@ -137,7 +152,7 @@ class Changes:
                 atomic(path, prior.read_bytes(), stat.S_IMODE(prior.stat().st_mode))
 
 
-def install(host, dry_run):
+def install(host, dry_run, verify_client=False):
     origin = 'https://' + host
     if os.geteuid() != 0 or platform.system() != 'Linux':
         raise RuntimeError('Utiliser root sur le serveur Linux.')
@@ -145,7 +160,9 @@ def install(host, dry_run):
         if not shutil.which(tool):
             raise RuntimeError('Commande manquante ' + tool)
     run('systemctl', 'is-active', 'nginx')
-    if https_api(host):
+    if https_api(host, diagnose=True):
+        if verify_client and not dry_run:
+            client_check()
         print('Profils déjà accessibles sur HTTPS. Aucune modification.')
         return
     existing = local_api(origin)
@@ -193,10 +210,13 @@ def install(host, dry_run):
                 raise RuntimeError('Pas de réponse de l’API locale. Consulter journalctl -u ' + UNIT)
         reloaded = True
         run('systemctl', 'reload', 'nginx')
-        if not wait_for(https_api, host):
+        if verify_client:
+            client_check()
+        elif not wait_for(https_api, host):
+            https_api(host, diagnose=True)
             raise RuntimeError('Échec du contrôle HTTPS local sur /api/me.')
     except BaseException:
-        print('Échec, restauration de la configuration précédente.', file=sys.stderr)
+        # Une rupture SSH peut aussi fermer les sorties avant le retour arrière.
         if started:
             subprocess.run(['systemctl', 'stop', UNIT])
             if not enabled:
@@ -207,6 +227,7 @@ def install(host, dry_run):
         if reloaded:
             run('nginx', '-t')
             run('systemctl', 'reload', 'nginx')
+        print('Configuration précédente restaurée.', file=sys.stderr)
         raise
     print('Profils accessibles sur', origin + '/api/me', 'avec une réponse JSON. Salons inchangés.')
 
@@ -215,10 +236,13 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('host')
     cli.add_argument('--check', action='store_true', help='Diagnostic sans modification')
+    cli.add_argument('--verify-client', action='store_true', help='Réservé à repair_profiles.sh')
     args = cli.parse_args()
     if not re.fullmatch(r'[a-z0-9][a-z0-9.-]{1,250}[a-z0-9]', args.host):
         cli.error('Nom de domaine seul, sans protocole ni port.')
     try:
-        install(args.host, args.check)
+        if args.verify_client:
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        install(args.host, args.check, args.verify_client)
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))
