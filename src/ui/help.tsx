@@ -6,7 +6,8 @@ import {
 } from '../game/constants';
 import type { BuildingType } from '../game/constants';
 import { buildingIconUrl, miscIconUrl, nukeIconUrl } from '../render/icons';
-import { RUSH_BONUS, RUSH_COST, RUSH_SECONDS, WOOD_CAP } from '../game/strategy';
+import { RAIN_PENALTY } from '../game/weather';
+import { CAMPAIGN_MINUTES, HOLD_SECONDS, RUSH_BONUS, RUSH_COST, RUSH_SECONDS, WOOD_CAP } from '../game/strategy';
 import { BuildingArt } from './BuildingArt';
 import { kbd } from './icons';
 
@@ -129,9 +130,11 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
           Les <b>enclaves</b> sont hachurées en orange. Ces terres entièrement encerclées coûtent 55 % de moins à prendre. Rouvrez un passage vers une côte, une terre neutre ou un allié pour restaurer la défense.
         </p>
         <p>
-          Gagnez en restant la dernière nation en vie ou en tenant <b>deux relais sur trois pendant 90 secondes</b>.
+          Sur la carte et la mini-carte, le cercle bleu clair marque une averse mobile. Les fronts terrestres
+          qui la traversent avancent {RAIN_PENALTY} % moins vite. Les navires conservent leur vitesse.
+          <br/>Gagnez en restant la dernière nation en vie ou en tenant <b>deux relais sur trois pendant {HOLD_SECONDS} secondes</b>.
           Cliquez sur A, B ou C pour les repérer. Un clic sur la terre à conquérir oriente votre progression.
-          La perte de la majorité remet le compteur à zéro. Éliminer une nation vous fait <b>piller {Math.round(ELIMINATION_LOOT * 100)} % de ses réserves</b>.
+          En campagne longue, le décompte ne commence qu’à {CAMPAIGN_MINUTES} minutes de jeu. La perte de la majorité remet le compteur à zéro. Éliminer une nation vous fait <b>piller {Math.round(ELIMINATION_LOOT * 100)} % de ses réserves</b>.
         </p>
       </article>}
       {(!topic || topic === 'diplomacy') && <article className="h-card">

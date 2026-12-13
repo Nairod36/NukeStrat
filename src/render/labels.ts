@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '../game/game';
+import type { RendererApi } from './api';
 import { drawMiscIcon } from './icons';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -47,99 +48,101 @@ export class NameLabels {
     return { sprite, mat, canvas, tex, key: '', aspect: 1 };
   }
 
-  private paint(l: Label, name: string, troops: string, ally: boolean): void {
+  private paint(l: Label, name: string, troops: string, color: string, ally: boolean, mine: boolean): void {
     const c = l.canvas;
     const ctx = c.getContext('2d')!;
-    ctx.font = `700 ${NAME_PX}px ${FONT}`;
-    const nw = ctx.measureText(name).width;
-    ctx.font = `600 ${TROOP_PX}px ${FONT}`;
-    const tw = ctx.measureText(troops).width;
-    const pad = 14;
-    const icon = ally ? NAME_PX * 1.4 : 0;
-    const W = Math.ceil(Math.max(nw + icon, tw) + pad * 2);
-    const H = Math.ceil(NAME_PX + TROOP_PX + pad * 2 + 6);
-    c.width = W;
-    c.height = H;
-    ctx.clearRect(0, 0, W, H);
+    const title = `800 ${NAME_PX}px ${FONT}`;
+    const count = `700 ${TROOP_PX}px ${FONT}`;
+    ctx.font = title;
+    const icon = ally ? NAME_PX * 1.3 : 0;
+    const nw = name ? ctx.measureText(name).width + icon : 0;
+    ctx.font = count;
+    const ribbon = Math.ceil(ctx.measureText(troops).width + 74);
+    const W = c.width = Math.ceil(Math.max(nw + 28, ribbon + 12));
+    const top = name ? NAME_PX + 16 : 4;
+    const H = c.height = top + TROOP_PX + 26;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    const ny = pad + NAME_PX * 0.5;
-    const nx = W / 2 + icon / 2;
-    ctx.font = `700 ${NAME_PX}px ${FONT}`;
-    ctx.lineWidth = 9;
-    ctx.strokeStyle = 'rgba(6,10,16,0.82)';
-    ctx.strokeText(name, nx, ny);
-    ctx.fillStyle = ally ? '#c4f7d6' : '#fff';
-    ctx.fillText(name, nx, ny);
-    if (ally) drawMiscIcon(ctx, 'alliance', nx - nw / 2 - NAME_PX * 0.8, ny, NAME_PX * 1.25);
-    const ty = pad + NAME_PX + 6 + TROOP_PX * 0.5;
-    ctx.font = `600 ${TROOP_PX}px ${FONT}`;
-    ctx.lineWidth = 7;
-    ctx.strokeText(troops, W / 2, ty);
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.fillText(troops, W / 2, ty);
+    if (name) {
+      ctx.font = title;
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#061425ed';
+      ctx.strokeText(name, (W + icon) / 2, top / 2);
+      ctx.fillStyle = ally ? '#c4f7d6' : '#fff';
+      ctx.fillText(name, (W + icon) / 2, top / 2);
+      if (ally) drawMiscIcon(ctx, 'alliance', (W - nw + icon) / 2, top / 2, icon);
+    }
+    const x = (W - ribbon) / 2, y = top + 26;
+    ctx.fillStyle = '#071523eb';
+    ctx.beginPath();
+    ctx.roundRect(x, top, ribbon, 52, 13);
+    ctx.fill();
+    ctx.lineWidth = mine ? 4 : 3;
+    ctx.strokeStyle = mine ? '#fff' : color;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    if (mine) {
+      ctx.moveTo(x + 13, y + 11);
+      ctx.lineTo(x + 28, y - 15);
+      ctx.lineTo(x + 43, y + 11);
+      ctx.lineTo(x + 28, y + 5);
+    } else ctx.arc(x + 28, y, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = count;
+    ctx.fillStyle = '#faffff';
+    ctx.fillText(troops, W / 2 + 17, y);
     l.aspect = W / H;
     l.tex.dispose();
     l.tex.needsUpdate = true;
   }
 
-  /** `pxScale` : pixels CSS par unité de hauteur de sprite (sizeAttenuation faux) = H · P11 / 2. */
-  update(zoom: number, viewH: number, cam: THREE.PerspectiveCamera, allyOf: (id: number) => boolean, aim: number): void {
+  update(zoom: number, viewH: number, cam: THREE.PerspectiveCamera, allyOf: (id: number) => boolean,
+         aim: number, markers: RendererApi['markerBoxes']): void {
     const g = this.game;
     const me = g.human.id;
     const k = 2 / (viewH * cam.projectionMatrix.elements[5]);
-    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    const placed = markers.slice();
     const projected = new THREE.Vector3();
-    // Donner la priorité au joueur local puis aux plus grands territoires.
     const players = g.alivePlayers.sort((a, b) => Number(b.id === me) - Number(a.id === me) || b.tiles - a.tiles);
     for (const l of this.labels.values()) l.sprite.visible = false;
     for (const p of players) {
-      if (zoom >= 27 || p.labelTile < 0 || !p.tiles) continue;
-      let l = this.labels.get(p.id);
-      const span = Math.sqrt(p.tiles) * zoom;
+      if (zoom >= 26 || p.labelTile < 0 || !p.tiles) continue;
       const mine = p.id === me;
-      const floor = mine ? 11 : 8;
-      let size = Math.min(mine ? 16 : 13, span * 0.14);
-      if (mine) size = Math.max(size, floor);
-      if (size < floor) {
-        if (l) l.sprite.visible = false;
-        continue;
-      }
-      if (!l) {
-        l = this.make();
-        this.labels.set(p.id, l);
-      }
+      const span = Math.sqrt(p.tiles) * zoom;
+      if (!mine && span < 22) continue;
+      const lx = p.labelTile % g.w + .5;
+      const lz = Math.floor(p.labelTile / g.w) + .5;
+      projected.set(lx, Math.max(0, this.heightAt(lx, lz)) + .6, lz);
+      const position = projected.clone();
+      projected.project(cam);
+      if (Math.abs(projected.z) > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) continue;
+      const x = (1 + projected.x) * viewH * cam.aspect / 2;
+      const y = (1 - projected.y) * viewH / 2;
+      let l = this.labels.get(p.id);
+      if (!l) { l = this.make(); this.labels.set(p.id, l); }
       const ally = allyOf(p.id);
       const troops = fmt(g.totalTroops(p.id));
-      const key = `${p.name}|${troops}|${ally ? 1 : 0}`;
+      const size = THREE.MathUtils.clamp(span * .095, 12, 15) + (mine ? 2 : 0);
+      // En vue monde, une petite nation reste repérable par couleur, avec un effectif lisible.
+      const name = mine || span > Math.max(64, p.name.length * 5.2) ? p.name : '';
+      const key = `${name}|${troops}|${ally}`;
       if (key !== l.key) {
+        this.paint(l, name, troops, p.cssColor, ally, mine);
         l.key = key;
-        this.paint(l, p.name, troops, ally);
       }
-      // Le nom doit tenir dans le territoire : on rétrécit sinon.
-      const room = span * 1.22;
-      const nameW = size * (l.canvas.width / NAME_PX) * 0.62;
-      if (nameW > room) size = Math.max(size * (room / nameW), mine ? floor : 0);
-      if (size < floor) {
-        l.sprite.visible = false;
-        continue;
-      }
-      const hPx = (size * l.canvas.height) / NAME_PX;
-      const lx = (p.labelTile % g.w) + 0.5;
-      const lz = ((p.labelTile / g.w) | 0) + 0.5;
-      l.sprite.position.set(lx, Math.max(0, this.heightAt(lx, lz)) + 0.6, lz);
-      projected.copy(l.sprite.position).project(cam);
-      if (projected.z < -1 || projected.z > 1) continue;
-      const x = projected.x * viewH * cam.aspect / 2;
-      const y = projected.y * viewH / 2 + hPx / 2;
-      const w = hPx * l.aspect;
-      if (placed.some((q) => Math.abs(q.x - x) < (q.w + w) / 2 + 5 && Math.abs(q.y - y) < (q.h + hPx) / 2 + 3)) continue;
-      placed.push({ x, y, w, h: hPx });
-      l.sprite.scale.set(hPx * k * l.aspect, hPx * k, 1);
-      l.mat.opacity = (mine ? 0.97 : 0.88) * (1 - THREE.MathUtils.smoothstep(zoom, 13, 27));
-      if (aim >= 0 && Math.hypot(lx - aim % g.w, lz - Math.floor(aim / g.w)) * zoom < 75)
-        l.mat.opacity *= 0.18;
+      const h = size * l.canvas.height / NAME_PX, w = h * l.aspect;
+      const offset = [0, -h - 3, h + 4].find(dy =>
+        !placed.some(q => Math.abs(q.x - x) < (q.w + w) / 2 + 4 && Math.abs(q.y - y - dy) < (q.h + h) / 2 + 3));
+      if (offset === undefined) continue;
+      placed.push({ x, y: y + offset, w, h });
+      l.sprite.position.copy(position);
+      l.sprite.center.set(.5, .5 + offset / h);
+      l.sprite.scale.set(w * k, h * k, 1);
+      l.mat.opacity = 1 - THREE.MathUtils.smoothstep(zoom, 16, 26);
+      if (aim >= 0 && Math.hypot(lx - aim % g.w - .5, lz - Math.floor(aim / g.w) - .5) * zoom < w / 2 + 12)
+        l.mat.opacity *= .22;
       l.sprite.visible = true;
     }
   }

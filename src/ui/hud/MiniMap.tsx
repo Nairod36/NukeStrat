@@ -42,6 +42,18 @@ export const MiniMap = memo(function MiniMap() {
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = '#ffffffed';
       ctx.stroke();
+      const storm = g.storm;
+      if (storm) {
+        ctx.beginPath();
+        ctx.arc((storm.x + .5) * scale, (storm.y + .5) * scale, storm.radius * scale, 0, Math.PI * 2);
+        ctx.fillStyle = '#aadfff42';
+        ctx.fill();
+        ctx.strokeStyle = '#adeaff';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       for (const t of g.relays) {
         const x = t % g.w * scale, y = Math.floor(t / g.w) * scale;
         ctx.fillStyle = '#192c39';

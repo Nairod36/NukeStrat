@@ -1,3 +1,4 @@
+import { CAMPAIGN_MINUTES, HOLD_SECONDS } from '../game/strategy';
 import { ProfileForm, Monitor } from './Account';
 import { api, type Profile } from './profiles';
 import { useEffect, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import type { Session } from './App';
 import { Guide } from './help';
 import { Crest, ScreenMode, TitleScreen, type Page } from './TitleScreen';
 import { Icon } from './MenuIcon';
-import { useMenuMovie } from './MenuMovie';
+import { GameplayVideo, useMenuMovie } from './MenuMovie';
 import { Directory, MapPreview, WaitingRoom, css, difficulties } from './RoomPanel';
 import { Version } from './Version';
 import { SoundControl } from './SoundControl';
@@ -70,7 +71,8 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
   const status = lobby ? 'online' : busy ? 'loading' : directory.status;
 
   const home = !lobby && tab === 'home';
-  const movie = useMenuMovie(home, busy || editing || !!account || !!mode);
+  const [watching, setWatching] = useState(false);
+  const movie = useMenuMovie(home, watching || busy || editing || !!account || !!mode, () => setWatching(true));
   const back = () => { setTab('home'); setError(''); };
   useEffect(() => {
     if (home || waiting) return;
@@ -126,11 +128,11 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
   function play() {
     if (online) {
       setMode(undefined);
-      enter({ kind: 'create', public: isPublic, size: st.size, seed, bots, difficulty: st.difficulty, mapType: st.mapType });
+      enter({ kind: 'create', public: isPublic, size: st.size, seed, bots, difficulty: st.difficulty, campaign: st.campaign, mapType: st.mapType });
     } else {
       const playerName = name.trim() || 'Vous';
       store(NAME_KEY, playerName);
-      onStart({ ...sizeDims(st.size), seed, bots, difficulty: st.difficulty, playerName, mapType: st.mapType, colorIndex: st.colorIndex });
+      onStart({ ...sizeDims(st.size), seed, bots, difficulty: st.difficulty, playerName, campaign: st.campaign, mapType: st.mapType, colorIndex: st.colorIndex });
     }
   }
 
@@ -217,6 +219,7 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
       </div>
       <div className="movie-release">{movie.control}<Version menu={!waiting && !mode} /></div>
     </footer>
+    {watching && <Dialog close={() => setWatching(false)}><GameplayVideo/></Dialog>}
     {editing && <Dialog close={() => setEditing(false)}>
       <form className="setup nation-form" onSubmit={e => {e.preventDefault(); setEditing(false);}}>
         <h2 id="setup-title">Ma nation</h2>
@@ -250,10 +253,12 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
             {bots > 0 && <Seg id="opt-diff" label="Difficulté" items={Object.entries(difficulties) as [Difficulty, string][]}
               value={st.difficulty} onPick={(difficulty) => patch({ difficulty })} />}
           </div>
-          {!online && <div className="win-hint">
-            <b>Objectif</b>
-            Contrôlez deux des trois relais pendant 90 secondes ou restez la dernière nation en jeu.
-          </div>}
+          <div className="match-length">
+            <Seg id="opt-format" label="Format de la partie" items={[['classic', 'Classique'], ['campaign', 'Campagne longue']]}
+              value={st.campaign ? 'campaign' : 'classic'} onPick={v => patch({ campaign: v === 'campaign' })} />
+            <p>{st.campaign ? `Décompte des relais après ${CAMPAIGN_MINUTES} min. ` : ''}
+              Tenez deux relais pendant {HOLD_SECONDS} s ou restez la dernière nation en jeu.</p>
+          </div>
         </div>
         <div className="chart">
           <div className="preview-map">

@@ -18,6 +18,7 @@ export class Trees {
   readonly group = new THREE.Group();
   private w: number;
   private h: number;
+  private distant: THREE.BufferGeometry;
   private geo: THREE.BufferGeometry;
   private mat: THREE.MeshLambertMaterial;
   private chunks: { mesh: THREE.InstancedMesh; cx: number; cz: number; tiles: number[]; first: Uint32Array }[] = [];
@@ -46,6 +47,10 @@ export class Trees {
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       parts.push(g);
     };
+    // À quelques pixels par arbre, une seule couronne évite le scintillement des branches.
+    cone(.34, 1.05, .02, .40, .93);
+    this.distant = mergeColored(parts);
+    parts.length = 0;
     cone(0.33, 0.5, 0.14, 0.36, 0.78);
     cone(0.28, 0.46, 0.38, 0.5, 0.87);
     cone(0.2, 0.44, 0.65, 0.68, 1.0);
@@ -162,14 +167,19 @@ export class Trees {
 
   /** Visible seulement de près : de loin, la teinte du terrain suffit. */
   update(zoom: number, tx: number, tz: number, dist: number): void {
-    this.group.visible = zoom > 4.5;
+    this.group.visible = zoom > 5.5;
     if (!this.group.visible) return;
     const reach = Math.max(60, dist * 3.2);
-    for (const c of this.chunks) c.mesh.visible = Math.hypot(c.cx - tx, c.cz - tz) < reach + CHUNK;
+    const geometry = zoom < 12 ? this.distant : this.geo;
+    for (const c of this.chunks) {
+      c.mesh.geometry = geometry;
+      c.mesh.visible = Math.hypot(c.cx - tx, c.cz - tz) < reach + CHUNK;
+    }
   }
 
   dispose(): void {
     for (const c of this.chunks) c.mesh.dispose();
+    this.distant.dispose();
     this.geo.dispose();
     this.mat.dispose();
   }

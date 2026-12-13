@@ -50,9 +50,10 @@ async function setup(t: TestContext) {
 test('salon privé, hôte, quatre places, ordres synchronisés et départ', { timeout: 10000 }, async (t) => {
   const connect = await setup(t);
   const a = await connect();
-  a.send({ simulation: multiplayer.simulation, kind: 'create', size: 'small', seed: 1, bots: 0, name: 'A', color: 2, difficulty: 'easy', mapType: 'continents' });
+  a.send({ simulation: multiplayer.simulation, kind: 'create', campaign: true, size: 'small', seed: 1, bots: 0, name: 'A', color: 2, difficulty: 'easy', mapType: 'continents' });
   const first = await a.next('lobby');
   assert.equal(first.host, true);
+  assert.equal(first.campaign, true);
   assert.equal(first.public, false);
   const players = [a];
   for (const name of ['B', 'C', 'D', 'E']) {
@@ -68,6 +69,7 @@ test('salon privé, hôte, quatre places, ordres synchronisés et départ', { ti
   a.send({ kind: 'start' });
   const starts = await Promise.all(players.map((p) => p.next('start')));
   for (const msg of starts) assert.deepEqual(readRoomMessage(JSON.stringify(msg)), msg);
+  assert.ok(starts.every(msg => msg.opts.campaign === true));
   assert.deepEqual(starts.map((s) => s.pid), [1, 2, 3, 4]);
   assert.equal(new Set(starts[0].opts.seats!.map((s) => s.color)).size, 4);
   players.forEach((peer, i) => {
@@ -187,7 +189,7 @@ test('annuaire en direct, salons privés invisibles, changement d’hôte et fer
   const host = await connect();
   host.send({ ...options, name: 'A', public: true });
   const { code } = await host.next('lobby');
-  const expected = { code, host: 'A', players: 1, size: 'small', bots: 2, difficulty: 'easy', mapType: 'mixed' };
+  const expected = { code, campaign: false, host: 'A', players: 1, size: 'small', bots: 2, difficulty: 'easy', mapType: 'mixed' };
   assert.deepEqual((await observer.next('rooms')).rooms, [expected]);
   const guest = await connect();
   guest.send({ simulation: multiplayer.simulation, kind: 'join', name: 'B', code, color: 2 });
@@ -241,4 +243,11 @@ test('le lien ne conserve que le code et le chemin de la page hébergée', () =>
   assert.equal(invitationLink('https://example.org/jeu/?auto=1&seed=4#guide', '02ZK7H'), 'https://example.org/jeu/?salon=02ZK7H');
   assert.equal(roomCode(' 02zk7h '), '02ZK7H');
   for (const invalid of ['', 'abc', 'ABC1234', 'A?C123', 'abc 12']) assert.equal(roomCode(invalid), '');
+});
+
+test('un format de campagne mal formé ne peut pas démarrer un salon', { timeout: 10000 }, async t => {
+  const connect = await setup(t);
+  const a = await connect();
+  a.send({ ...options, name: 'A', campaign: 'false' });
+  assert.match((await a.next('error')).reason, /Options invalides/);
 });

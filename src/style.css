@@ -376,14 +376,6 @@ button.big {
   padding: 10px 14px;
   font-size: 15px;
 }
-.dialog.end {
-  text-align: center;
-}
-.dialog.end h1 {
-  font-size: 34px;
-  text-shadow: 0 0 24px rgba(255, 180, 40, 0.45);
-}
-
 /* ───────── HUD ───────── */
 #res {
   position: fixed;

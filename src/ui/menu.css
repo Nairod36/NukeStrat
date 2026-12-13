@@ -122,8 +122,7 @@
 .preview-map { position: relative; overflow: hidden; border-radius: 7px }
 .preview-map canvas { display: block }
 .preview-map span { position: absolute; bottom: 8px; right: 8px; font: 12px monospace; padding: 5px; background: #041625db; border-radius: 4px }
-.win-hint { font-size: 14px; color: var(--muted); line-height: 1.5; border-left: 2px solid var(--sea); padding-left: 14px }
-.win-hint b { display: block; color: var(--sea); margin-bottom: 4px }
+.match-length p { font-size: 13px; color: var(--muted); line-height: 1.4; margin: 8px 0 0 }
 .map-hint { color: var(--muted); font-size: 12px }
 .setup-foot {
   position: sticky; bottom: 0; grid-column: 1/-1; background: #111f2c; padding: 15px 0;
@@ -213,7 +212,6 @@
   .setup h2 { font-size: 27px }
   .participants { border-right: none; padding-right: 0; gap: 16px }
   .participants > .field { padding-top: 13px }
-  .win-hint { display: none }
   .setup-foot span { display: none }
   .setup-foot button { width: 100% }
   #menu .seg button { font-size: 12px; padding-inline: 1px }

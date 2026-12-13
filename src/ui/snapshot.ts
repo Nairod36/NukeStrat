@@ -71,7 +71,7 @@ export function buildRes(g: Game): ResSlice {
         const owner = g.player(g.owner[t]);
         return { color: owner?.cssColor ?? '#ffe197', name: owner?.name ?? 'Neutre' };
       }),
-      leader: g.player(g.leader)?.name ?? '', ticks: g.heldTicks,
+      leader: g.player(g.leader)?.name ?? '', ticks: g.heldTicks, relayDelay: Math.ceil(g.relayDelay / TPS),
     },
     troops: fmt(total),
     available: h.troops,
@@ -120,6 +120,7 @@ export function buildTop(g: Game): TopSlice {
   }
   return {
     time: `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`,
+    rainSeconds: g.storm?.remaining ?? 0,
     winterPct: Math.round(Math.min(100, (g.winter * 3.5) / 0.7)),
     winterLabel: Math.round(Math.min(70, g.winter * 3.5)),
     missiles: g.missiles.length,

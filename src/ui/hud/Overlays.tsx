@@ -53,28 +53,3 @@ export const HelpOverlay = memo(function HelpOverlay() {
     </div>
   );
 });
-
-export const EndScreen = memo(function EndScreen() {
-  const ctl = useCtl();
-  const end = useUi((s) => s.end);
-  if (!end) return null;
-  return (
-    <div id="endscreen" className="overlay dim">
-      <div className={'panel dialog end' + (end.win ? ' win' : ' lose')}>
-        <h1 id="end-title">{end.title}</h1>
-        <p id="end-text">{end.text}</p>
-        <div className="dialog-btns">
-          <button type="button" hidden={!!ctl.session} id="btn-restart" className="primary" onClick={() => ctl.restart()}>
-            Rejouer
-          </button>
-          <button type="button" id="btn-continue" onClick={() => ctl.dismissEnd()}>
-            Continuer à regarder
-          </button>
-          <button type="button" id="btn-end-menu" onClick={() => ctl.quit()}>
-            Menu principal
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-});

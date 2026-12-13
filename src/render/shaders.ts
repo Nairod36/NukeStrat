@@ -3,6 +3,7 @@ import * as THREE from 'three';
 /** Uniforms partagés par le terrain, l'eau et le ciel (mêmes objets : une mise à jour sert partout). */
 export interface SharedUniforms {
   [k: string]: THREE.IUniform;
+  uStorm: { value: THREE.Vector3 };
   uImpact: { value: THREE.Vector4 };
   uTime: { value: number };
   uSun: { value: THREE.Vector3 };
@@ -24,6 +25,7 @@ export const MAX_ZONES = 32;
 
 export function makeSharedUniforms(w: number, h: number): SharedUniforms {
   return {
+    uStorm: { value: new THREE.Vector3() },
     uImpact: { value: new THREE.Vector4(0, 0, 0, 10) },
     uTime: { value: 0 },
     uSun: { value: new THREE.Vector3(0, 1, 0) },
@@ -69,6 +71,24 @@ vec3 applyFog(vec3 col, float dist) {
 
 /** Survol, aperçus de construction et de frappe, zones d'effet : dessinés dans le terrain et dans l'eau. */
 export const GLSL_OVERLAY = /* glsl */ `
+uniform vec3 uStorm;
+// Bande de pluie locale, à la même échelle que la simulation. Les contours de visée passent au-dessus.
+vec3 weather(vec3 col, vec2 p, float pw) {
+  if (uStorm.z <= 0.) return col;
+  float d = length(p - uStorm.xy) - uStorm.z;
+  if (d > 6. * pw) return col;
+  float mask = 1. - smoothstep(-uStorm.z * .24, 0., d);
+  float veil = vnoise(p * .052 + uTime * vec2(.052, .025));
+  col = mix(col, col * vec3(.55,.69,.88) + vec3(.035,.07,.12), mask * (.55 + .44 * veil));
+  vec2 q = vec2(p.x + p.y * .32, p.y) / max(pw, .11);
+  vec2 cell = vec2(q.x / 16., (q.y - uTime * 88.) / 46.);
+  float offset = hash21(floor(cell));
+  vec2 drop = abs(fract(cell) - vec2(.12 + .76 * offset, .5));
+  float rain = (1. - smoothstep(.01,.08,drop.x)) * (1. - smoothstep(.02,.18,drop.y));
+  col += vec3(.13,.21,.27) * rain * mask;
+  return mix(col, vec3(.59,.87,1.), .83 * (1. - smoothstep(.35,1.65,abs(d)/pw)));
+}
+
 uniform vec4 uImpact;
 vec3 impactLight(vec3 color, vec2 p) {
   if (uImpact.w >= 5.0) return color;
@@ -205,7 +225,8 @@ void main() {
   vec3 n = normalize(vNormal);
   float y = P.y;
   float dist = length(cameraPosition - P);
-  float far = smoothstep(150.0, 600.0, dist);
+  float overview = 1.0 - smoothstep(3.0, 13.0, uZoom);
+  float detail = 1.0 - smoothstep(.04, .30, pw);
 
   vec3 alb = texture2D(uBase, uv).rgb;
   vec4 inf = texelFetch(uInfo, ti, 0);
@@ -213,23 +234,22 @@ void main() {
   int biome = int(inf.b * 255.0 / 42.0 + 0.5);
   int res = int(inf.g * 3.0 + 0.5);
 
-  // Détail : bruit à trois échelles.
-  float n1 = vnoise(P.xz * 1.9);
-  float n2 = vnoise(P.xz * 5.3 + 7.0);
-  float n3 = vnoise(P.xz * 13.1 + 3.0);
-  float det = (n1 - 0.5) * 0.18 + (n2 - 0.5) * 0.13 + (n3 - 0.5) * 0.09 * (1.0 - far);
-  alb *= 1.0 + det * (1.0 - 0.5 * far);
+  // Limiter les détails plus petits qu'un pixel pour stabiliser la carte en mouvement.
+  float n1 = vnoise(P.xz * .75);
+  float n2 = detail > .01 ? mix(.5, vnoise(P.xz * 3.2 + 7.), detail) : .5;
+  alb *= 1. + ((n1 - .5) * .11 + (n2 - .5) * .09) * (1. - .8 * overview);
 
   bool land = y > 0.0;
   float slope = 1.0 - n.y;
   if (land) {
-    float strata = 0.8 + 0.4 * vnoise(vec2(P.x * 0.7 + P.z * 0.5, y * 3.2));
-    float rock = smoothstep(0.10, 0.34, slope) * smoothstep(0.6, 2.2, y);
-    alb = mix(alb, vec3(0.34, 0.30, 0.27) * (0.62 + 0.8 * n2) * strata, rock * 0.92);
-    float sn = smoothstep(9.4, 11.4, y + (n1 - 0.5) * 2.0) * (1.0 - smoothstep(0.20, 0.46, slope + (n2 - 0.5) * 0.12));
-    alb = mix(alb, vec3(0.93, 0.95, 0.98), sn);
+    float strata = .92 + .16 * vnoise(vec2(P.x * .34 + P.z * .24, y * 1.4));
+    float rock = smoothstep(.045,.31,slope) * smoothstep(.65, 2.4, y);
+    vec3 stone = mix(vec3(.32,.33,.40), vec3(.55,.56,.58), smoothstep(1.,9.,y));
+    alb = mix(alb, stone * strata, rock * .90);
+    float sn = smoothstep(8.45,10.3,y + (n1 - .5) * 1.5) * (1. - smoothstep(.22,.55,slope));
+    alb = mix(alb, vec3(.88,.94,1.), sn);
     if (biome != 5) {
-      float beach = (1.0 - smoothstep(0.10, 0.46, y)) * 0.78;
+      float beach = (1.0 - smoothstep(.07,.31,y)) * .78;
       alb = mix(alb, vec3(0.86, 0.79, 0.57) * (0.92 + 0.2 * n2), beach);
     }
     alb *= 1.0 - 0.16 * (1.0 - smoothstep(0.04, 0.22, y));
@@ -245,23 +265,14 @@ void main() {
   float rad = tr.b;
   vec3 pc = vec3(0.0);
   bool owned = owner > 0 && biome >= 2;
-  if (owned) {
-    pc = texelFetch(uPal, ivec2(owner, 0), 0).rgb;
-    float lum = dot(alb, vec3(0.3, 0.55, 0.15));
-    vec3 tint = pc * (0.30 + 1.0 * lum);
-    alb = mix(alb, tint, 0.40);
-    if ((bits & 64) != 0) {
-      float stripe = smoothstep(0.65, 0.82, sin((P.x + P.z) * 2.1));
-      alb = mix(alb, vec3(1., 0.55, 0.12), 0.08 + 0.32 * stripe);
-    }
-  }
+  if (owned) pc = texelFetch(uPal, ivec2(owner, 0), 0).rgb;
 
   // Gisements : taches discrètes au centre de la tuile.
   float resGlow = 0.0;
-  if (res > 0 && land) {
+  if (res > 0 && land && uZoom > 3.) {
     vec2 fp = fract(P.xz) - 0.5;
     float d = length(fp) + (vnoise(P.xz * 6.0 + float(res) * 9.0) - 0.5) * 0.38;
-    float a = (1.0 - smoothstep(0.16, 0.38, d)) * 0.8 * (1.0 - 0.45 * far);
+    float a = (1.0 - smoothstep(0.16, 0.38, d)) * 0.8 * smoothstep(3., 7., uZoom);
     vec3 rc;
     if (res == 1) {
       rc = vec3(0.38, 0.42, 0.50); a *= 0.7;
@@ -275,13 +286,27 @@ void main() {
   }
 
   // Éclairage : soleil + ambiance hémisphérique, ombres du relief cuites.
-  float diff = max(dot(n, uSun), 0.0);
-  float sunk = diff * mix(0.22, 1.0, shadow);
-  vec3 amb = mix(vec3(0.28, 0.25, 0.24), vec3(0.42, 0.50, 0.62), n.y * 0.5 + 0.5);
-  vec3 col = alb * (amb + vec3(1.0, 0.93, 0.80) * sunk * 1.25);
-  float cloud = smoothstep(0.45, 0.9, vnoise(P.xz * 0.035 + uTime * vec2(0.018, 0.012)));
-  col *= mix(vec3(1.0), vec3(0.78, 0.86, 0.96), cloud);
-  col += vec3(0.4, 1.0, 0.25) * resGlow * 0.6;
+  float diff = clamp(dot(n, uSun) * .83 + .17, 0., 1.);
+  float lit = diff * mix(.43, 1., shadow);
+  vec3 amb = mix(vec3(.42,.48,.60),vec3(.50,.57,.65), n.y);
+  vec3 col = alb * (amb + vec3(.97,.88,.69) * lit);
+  float cloud = smoothstep(.45, .90, vnoise(P.xz * .035 + uTime * vec2(.018,.012)));
+  col *= mix(vec3(1.), vec3(.87,.91,.98), cloud);
+
+  // La couleur de la nation reste stable sur les versants à l'ombre.
+  if (owned && land) {
+    float relief = clamp(.68 + lit * .42 + .17 * (n.y - .7), .58, 1.11);
+    vec3 wash = mix(pc * relief, col, .08);
+    float weight = mix(.56,.85,overview) * (1. - .62 * scar);
+    weight *= 1. - .31 * smoothstep(8.,11.,y);
+    col = mix(col, wash, weight);
+    if ((bits & 64) != 0) {
+      float stripe = smoothstep(.40,.65,sin((P.x + P.z) * 1.35));
+      col = mix(col, vec3(1.,.62,.17), .12 + .38 * stripe);
+    }
+  }
+  col += vec3(.4,1.,.25) * resGlow * .6;
+  col = weather(col, P.xz, pw);
 
   // Radiations : braises qui pulse.
   if (rad > 0.004 && land) {
@@ -291,30 +316,27 @@ void main() {
     col += vec3(0.53, 0.16, 0.02) * a * 0.55;
   }
 
-  // Frontières : trait net à l'intérieur de la tuile frontalière.
-  if (owned && bits != 0) {
+  // Filet bicolore sur le bord intérieur de chaque camp, même sur des teintes proches.
+  if (owned && (bits & 15) != 0) {
     vec2 f = fract(P.xz);
-    float bw = clamp(pw * 1.7, 0.06, 0.5);
-    float line = 0.0;
-    float glow = 0.0;
-    if ((bits & 1) != 0) { line = max(line, 1.0 - smoothstep(bw * 0.6, bw, f.y)); glow = max(glow, 1.0 - smoothstep(0.0, bw * 3.5, f.y)); }
-    if ((bits & 2) != 0) { line = max(line, 1.0 - smoothstep(bw * 0.6, bw, 1.0 - f.y)); glow = max(glow, 1.0 - smoothstep(0.0, bw * 3.5, 1.0 - f.y)); }
-    if ((bits & 4) != 0) { line = max(line, 1.0 - smoothstep(bw * 0.6, bw, f.x)); glow = max(glow, 1.0 - smoothstep(0.0, bw * 3.5, f.x)); }
-    if ((bits & 8) != 0) { line = max(line, 1.0 - smoothstep(bw * 0.6, bw, 1.0 - f.x)); glow = max(glow, 1.0 - smoothstep(0.0, bw * 3.5, 1.0 - f.x)); }
-    vec3 bc;
-    if ((bits & 32) != 0) bc = mix(pc, vec3(1.0), 0.45);
-    else if ((bits & 16) != 0) bc = mix(vec3(0.82, 1.0, 0.88), pc, 0.25);
-    else bc = pc * 0.62;
-    float dash = 1.0;
-    if ((bits & 16) != 0 && (bits & 32) == 0) dash = step(0.5, fract((P.x + P.z) * 0.5));
-    col = mix(col, pc * (0.5 + 0.7 * dot(col, vec3(0.33))) * 1.15, glow * 0.38);
-    col = mix(col, bc, line * 0.93 * dash);
+    float d = 2.;
+    if ((bits & 1) != 0) d = min(d, f.y);
+    if ((bits & 2) != 0) d = min(d, 1. - f.y);
+    if ((bits & 4) != 0) d = min(d, f.x);
+    if ((bits & 8) != 0) d = min(d, 1. - f.x);
+    float scale = clamp(pw, .018, .28);
+    float edge = 1. - smoothstep(1.15, 2.25, d / scale);
+    float ink = 1. - smoothstep(.18, .90, d / scale);
+    vec3 line = mix(pc,vec3(1.), (bits & 32) != 0 ? .85 : .39);
+    if ((bits & 16) != 0) line = mix(line, vec3(.64,1.,.78), step(.5,fract((P.x+P.z)*.32)));
+    col = mix(col, line, edge * .94);
+    col = mix(col, vec3(.025,.069,.13), ink * .87);
   }
 
   if (owned && tr.a > 0.0) {
     float wave = smoothstep(0.0, 1.0, tr.a);
-    col = mix(col, pc, wave * 0.64);
-    col += vec3(0.17, 0.18, 0.16) * smoothstep(0.68, 1.0, tr.a);
+    col = mix(col, pc, wave * .42);
+    col += vec3(.27,.29,.26) * smoothstep(.52, 1., tr.a);
   }
 
   // Survol, aperçus : au-dessus de l'eau seulement (l'eau dessine les siens).
@@ -397,16 +419,15 @@ void main() {
   vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
 
   // Couleur selon la profondeur.
-  float t = 1.0 - exp(-dc * 1.55);
-  vec3 shallow = vec3(0.12, 0.66, 0.72);
-  vec3 deep = vec3(0.026, 0.128, 0.214);
-  vec3 base = mix(shallow, deep, t);
+  float t = smoothstep(.09, 1.85, dc);
+  vec3 shelf = mix(vec3(.11,.64,.68), vec3(.045,.34,.51), smoothstep(.01,.74,dc));
+  vec3 base = mix(shelf, vec3(.033,.128,.255), t);
   float sunk = clamp(dot(n, uSun), 0.0, 1.0);
   base *= (0.62 + 0.5 * sunk) * (0.92 + 0.16 * vnoise(p * 0.036 + uTime * 0.018));
   float caustic = abs(sin(p.x * 2.4 + uTime) + cos(p.y * 1.6 + uTime * 0.65 + 4.0 * g.y));
   base += vec3(0.08, 0.22, 0.21) * (1.0 - smoothstep(0.0, 0.16, caustic)) * near * exp(-dc * 2.0);
 
-  float alpha = 0.52 + 0.48 * smoothstep(0.0, 0.66, dc);
+  float alpha = .77 + .23 * smoothstep(0., .45, dc);
   if (!inside) alpha = 1.0;
 
   // Reflet du ciel (Fresnel) et du soleil.
@@ -419,21 +440,19 @@ void main() {
   // Reflet large et doux : l'exposant baisse et l'intensité est bornée quand la houle fine n'est plus résolue.
   float soft = 1.0 - near;
   float spec = pow(sr, mix(180.0, 40.0, soft)) * mix(1.6, 0.6, soft) + pow(sr, 14.0) * 0.12;
-  spec = min(spec, 0.9);
+  spec = min(spec, .32) * (.25 + .75 * near);
   col += vec3(1.0, 0.92, 0.78) * spec;
   alpha = max(alpha, clamp(spec * 0.6 + fres * 0.5, 0.0, 1.0));
 
-  // Écume à la côte : bande qui respire et lignes qui avancent vers la plage.
-  float nz = vnoise(p * 2.4 + uTime * 0.12);
-  float band = smoothstep(0.30, 0.02, d + (nz - 0.5) * 0.14);
-  float ph = sin(d * 30.0 - uTime * 1.7 + vnoise(p * 1.2) * 6.0) * 0.5 + 0.5;
-  float lines = smoothstep(0.62, 1.0, ph) * smoothstep(0.55, 0.12, d) * 0.55;
-  float foam = clamp(band * 0.8 + lines, 0.0, 1.0) * (1.0 - 0.5 * smoothstep(80.0, 400.0, dist));
-  // Le liseré des îles reste lisible sur la vue d’ensemble.
-  float edge = 1.0 - smoothstep(0.01, 0.13 + min(0.20, pw * 0.24), d);
-  foam = max(foam, edge * 0.68);
-  col = mix(col, vec3(0.96, 0.98, 1.0) * (0.75 + 0.25 * sunk), foam);
-  alpha = max(alpha, foam * 0.95);
+  // Liseré clair et seconde vague discontinue près des plages.
+  float nz = vnoise(p * 1.12 + uTime * .10);
+  float surf = d + (nz - .5) * .075 * near;
+  float edge = 1. - smoothstep(.025,.112 + min(.048, pw * .18),surf);
+  float ph = .19 + .025 * sin(uTime * 1.3 + nz * 5.);
+  float foam = edge * .85 + near * .33 * (1. - smoothstep(.005,.031,abs(surf - ph))) * nz;
+  col = mix(col, vec3(.83,.99,1.), foam);
+  col = weather(col, p, pw);
+  alpha = max(alpha, foam);
 
   // Survol et aperçus sur l'eau.
   vec4 ov = overlay(p, pw);

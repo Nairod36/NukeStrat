@@ -2,7 +2,9 @@ import { TPS } from './constants';
 import type { Player } from './player';
 import type { GameMap } from './map';
 
-export const HOLD_TICKS = 90 * TPS;
+export const CAMPAIGN_MINUTES = 12;
+export const HOLD_SECONDS = 150;
+export const HOLD_TICKS = HOLD_SECONDS * TPS;
 /** Bonus de chantier par groupe de dix cases boisées saines, plafonné à 30 %. */
 export function forestBonus(woods: number): number {
   return Math.min(30, 2 * Math.floor(woods / 10));

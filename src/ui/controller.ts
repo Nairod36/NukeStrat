@@ -1,3 +1,5 @@
+import { MatchHistory } from './history';
+import { HOLD_SECONDS } from '../game/strategy';
 import { CRUISER } from '../game/navy';
 import { sound } from './audio';
 import type { Session } from './App';
@@ -47,6 +49,7 @@ const REPEAT_CHARS = new Set(['+', '=', '-', '_']);
 
 export class GameController {
   readonly game: Game;
+  readonly history: MatchHistory;
   readonly renderer: RendererApi;
   readonly store: Store<UiState>;
   /** Dernière position de la souris (pixels écran). */
@@ -86,6 +89,7 @@ export class GameController {
     readonly session?: Session,
   ) {
     this.game = new Game(opts, session?.pid);
+    this.history = new MatchHistory(this.game);
     this.renderer = new Renderer(canvas, this.game);
     const g = this.game;
     this.store = new Store<UiState>({
@@ -189,6 +193,7 @@ export class GameController {
     if (ai) h.isBot = true;
     for (let i = 0; i < ticks && g.phase !== 'ended'; i++) {
       g.update();
+      this.history.record();
       for (const e of g.events) if (e.kind === 'explosion') this.renderer.clearImpactTrees(e.x, e.y, e.r);
       g.events.length = 0;
     }
@@ -241,15 +246,18 @@ export class GameController {
       let steps = 0;
       while (this.acc >= TICK_MS && steps < 8 * this._speed) {
         g.update();
+        this.history.record();
         this.acc -= TICK_MS;
         steps++;
       }
       if (this.acc > TICK_MS * 4) this.acc = 0;
     }
     this.drainEvents();
-    this.updatePreview();
-    this.renderer.draw(this._speed > 0 ? Math.min(1, this.acc / TICK_MS) : 0);
-    this.syncCompass();
+    if (!this.store.get().end) {
+      this.updatePreview();
+      this.renderer.draw(this._speed > 0 ? Math.min(1, this.acc / TICK_MS) : 0);
+      this.syncCompass();
+    }
     if (now - this.lastHud > 200) {
       this.lastHud = now;
       this.publish();
@@ -346,17 +354,18 @@ export class GameController {
       const w = g.players[g.winner];
       end = {
         win,
-        title: win ? '🏆 Victoire' : '☠ Défaite',
-        text: g.relayWin ? (w?.name ?? 'Une nation') + ' a tenu le réseau pendant 90 secondes.' : win
-          ? `Vous êtes la dernière nation debout, après ${time}. ${h.nukesLaunched} bombe(s) lancée(s).`
+        title: win ? 'Victoire' : 'Défaite',
+        text: g.relayWin ? (w?.name ?? 'Une nation') + ` a tenu le réseau pendant ${HOLD_SECONDS} secondes.` : win
+          ? `Votre nation est la dernière en jeu.`
           : `${w?.name ?? 'Un adversaire'} est la dernière nation debout.`,
       };
     } else if (!h.alive && !this.defeatShown && g.phase === 'play') {
       this.defeatShown = true;
       const killer = g.players[h.eliminatedBy];
-      end = { win: false, title: '☠ Défaite', text: `Votre nation a été anéantie${killer ? ` par ${killer.name}` : ''} après ${time}.` };
+      end = { win: false, title: 'Défaite', text: `Votre nation a été anéantie${killer ? ` par ${killer.name}` : ''} après ${time}.` };
     }
     if (end) {
+      this.history.record(true);
       sound.play(end.win ? 'win' : 'loss');
       this.setMode({ kind: 'none' });
       this.set({ end });
@@ -543,6 +552,7 @@ export class GameController {
   }
 
   private onKey(e: KeyboardEvent): void {
+    if (this.store.get().end) return;
     const target = e.target as HTMLElement;
     if (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range') return;
     // Touche maintenue : seuls le zoom, la rotation et la part de troupes se répètent (pas la pause, le marché ni les modes).
@@ -661,10 +671,12 @@ export class GameController {
       if (result === 'gap') return stop('Synchronisation interrompue au tour ' + msg.tick + '.');
       if (result === 'diverged') return stop('Désynchronisation au tour ' + msg.tick + '. Actualisez le jeu avant de relancer une partie.');
       if (result === 'recovered') {
+        this.history.reset();
         this.renderer.resync();
         this.routeTile = -1;
         this.toast('Partie resynchronisée', true);
       }
+      this.history.record();
       this.acc = 0;
       if (this.store.get().connection) this.set({ connection: '' });
       this.drainEvents();
