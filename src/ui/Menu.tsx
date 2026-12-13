@@ -48,7 +48,7 @@ function Seg<T extends string>({ id, label, items, value, onPick }: {
   </div>;
 }
 
-export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session) => void }) {
+export function Menu({ onStart, onTutorial }: { onTutorial: (o: GameOptions) => void; onStart: (o: GameOptions, session?: Session) => void }) {
   const [st, setSt] = useState(loadSettings);
   const [name, setName] = useState(() => savedName() || "République d'Atome");
   const [seed, setSeed] = useState(randomSeed);
@@ -211,6 +211,8 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
           </Directory>
         </section> :
         <TitleScreen rooms={directory.rooms.length} open={page => {setTab(page); setError('');}}
+          tutorial={() => onTutorial({ ...sizeDims('small'), seed: 42, bots: 3, difficulty: 'easy',
+            mapType: 'mixed', campaign: true, playerName: name.trim() || 'Vous', colorIndex: st.colorIndex })}
           solo={() => {setMode('solo'); setError('');}}/>}
     </div>
     <footer className="menu-foot">

@@ -163,7 +163,8 @@ test('un clic lointain oriente une vague compacte dans les quatre directions et 
     const g = plain();
     const center = g.human.spawnTile;
     assert.ok(g.attackTile(1, center + dx + dy * g.w, 1).ok);
-    run(g, 40);
+    // Comparer la forme à surface conquise comparable, indépendamment du rythme.
+    for (let i = 0; i < 160 && g.human.tiles < 620; i++) g.update();
     const xs = g.human.tileList.map(t => t % g.w - center % g.w);
     const ys = g.human.tileList.map(t => Math.floor(t / g.w) - Math.floor(center / g.w));
     const w = Math.max(...xs) - Math.min(...xs) + 1;
@@ -266,14 +267,37 @@ test('le même contre est rejoué par les deux clients', () => {
   assert.equal(fingerprint(a), fingerprint(b));
 });
 
-test('progression réduite de 12 % sur les deux types de fronts, plafond compris', () => {
-  assert.equal(landAdvance(400, true), 5 * .88);
-  assert.equal(landAdvance(784, false), 3 * .88);
-  assert.equal(landAdvance(1e6, false), 60 * .88);
+test('les effectifs engagés et les réserves adverses modulent la vitesse sans emballement', () => {
+  const match = landAdvance(10000, 10000);
+  assert.ok(landAdvance(10000, 40000) < match);
+  assert.ok(landAdvance(10000, 2500) > match);
+  assert.ok(landAdvance(20000, 10000) > match);
+  assert.ok(landAdvance(10000, null) > landAdvance(10000, 0));
+  assert.equal(landAdvance(0, 0), 0);
+  assert.ok(landAdvance(1e9, 0) < 11 && landAdvance(1e9, null) < 17);
   const g = game();
   const start = g.human.tiles;
   assert.ok(g.attack(1, 0, .4).ok);
   g.update();
-  assert.equal(g.human.tiles - start, 4);
-  assert.ok(Math.abs(g.attacks[0].acc - .4) < 1e-8);
+  assert.equal(g.human.tiles - start, 2);
+  assert.ok(Math.abs(g.attacks[0].acc - (landAdvance(400, null) - 2)) < 1e-8);
+});
+
+test('la vitesse affichée suit le front après renfort et changement de garnison', () => {
+  const g = plain();
+  g.setOwner(g.human.spawnTile, 2);
+  g.players[2]!.troops = 20000;
+  assert.ok(g.attack(2, 1, .2).ok);
+  const speed = () => buildRes(g).attacks[0].pace!;
+  const before = speed();
+  assert.ok(g.attack(2, 1, .25).ok);
+  assert.ok(speed() > before);
+  const after = speed();
+  g.human.troops *= 3;
+  assert.ok(speed() < after);
+  const expected = g.frontSpeed(g.attacks[0]);
+  const start = g.human.tiles;
+  g.update();
+  assert.equal(g.human.tiles, start - Math.floor(expected));
+  assert.ok(Math.abs(g.attacks[0].acc - (expected % 1)) < 1e-7);
 });

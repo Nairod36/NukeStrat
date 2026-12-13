@@ -84,7 +84,8 @@ const Wordmark = memo(function Wordmark() {
   </h1>;
 });
 
-export function TitleScreen({ solo, open, rooms }: {
+export function TitleScreen({ solo, open, rooms, tutorial }: {
+  tutorial: () => void;
   solo: () => void; open: (tab: Page) => void; rooms: number;
 }) {
   const actions = useRef<HTMLElement>(null);
@@ -119,6 +120,11 @@ export function TitleScreen({ solo, open, rooms }: {
         </svg>
         Multijoueur {rooms > 0 && <span className="live-count" title="Salons publics">{rooms}</span>}
         <Icon name="forward" size={25}/>
+      </button>
+      <button className="extra learn" onClick={tutorial}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" width="21" height="21" aria-hidden="true">
+          <path d="M3 9 12 4 21 9 12 14Z M6 11v5q6 5 12 0v-5M21 9v8"/>
+        </svg>Tutoriel
       </button>
       <button className="extra" onClick={() => open('models')}><Icon name="city" size={23}/>Bâtiments</button>
       <button className="extra" onClick={() => open('help')}><Icon name="book" size={22}/>Guide</button>

@@ -18,7 +18,7 @@ export const BENEFIT: Record<BuildingType, string> = {
   shelter: '+500 places (soutien limité à 1 000)',
   bastion: '+0,5 de défense locale',
   battery: '+3 cases de portée, recharge −0,2 s',
-  amd: '+6 cases de portée et −1 s de recharge',
+  amd: '+6 de portée, +7 de plafond, −1 s de recharge',
   silo: '+1 métal/s',
 };
 

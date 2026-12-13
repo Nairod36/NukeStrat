@@ -3,7 +3,7 @@ import { SeaRoutes } from './routes';
 import { Debris } from './debris';
 import { Landmarks } from './landmarks';
 import * as THREE from 'three';
-import { batteryRange, SHELTER_RADIUS, Terrain, samRadius } from '../game/constants';
+import { batteryRange, SHELTER_RADIUS, Terrain, samHeight, samRadius } from '../game/constants';
 import type { NukeType } from '../game/constants';
 import type { Game } from '../game/game';
 import type { Insets, Preview, RendererApi, SceneCtx } from './api';
@@ -34,6 +34,9 @@ export class Renderer implements RendererApi {
 
   private gl: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
+  private ceiling = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({
+    transparent: true, opacity: .63, depthWrite: false, fog: false, toneMapped: false,
+  }));
   private rig: OrbitCamera;
   private field: HeightField;
   private terrainGeo: THREE.BufferGeometry;
@@ -139,6 +142,16 @@ export class Renderer implements RendererApi {
     this.scene.add(this.trees.group);
     this.labels = new NameLabels(game, (x, z) => this.field.at(x, z));
     this.scene.add(this.labels.group);
+    // Contour supérieur et quatre montants. Un seul volume détaillé à la fois.
+    const outline: THREE.Vector3[] = [];
+    const vertex = (i: number, y: number) => new THREE.Vector3(Math.cos(i * Math.PI / 48), y, Math.sin(i * Math.PI / 48));
+    for (let i = 0; i < 96; i++) {
+      outline.push(vertex(i, 1), vertex(i + 1, 1));
+      if (i % 24 === 0) outline.push(vertex(i, 0), vertex(i, 1));
+    }
+    this.ceiling.geometry.setFromPoints(outline);
+    this.scene.add(this.ceiling);
+    this.disposables.push(this.ceiling.geometry, this.ceiling.material);
 
     this.disposables.push(geo, terrainMat, wg, waterMat, sg, skyMat, this.textures.base, this.textures.info, this.textures.height, this.territory, this.trees, this.labels);
 
@@ -335,6 +348,15 @@ export class Renderer implements RendererApi {
     const hy = this.hoverTile >= 0 ? (this.hoverTile / g.w) | 0 : -99;
     const near = Math.max(1, 14 / Math.max(this.rig.zoom, 0.1));
     const aiming = this.preview.kind === 'nuke' || this.preview.kind === 'build' && this.preview.type === 'amd';
+    this.ceiling.visible = false;
+    const showCeiling = (x: number, y: number, level: number, friendly: boolean) => {
+      this.ceiling.visible = true;
+      this.ceiling.position.set(x + .5, Math.max(0, this.field.at(x + .5, y + .5)) + .6, y + .5);
+      this.ceiling.scale.set(samRadius(level), samHeight(level), samRadius(level));
+      this.ceiling.material.color.setHex(friendly ? 0x84f6ff : 0xffb073);
+    };
+    if (this.preview.kind === 'build' && this.preview.type === 'amd' && this.hoverTile >= 0)
+      showCeiling(hx, hy, 1, true);
     const zones = [];
     for (const s of g.structures) {
       if (!s.alive || s.progress < 1) continue;
@@ -343,6 +365,7 @@ export class Renderer implements RendererApi {
       if (s.type === 'amd' && (aiming || hover || g.missiles.some((m) =>
         m.response?.x === s.x && m.response.y === s.y || (m.tx - s.x) ** 2 + (m.ty - s.y) ** 2 <= samRadius(s.level) ** 2))) {
         const friendly = s.owner === me || g.areAllied(s.owner, me);
+        if (hover && !this.ceiling.visible) showCeiling(s.x, s.y, s.level, friendly);
         zones.push({ s, distance, radius: samRadius(s.level), code: s.cooldown ? 5 : friendly ? 3 : 4 });
       } else if (s.type === 'battery' && hover) zones.push({ s, distance, radius: batteryRange(s.level), code: 2 });
       else if (s.type === 'shelter' && (hover || this.preview.kind === 'build' && this.preview.type === 'shelter' && s.owner === me))

@@ -1,8 +1,9 @@
 import { RAIN_PENALTY } from '../../game/weather';
 import { clock } from '../snapshot';
-import { TPS } from '../../game/constants';
+import { BUILDINGS, BUILDING_TYPES, TPS } from '../../game/constants';
 import { HOLD_SECONDS, HOLD_TICKS, RUSH_BONUS, RUSH_COST, RUSH_SECONDS, WOOD_CAP } from '../../game/strategy';
-import { CITY_RANKS } from '../../game/upgrades';
+import { BuildingArt } from '../BuildingArt';
+import { BENEFIT, CITY_RANKS } from '../../game/upgrades';
 import { useState } from 'react';
 import { useCtl, useUi } from './context';
 
@@ -10,9 +11,12 @@ export function Strategy({ closeDrawer }: { closeDrawer: () => void }) {
   const ctl = useCtl();
   const s = useUi((u) => u.res.strategy);
   const [woods, setWoods] = useState(false);
-  const [open, setOpen] = useState(false);
+  const open = useUi(u => u.manage);
+  const [filter, setFilter] = useState('all');
   if (!s.active) return null;
-  const ready = s.cities.filter((c) => c.canUpgrade).length;
+  const ready = s.sites.filter(c => c.canUpgrade).length;
+  const types = BUILDING_TYPES.filter(t => s.sites.some(c => c.type === t));
+  const shown = s.sites.filter(c => filter === 'all' || (filter === 'ready' ? c.canUpgrade : c.type === filter));
   return <div className="districts">
     <button className="woods" aria-expanded={woods} title="Gérer les forêts et l’exploitation du bois" onClick={() => setWoods(!woods)}>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M6 1 2 7h2l-3 5h4v3h2v-3h4L8 7h2zM11 3l-1 2 2 4h-1l2 3h3l-3-5h1z"/></svg>
@@ -33,23 +37,35 @@ export function Strategy({ closeDrawer }: { closeDrawer: () => void }) {
       </button>
       {!s.hasWorks && !s.rush && <small>Lancez un chantier pour l’accélérer.</small>}
     </div>}
-    <button className="city-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
-      <span>{open ? '▾' : '▸'} Villes · {s.cities.length}</span>
-      <b>{ready ? '↑ ' + ready + ' dispo.' : 'Gérer'}</b>
+    <button className="city-toggle" title="Gérer mes bâtiments (I)" onClick={() => ctl.toggleSites()} aria-expanded={open}>
+      <span>{open ? '▾' : '▸'} Mes bâtiments · {s.sites.length}</span>
+      <b>{ready ? '↑ ' + ready : 'Gérer'}</b>
     </button>
     {open && <div className="city-list">
-      {s.cities.map((c, i) => <div className="city-row" key={c.id}>
-        <button title="Centrer sur la ville" className="city-place" onClick={() => { ctl.renderer.focus(c.tile, 26); closeDrawer(); }}>
-          <b>{String(i + 1).padStart(2, '0')} · {CITY_RANKS[c.level - 1]}</b>
-          <small>Niv. {c.level} · +{c.income}/s</small>
-        </button>
-        {c.progress !== null ? <span>{c.progress} %</span> : c.price ?
-          <button title={c.price + ' · ' + c.seconds + ' s'} aria-label={'Améliorer la ville ' + (i + 1)}
-            disabled={!c.canUpgrade} onClick={() => ctl.order({ kind: 'upgrade', id: c.id }, 'Travaux lancés')}>
-            ↑ {c.level + 1}
-          </button> : <span>Max.</span>}
-        {c.price && c.progress === null && <small>{c.price} · {c.seconds} s</small>}
-      </div>)}
+      <select aria-label="Filtrer les bâtiments" value={filter} onChange={e => setFilter(e.target.value)}>
+        <option value="all">Tous les bâtiments</option>
+        <option value="ready">Améliorables ({ready})</option>
+        {types.map(t => <option key={t} value={t}>{BUILDINGS[t].name}</option>)}
+        {filter !== 'all' && filter !== 'ready' && !types.some(t => t === filter) &&
+          <option value={filter}>Aucun bâtiment de ce type</option>}
+      </select>
+      {shown.length === 0 && <small>{s.sites.length ? 'Aucun bâtiment pour ce filtre.' : 'Construisez votre premier bâtiment.'}</small>}
+      {shown.map(c => {
+        const name = BUILDINGS[c.type].name;
+        return <div key={c.id} className="city-row">
+          <button title={'Centrer · ' + name} className="city-place" onClick={() => { ctl.renderer.focus(c.tile, 26); closeDrawer(); }}>
+            <BuildingArt type={c.type}/><span><b>{name}</b>
+            <small>Niv. {c.level}{c.type === 'city' && ' · ' + CITY_RANKS[c.level - 1] + ' +' + c.income + '/s'}</small></span>
+          </button>
+          {c.progress !== null ? <span>{c.progress} %</span> : c.price ?
+            <button title={BENEFIT[c.type] + ' · ' + c.price + ' · ' + c.seconds + ' s'}
+              aria-label={'Améliorer ' + name + ' au niveau ' + (c.level + 1)}
+              disabled={!c.canUpgrade} onClick={() => ctl.quickUpgrade(c.tile)}>
+              ↑ {c.level + 1}
+            </button> : <span>Max.</span>}
+          {c.price && c.progress === null && <small>{c.price} · {c.seconds} s</small>}
+        </div>;
+      })}
       <button onClick={() => { ctl.selectBuild('city'); closeDrawer(); }}>+ Fonder une ville</button>
     </div>}
     {s.recover && <div className="reserve">

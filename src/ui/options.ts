@@ -4,6 +4,7 @@ import type { GameOptions } from '../game/game';
 
 /** Options de mise au point (URL `?auto=1&ff=…`) : avance rapide et cadrage de départ. */
 export interface DevOptions {
+  tutorial?: boolean;
   /** Nombre de ticks simulés d'un coup au démarrage. */
   ff?: number;
   /** Pendant l'avance rapide, la nation du joueur est pilotée par l'IA. */

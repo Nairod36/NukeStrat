@@ -305,3 +305,35 @@ button.primary:hover:not(:disabled) { background: #ffce8d; box-shadow: 0 0 18px 
   .objectives .rain { font-size: 10px; padding-left: 4px }
   .objectives button { padding-inline: 4px }
 }
+
+/* Le joueur retrouve le même repère sur tous ses bâtiments. */
+.site-markers { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden }
+.site { position: absolute; top: 0; left: 0; filter: drop-shadow(0 1px 2px #001020b0) }
+.site svg { display: block; margin: auto }
+.site.far svg { width: 10px; height: 9px }
+.site:not(.detail) button { display: none }
+.site.detail button { display: block; padding: 2px 6px; min-width: 32px; height: 26px; border-radius: 6px; background: #101f33ed; color: white; opacity: 1; font: bold 13px/1 var(--font, sans-serif); border: 1px solid #d6edff }
+.site.detail.ready button { background: #ffce62; border-color: #ffebac; color: #17212b; cursor: pointer; pointer-events: auto }
+.site.detail.ready button:hover { background: #fff3cc }
+.city-list select { color: #e6f4ff; background: #132d44; border: 1px solid #44627b; padding: 6px; border-radius: 5px; width: 100%; font-size: 13px }
+.city-list .city-place { flex-direction: row; align-items: center; gap: 5px }
+.city-place .building-art { width: 32px; flex: none }
+.city-place small, .locate .pace { display: block; text-align: left }
+.locate .pace { font-size: 10px; font-weight: 500; color: #d3e4ee; margin: 0 }
+.city-row > button:not(.city-place) { min-width: 41px; min-height: 34px }
+
+#topcenter > .coach { width: min(390px,100%); background: #0a1c30f7; border-top: 2px solid #ffc95e; text-align: left; padding: 10px 13px; font-size: 13px }
+.coach div, .coach-heading { display: flex; align-items: center; gap: 8px }
+.coach div button { background: transparent; padding: 0 3px; border: 0; color: #d3e4ee; font-size: 19px }
+.coach .coach-heading { font: 700 20px/1.15 var(--heading); color: white; flex: 1 }
+.coach-heading b { letter-spacing: .06em; color: #ffce63; font-size: 15px }
+.coach-heading span { margin-left: auto }
+.coach p { color: #dae9f4; margin: 7px 0 10px; line-height: 1.4 }
+.coach .primary { padding: 6px 12px; font-size: 14px }
+@media (max-height: 520px) {
+  #topcenter > .coach { padding: 5px 8px; max-width: 74vw }
+  .coach p { margin: 3px 0; font-size: 12px }
+}
+
+.site.detail button { margin-bottom: var(--lift, 0) }
+.site.detail::after { position: absolute; content: ''; top: 26px; left: 50%; width: 1px; height: var(--lift, 0); background: #e0efffaf }
