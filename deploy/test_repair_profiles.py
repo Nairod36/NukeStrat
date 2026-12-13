@@ -10,6 +10,10 @@ import install_profiles as install
 
 
 class PublicCheck(unittest.TestCase):
+    def test_system_bash_syntax(self):
+        script = Path(__file__).resolve().with_name('repair_profiles.sh')
+        subprocess.run(['/bin/bash', '-n', str(script)], check=True)
+
     def test_response_required(self):
         for value in (b'N', b'', b'Y'):
             with self.subTest(value=value), tempfile.TemporaryFile() as reply:
@@ -57,6 +61,11 @@ fi
             stub('ssh', r"""
 [ "$1 $2 $3 $4" = "-T -o ConnectTimeout=15 root@server" ] || exit 3
 cd "$TEST_DIR"
+sh -n -c "$5"
+case "$5" in
+    *'case "$(uname -m)" in'*'--verify-client'*) ;;
+    *) exit 4 ;;
+esac
 size=$(printf '%s' "$5" | sed -n '1s/.*size=\([0-9]*\);.*/\1/p')
 head -c "$size" > source.tgz
 tar -xzf source.tgz

@@ -35,7 +35,9 @@ COPYFILE_DISABLE=1 tar -czf "$work/sources" api/{go.mod,go.sum,main.go,monitor.g
 size=$(wc -c < "$work/sources" | tr -d ' ')
 digest=$(shasum -a 256 < "$work/sources" | cut -d' ' -f1)
 
-remote=$(cat <<'REMOTE'
+# Bash 3.2 sur macOS interprète les parenthèses du case si le bloc est
+# placé dans une substitution de commande. Écrire le texte avant de le lire.
+cat > "$work/remote" <<'REMOTE'
 set -eu
 umask 077
 d=$(mktemp -d)
@@ -64,7 +66,7 @@ fi
 umask 022
 python3 -I -u deploy/install_profiles.py "$host" --verify-client
 REMOTE
-)
+remote=$(cat "$work/remote")
 
 # Une seule connexion SSH. Le client garde le canal ouvert pour confirmer le contrôle
 # depuis l'extérieur. Une fermeture sans confirmation déclenche la restauration.
