@@ -4,7 +4,6 @@ import { generateMap } from '../game/map';
 import { ROOM_CAPACITY } from '../net/protocol';
 import type { Lobby, RoomSettings } from '../net/protocol';
 import { renderMapPreview, drawPreview } from '../render/preview';
-import { Horizon } from './Horizon';
 import { Icon } from './MenuIcon';
 import { sizeDims } from './options';
 import { invitationLink } from './rooms';
@@ -16,12 +15,16 @@ const mapName = (r: RoomSettings) => MAP_TYPES.find((m) => m.type === r.mapType)
 
 export function MapPreview({ mapType, size, seed }: Pick<Lobby, 'mapType' | 'size' | 'seed'>) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const target = [mapType, size, seed].join('/');
+  const [drawn, setDrawn] = useState('');
   useEffect(() => {
     let worker: Worker | undefined;
     let cancelled = false;
     const { width, height } = sizeDims(size);
     const fallback = () => {
-      if (!cancelled && ref.current) renderMapPreview(ref.current, generateMap(width, height, seed, mapType));
+      if (cancelled || !ref.current) return;
+      renderMapPreview(ref.current, generateMap(width, height, seed, mapType));
+      setDrawn(target);
     };
     const timer = setTimeout(() => {
       if (!ref.current) return;
@@ -29,7 +32,10 @@ export function MapPreview({ mapType, size, seed }: Pick<Lobby, 'mapType' | 'siz
       try {
         worker = new Worker(new URL('./map.worker.ts', import.meta.url), { type: 'module' });
         worker.onmessage = ({ data }: MessageEvent<Uint32Array>) => {
-          if (!cancelled && ref.current) drawPreview(ref.current, width, height, data);
+          if (!cancelled && ref.current) {
+            drawPreview(ref.current, width, height, data);
+            setDrawn(target);
+          }
           worker?.terminate();
         };
         worker.onerror = event => { event.preventDefault(); worker?.terminate(); fallback(); };
@@ -37,8 +43,11 @@ export function MapPreview({ mapType, size, seed }: Pick<Lobby, 'mapType' | 'siz
       } catch { fallback(); }
     }, 120);
     return () => { cancelled = true; clearTimeout(timer); worker?.terminate(); };
-  }, [mapType, size, seed]);
-  return <canvas ref={ref} width={480} height={300} aria-label="Aperçu de la carte" />;
+  }, [mapType, size, seed, target]);
+  return <div className="map-frame" aria-busy={drawn !== target}>
+    <canvas ref={ref} width={480} height={300} aria-label="Aperçu de la carte"/>
+    {drawn !== target && <div role="status">Génération de la carte…</div>}
+  </div>;
 }
 
 function Radar() {
@@ -59,8 +68,8 @@ function Radar() {
   </svg>;
 }
 
-export function Directory({ directory, join, busy, create, children }: {
-  create: () => void; children: ReactNode;
+export function Directory({ directory, join, busy, children }: {
+  children: ReactNode;
   directory: ReturnType<typeof useDirectory>; join: (code: string) => void; busy: boolean;
 }) {
   const { status, rooms, refresh } = directory;
@@ -75,9 +84,8 @@ export function Directory({ directory, join, busy, create, children }: {
     {!rooms.length ? <div className="empty-rooms" role="status">
       <Radar/>
       <div>
-        {status === 'online' ? <><strong>La mer est calme</strong>
-          <p>Aucun salon public pour le moment.</p>
-          <button className="first-room" onClick={create} disabled={busy}><Icon name="plus" size={16}/> Ouvrir un salon public</button></> :
+        {status === 'online' ? <><strong>Aucun salon public</strong>
+          <p>Créez un salon ou rejoignez une partie avec un code.</p></> :
           status === 'loading' ? <strong>Recherche de salons…</strong> :
           status === 'incompatible' ? <><strong>Versions incompatibles</strong>
             <p>Actualisez le jeu. Si le problème persiste, le serveur de salons doit être mis à jour.</p>
@@ -150,7 +158,6 @@ export function WaitingRoom({ room, start, leave }: { room: Lobby; start: () => 
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
   return <>
     <section className="banner waiting">
-      <Horizon/>
       <div className="banner-content">
         <div className="eyebrow"><Icon name={room.public ? 'globe' : 'lock'} size={16}/>{room.public ? 'Salon public' : 'Salon privé'}</div>
         <h2 tabIndex={-1} ref={title}>Salle d’attente</h2>

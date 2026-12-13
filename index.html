@@ -1,12 +1,21 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" style="background:#051224;color-scheme:dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#051224" />
+    <link rel="icon" href="/src/ui/art/emblem.svg" />
     <title>NukeStrat</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div style="position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;font:16px system-ui;color:#d9e8fc">
+        <strong style="font:italic 900 36px sans-serif">NUKE<span style="color:#ffac32">STRAT</span></strong>
+        <span>Chargement du jeu…</span>
+        <a href="" style="color:#ffc367">Recharger la page</a>
+        <noscript>Activez JavaScript pour jouer.</noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

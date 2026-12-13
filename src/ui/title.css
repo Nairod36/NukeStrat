@@ -1,0 +1,333 @@
+/* Écran titre. La mer est décorative et reste indépendante de la simulation. */
+#menu {
+  --line: #405671;
+  --accent: #ffb13c;
+  --muted: #aec2d8;
+  --sea: #76e3cd;
+  --gutter: clamp(24px, 3.8vw, 88px);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+  overscroll-behavior: contain;
+  background: #051224;
+  color: #f5f8ff;
+}
+#menu .backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(180deg, #020a19ad, transparent 19%, transparent 76%, #020b19bc),
+    linear-gradient(90deg, #01091780, transparent 60%),
+    url('./art/armada.webp') 66% 45% / cover no-repeat, #051224;
+}
+.subpage .backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #031124bd;
+  backdrop-filter: blur(7px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .embers i {
+    position: absolute;
+    width: 3px;
+    height: 2px;
+    background: #ffe495;
+    border-radius: 80% 10%;
+    box-shadow: 0 0 4px 1px #ff7012, 0 0 9px 3px #ff561898;
+    animation: drift-up linear infinite;
+  }
+  .embers i:nth-child(even) { width: 5px; height: 1px }
+  @keyframes drift-up {
+    0% { opacity: 0; transform: translate(-2vw, 5vh) rotate(-35deg) }
+    30% { opacity: .8 }
+    78% { opacity: .25 }
+    100% { opacity: 0; transform: translate(10vw, -35vh) rotate(-60deg) }
+  }
+}
+
+.topline, .tools, #menu .menu-foot, .section-title { display: flex; align-items: center }
+.topline { padding: clamp(18px, 3.6vh, 42px) var(--gutter) 0; gap: 20px; flex: none }
+.tools { margin-left: auto; gap: 10px }
+#menu .tools button:not(.audio-panel *), #menu .back {
+  border-radius: 4px;
+  min-height: 42px;
+  border: 1px solid #8aabd46e;
+  background: linear-gradient(#1b354fd9,#0a1a30e6);
+  box-shadow: inset 0 1px #f7fcff12, 0 3px 6px #0003;
+}
+#menu .tools button:enabled:hover, #menu .back:hover { border-color: #ffbd5a; color: #ffce83 }
+#menu .tools :is(.audio-open, .screen-mode) { width: 43px; padding: 0; color: #eef5ff }
+#menu .account-link { padding-inline: 17px; font-size: 15px }
+.account-link span, .nation strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.account-link span { max-width: 13em }
+.screen-mode { position: relative }
+.screen-mode span { position: absolute; top: 110%; right: 0; background: #0e1a2e; padding: 10px; white-space: nowrap }
+#menu .nation {
+  padding: 0;
+  text-align: left;
+  border: 0;
+  gap: 13px;
+  background: none;
+  text-shadow: 0 2px 6px #000;
+  min-width: 0;
+}
+#menu .nation:disabled { opacity: 1 }
+.crest { width: 54px; flex: none; filter: drop-shadow(0 3px 4px #010817bb) }
+.nation span { display: grid; gap: 4px; min-width: 0 }
+.nation strong { font-size: clamp(16px,1.22vw,22px); font-weight: 700 }
+.nation small {
+  color: #c3d4e5; text-transform: uppercase; letter-spacing: .12em; font-weight: 600;
+  display: flex; align-items: center; gap: 10px; font-size: 11px;
+}
+.nation small svg { color: var(--accent) }
+#menu .nation:enabled:hover strong { color: #ffcc78 }
+#menu .menu-foot {
+  margin: 0; justify-content: space-between;
+  padding: 16px var(--gutter) clamp(18px, 3.8vh, 46px);
+  background: transparent;
+  text-shadow: 0 1px 5px #000;
+  z-index: auto;
+  flex: none;
+}
+.server-status { display: flex; align-items: center; color: #ffd181 }
+.server-status.online { color: #dce8f6 }
+.server-status.online::before { color: #61efac }
+.server-status.incompatible { color: #ff9879 }
+#menu .release, #menu .release b { color: #d3e2f2; font-size: 12px }
+#menu .release b { color: #fff }
+#menu .command-shell { flex: 1 0 auto; width: min(1120px, 100% - var(--gutter) * 2); margin: 0 auto }
+#menu.start .command-shell {
+  display: flex; flex-direction: column; justify-content: center;
+  width: 100%; padding: 4vh 0 9vh clamp(58px, 7.6vw, 190px);
+}
+#menu.start .connection-note { width: min(480px, 90%); margin: 0 0 15px }
+.title-screen { width: clamp(360px, min(40vw, 68vh), 715px); container-type: inline-size }
+.wordmark { margin: 0; filter: drop-shadow(0 5px 1px #030a16) drop-shadow(0 6px 16px #01051294) }
+.wordmark svg { display: block; width: 100% }
+.strap {
+  display: flex; align-items: center; justify-content: center;
+  margin: 2.4cqw 1cqw 9.5cqw;
+  color: #e6edfa;
+  font: 700 clamp(11px, 2.55cqw, 18px)/1.2 'Space Grotesk Variable', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .33em; gap: 3cqw;
+  text-shadow: 0 1px 3px #051123;
+  white-space: nowrap;
+}
+.strap::before, .strap::after {
+  content: ''; height: 7px; flex: 1;
+  background: linear-gradient(90deg, transparent, #ffa837 76%) center left / calc(100% - 9px) 2px no-repeat,
+    repeating-linear-gradient(90deg, #ffae36 0 3px, transparent 3px 6px) center right / 9px 100% no-repeat;
+  transform: skewX(-26deg);
+}
+.strap::after { transform: scaleX(-1) skewX(26deg) }
+.game-actions {
+  width: 81%; margin-left: 1cqw;
+  display: grid; grid-template-columns: 1.16fr 1fr; gap: clamp(10px, 2.45cqw, 17px);
+  filter: drop-shadow(0 4px 4px #0006);
+}
+#menu .game-actions button {
+  --cut: clamp(9px, 2cqw, 14px);
+  --edge: linear-gradient(130deg, #adc9e8, #426180 40%, #6786a8);
+  --face: linear-gradient(110deg, #1d3853f7, #10243bf0 90%);
+  position: relative; isolation: isolate; overflow: hidden;
+  color: #f2f7ff;
+  background: var(--edge);
+  border: 0; border-radius: 0;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  text-transform: uppercase;
+  font: 700 clamp(18px,3.8cqw,28px)/1 var(--heading);
+  letter-spacing: .035em;
+  min-height: clamp(49px, 10.2cqw, 74px);
+  padding: 0 10px;
+  gap: 2.3cqw;
+}
+.game-actions button::before {
+  content: ''; position: absolute; inset: 1px; z-index: -1;
+  background: var(--face); clip-path: inherit;
+  box-shadow: inset 0 2px #ffffff12, inset 0 -4px #020d2045;
+}
+#menu .game-actions .mode {
+  grid-column: 1 / -1;
+  min-height: clamp(62px,13.4cqw,96px);
+  justify-content: flex-start;
+  padding: 0 4.7cqw;
+  font-size: clamp(26px,5.45cqw,40px);
+  gap: 3.45cqw;
+  letter-spacing: .025em;
+}
+.game-actions .mode::after {
+  content: ''; position: absolute; z-index: -1; inset: 1px; width: 99%;
+  background: repeating-linear-gradient(115deg, transparent 0 6px, currentColor 6px 8px);
+  opacity: .12; mask-image: linear-gradient(90deg,transparent 69%, #000);
+}
+#menu .game-actions .solo {
+  --face: linear-gradient(106deg, #ffbd40, #ff9a17 85%);
+  --edge: linear-gradient(#fff0a8, #ffbc47 52%, #ff8e15);
+  color: #111b26;
+  text-shadow: 0 1px #fff3;
+}
+#menu .game-actions .solo::before { box-shadow: inset 0 2px #fff5, inset 0 -4px #be55077a }
+.symbol { width: clamp(25px, 5.7cqw, 44px) }
+.game-actions .mode svg:last-child { margin-left: auto; stroke-width: 2.6px }
+.game-actions .multi svg:last-child, .extra svg { color: #b6d2f0 }
+.live-count { font: 700 14px/1.5 monospace; color: #77f4b7; padding-inline: 8px; border: 1px solid #72ebaf70; border-radius: 3px }
+#menu .game-actions button:is(:hover, :focus-visible) {
+  --edge: #ffcf78;
+  filter: brightness(1.22);
+  outline: 0;
+}
+#menu .game-actions button:focus-visible::before { inset: 3px }
+#menu .game-actions .solo:focus-visible { --edge: white }
+#menu .game-actions button:active { transform: translateY(2px); filter: brightness(.98) }
+@media (prefers-reduced-motion: no-preference) {
+  #menu .game-actions button { transition: transform .14s, filter .14s }
+  .game-actions .mode svg:last-child { transition: transform .16s }
+  #menu .game-actions button:hover:not(:active) { transform: translateX(4px) }
+  #menu .mode:hover svg:last-child { transform: translateX(4px) }
+}
+
+/* Espace de jeu, fiches et paramètres. */
+#menu dialog, #menu .card, #menu .h-card, #menu .banner {
+  border-radius: 6px;
+  border: 1px solid #4b6480;
+  background-color: #0d1d32f5;
+  box-shadow: inset 0 1px #c5e1ff16, 0 16px 44px #01071354;
+}
+#menu dialog { color: #edf5ff; background: linear-gradient(140deg,#172e47,#0c192b 70%); border-top: 3px solid var(--accent) }
+#menu dialog::backdrop { background: #030b18ad; backdrop-filter: blur(6px) }
+#menu dialog h2, #menu .section-title h1, .monitor>h2 {
+  margin-block: 0; font-family: var(--heading); text-transform: uppercase; line-height: 1.1;
+}
+#menu button.primary {
+  background: linear-gradient(#ffbf49, #ff9d1c);
+  border: 1px solid #ffce6b;
+  box-shadow: inset 0 -3px #bd58095e, 0 3px 8px #0002;
+  min-height: 46px; padding-inline: 20px; border-radius: 4px;
+}
+#menu button.primary:enabled:hover { background: #ffca65 }
+#menu .setup-foot { background: #0d1b2e }
+#menu .setup input:not([type=range]), #menu .setup select, #menu .join input { background: #061324; color: #f4f8ff }
+#menu .settings .seg { display: flex; flex-wrap: wrap; gap: 4px; padding: 0; border: 0; background: none }
+#menu .settings .seg button { min-width: 51px; flex: 1; background: #091a2c; border: 1px solid var(--line); font-size: 12px }
+#menu :is(.seg,.visibility,.guide,.model-list) button[aria-pressed=true]:not(.swatches button) {
+  background: #433322; border-color: #efaa47; color: #ffd082;
+}
+#menu .swatches button { border-radius: 3px; max-width: 32px }
+#menu .account, #menu .nation-form { padding-bottom: 24px }
+#menu .account h2 { overflow-wrap: anywhere }
+.account>label { display: grid; gap: 6px }
+.account>p, .account details { color: var(--muted); margin: 0 }
+.account [role=alert] { color: #ff9f87 }
+.account code { user-select: all; overflow-wrap: anywhere; display: block; padding: 8px 0 }
+.account summary { cursor: pointer }
+#menu .monitor>h2 { font-size: 42px; margin-top: 20px }
+.services { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px }
+.services .card p, .services .lag, .services dl { margin: 22px; color: var(--muted) }
+.services dt, .services dd { margin: 0 }
+.services dd { color: #fff; font-weight: 700; font-variant-numeric: tabular-nums }
+.services dl>div { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px dotted var(--line) }
+.services .lag svg { width: 100%; max-height: 96px; display: block; margin: 10px 0; background: #061124 }
+#menu .banner.waiting { background: #0c1c32 url('./art/armada.webp') center 53%/cover; min-height: 246px }
+.multiplayer { max-width: 870px; margin: 3vh auto }
+.section-title { margin: 0 0 22px; justify-content: space-between; gap: 12px; flex-wrap: wrap }
+.section-title h1 { font-size: clamp(36px,4.2vw,55px) }
+#menu .multiplayer .directory { min-height: clamp(300px,46vh,525px); overflow: hidden }
+#menu .guide [role=group] button:not([aria-pressed=true]) { background-color: #13253be6 }
+#menu .guide [role=group] button:hover { border-color: #ffbf49 }
+.map-frame { position: relative; max-width: 480px }
+.map-frame canvas { display: block }
+.map-frame [role=status] {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 13px; font-weight: 600; color: #b6d2f0; border-radius: 6px;
+  background: repeating-radial-gradient(circle at center, transparent 0 29px, #6ea2cc17 30px 31px), #061324cc;
+}
+#menu .multiplayer .empty-rooms { background-color: #081628 }
+#menu.subpage .connection-note { margin: 0 auto 15px; max-width: 870px }
+#menu .room-list { max-height: max(300px, 42vh) }
+#menu .join { flex-wrap: wrap }
+
+@media (max-width: 950px) {
+  #menu { --gutter: 22px }
+  .tools { gap: 6px }
+  .topline { gap: 13px }
+  .crest { width: 44px }
+  #menu .account-link { padding-inline: 12px }
+  .account-link span { max-width: 9em }
+  #menu.start .command-shell { padding-left: 6vw }
+  .game-actions { width: 88% }
+  .services { grid-template-columns: 1fr }
+  #menu .back { padding-inline: 9px }
+}
+@media (max-aspect-ratio: 1/1) {
+  #menu.start .backdrop {
+    background: linear-gradient(180deg,#031125a6,transparent 15%,transparent 35%,#051224ec 67%,#051224),
+      url('./art/armada.webp') 91% top / auto 70% no-repeat, #051224;
+  }
+  #menu.start .command-shell { padding: 26vh 0 3vh; justify-content: flex-end; align-items: center }
+  .title-screen { width: min(88vw, 56vh, 530px) }
+  .game-actions { width: 97%; margin-inline: auto }
+  .strap { margin: 2.3cqw 0 7cqw }
+}
+@media (max-width: 750px) {
+  #menu { --gutter: 16px }
+  .topline { padding-top: 14px; gap: 9px }
+  #menu .nation { gap: 8px }
+  .nation strong { font-size: 14px }
+  .nation small { font-size: 10px }
+  .crest { width: 38px }
+  #menu .back { font-size: 13px; gap: 5px }
+  #menu .account-link span, .subpage:has(.back) .nation span { display: none }
+  #menu .tools :is(.account-link, .audio-open, .screen-mode) { padding: 0; width: 38px; min-height: 39px }
+  #menu .admin-link { font-size: 12px; padding: 5px }
+  #menu .menu-foot { padding: 13px var(--gutter) 16px; gap: 8px }
+  #menu .release, #menu .release b { font-size: 10px }
+  #menu .server-status { margin: 0; gap: 6px; font-size: 11px }
+  #menu .release { justify-content: flex-end }
+  #menu .audio-panel { top: 63px }
+  #menu .room-map .map-frame { max-width: 440px }
+  .section-title { margin-bottom: 15px }
+  #menu .section-title .primary { padding-inline: 10px; font-size: 13px }
+  #menu .banner.waiting { min-height: 308px; background-size: auto 72%; background-position: 90% top; background-repeat: no-repeat }
+  #menu .banner.waiting::after { background: linear-gradient(0deg,#0c1c32 24%,#0c1c32cb 48%,transparent 78%) }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .topline { padding-top: 8px }
+  #menu.start .command-shell { padding-block: 10px }
+  .title-screen { width: min(50vw, 88vh, 390px) }
+  .strap { margin-block: 2cqw 4cqw; font-size: 10px }
+  #menu .game-actions { gap: 7px; width: 90% }
+  #menu .game-actions button { min-height: 40px; font-size: 16px }
+  #menu .game-actions .mode { min-height: 48px; font-size: 22px }
+  #menu .menu-foot { padding-block: 6px }
+}
+@media (max-width: 380px) {
+  #menu { --gutter: 11px }
+  .tools { gap: 4px }
+  .topline { gap: 6px }
+  .crest { width: 34px }
+  #menu .tools :is(.account-link, .audio-open, .screen-mode) { width: 33px }
+  .strap { font-size: 10px }
+  #menu .game-actions .mode { font-size: 23px }
+  #menu .game-actions .extra { font-size: 16px }
+  #menu .release { gap: 3px }
+}
+@media (max-height: 720px) and (orientation: portrait) {
+  #menu.start .command-shell { padding-top: 16vh }
+  .strap { margin-bottom: 5cqw }
+  #menu .game-actions .mode { min-height: 54px }
+}
+@media (min-width: 891px) and (max-height: 880px) {
+  #menu.subpage:has(.waiting) .topline { padding-top: 15px }
+  #menu.subpage:has(.waiting) .command-shell { padding-block: 15px }
+  #menu .banner.waiting { min-height: 195px; background-size: 77% auto; background-position: right 47%; background-repeat: no-repeat }
+  #menu .waiting .banner-content { padding-block: 18px }
+  #menu .waiting h2 { font-size: 46px; margin-block: 6px }
+  #menu .sharing .hero-actions { margin-top: 13px }
+  #menu .roster li { min-height: 51px }
+  #menu .roster .launch { padding-block: 12px }
+  #menu.subpage:has(.waiting) .menu-foot { padding-block: 0 15px }
+}

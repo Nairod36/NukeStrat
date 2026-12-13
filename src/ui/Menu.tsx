@@ -6,7 +6,7 @@ import type { Difficulty, MapType } from '../game/constants';
 import type { GameOptions } from '../game/game';
 import type { Session } from './App';
 import { Guide } from './help';
-import { Horizon } from './Horizon';
+import { Crest, ScreenMode, TitleScreen, type Page } from './TitleScreen';
 import { Icon } from './MenuIcon';
 import { Directory, MapPreview, WaitingRoom, css, difficulties } from './RoomPanel';
 import { Version } from './Version';
@@ -17,10 +17,6 @@ import {
   MAX_BOTS, MIN_BOTS, NAME_KEY, SETTINGS_KEY, clampBots, loadSettings, parseSeed, randomSeed, savedName, sizeDims, store,
 } from './options';
 
-const tabs = [
-  ['home', 'Jouer'], ['models', 'Bâtiments'], ['help', 'Guide'],
-] as const;
-type Tab = typeof tabs[number][0] | 'admin';
 const colors = ['Bleu', 'Rouge', 'Or', 'Violet', 'Menthe', 'Rose', 'Orange', 'Cyan', 'Citron vert', 'Brun',
   'Gris', 'Indigo', 'Corail', 'Vert', 'Lilas', 'Sable'];
 
@@ -55,7 +51,8 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
   const [seed, setSeed] = useState(randomSeed);
   const [seedText, setSeedText] = useState(() => String(seed));
   const menu = useRef<HTMLElement>(null);
-  const [tab, setTab] = useState<Tab>('home');
+  const [tab, setTab] = useState<Page>('home');
+  const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<'solo' | 'create'>();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [account, setAccount] = useState<'login' | 'register'>();
@@ -69,6 +66,20 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
   const bots = online ? botsOnline : st.bots;
   const waiting = !!lobby || busy;
   const status = lobby ? 'online' : busy ? 'loading' : directory.status;
+
+  const home = !lobby && tab === 'home';
+  const back = () => { setTab('home'); setError(''); };
+  useEffect(() => {
+    if (home || waiting) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !menu.current?.querySelector('dialog[open], .audio-panel')) {
+        setTab('home');
+        setError('');
+      }
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [home, waiting]);
 
   useEffect(() => {
     // Un changement de joueur ne doit pas perturber la lecture de la salle.
@@ -124,7 +135,7 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
   const map = MAP_TYPES.find(m => m.type === st.mapType)!;
   const size = MAP_SIZES[st.size];
   const canConnect = !busy && status !== 'incompatible' && location.protocol !== 'file:';
-  const create = () => { setMode('create'); setError(''); };
+  const create = () => { setPublic(true); setMode('create'); setError(''); };
   const identity = <div className="identity">
     <div className="name-row">
       <svg className="standard" viewBox="0 0 64 58" style={{ color }} aria-hidden="true">
@@ -148,72 +159,68 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
     </div>
   </div>;
 
-  return <main id="menu" ref={menu}>
-    <header className="command-head">
-      <div className="menu-width">
-        <div className="brand"><h1><svg viewBox="0 0 64 64" aria-hidden="true">
-          <circle cx="32" cy="32" r="6" />
-          {[0, 120, 240].map((a) => <path key={a} transform={`rotate(${a} 32 32)`} d="M37 40.66 L47 58 A30 30 0 0 1 17 58 L27 40.66 A10 10 0 0 0 37 40.66 Z" />)}
-        </svg>NUKE<span>STRAT</span></h1>
-        </div>
-        <nav aria-label="Menu principal">{tabs.map(([v, label]) =>
-          <button key={v} disabled={waiting && v !== 'home'} aria-pressed={tab === v}
-            onClick={() => { setTab(v); setError(''); }}>
-            {label}</button>)}
-          {profile?.admin && <button aria-pressed={tab === 'admin'} disabled={waiting} onClick={() => setTab('admin')}>Admin</button>}
-        </nav>
-        <div className={'server-status ' + status} role="status">
-          {status === 'online' ? 'En ligne' : status === 'loading' ? 'Connexion…' : status === 'incompatible' ? 'Incompatible' : 'Hors ligne'}
-        </div>
-        <SoundControl />
-        <button className="account-link" aria-label={profile?.username ?? "Connexion"} disabled={waiting} onClick={() => setAccount('login')}>
-          <Icon name="user" size={17}/><span>{profile?.username ?? 'Connexion'}</span>
+  return <main id="menu" ref={menu} className={home ? 'start' : 'subpage'}>
+    <div className="backdrop" aria-hidden="true">
+      {home && !busy && <div className="embers">{Array.from({ length: 18 }, (_, i) =>
+        <i key={i} style={{left: (i * 37) % 100 + '%', bottom: (i * 19) % 45 + '%',
+          animationDelay: -i * 1.7 + 's', animationDuration: 7 + i % 6 + 's'}}/>)}</div>}
+    </div>
+    <header className="topline">
+      {!home && !waiting && <button className="back" onClick={back}><Icon name="back"/>Menu</button>}
+      <button className="nation" disabled={waiting} onClick={() => profile ? setAccount('login') : setEditing(true)}
+        aria-label={'Modifier la nation ' + (name.trim() || 'Vous')}>
+        <Crest color={color}/>
+        <span><strong>{name.trim() || 'Vous'}</strong>
+          <small>{profile ? 'Ma nation' : 'Invité'} {!waiting && <Icon name="pencil" size={14}/>}</small>
+        </span>
+      </button>
+      <div className="tools">
+        {profile?.admin && <button className="admin-link" disabled={waiting} onClick={() => setTab('admin')}>Admin</button>}
+        <SoundControl/>
+        <ScreenMode/>
+        <button className="account-link" aria-label={profile?.username ?? 'Connexion'} disabled={waiting} onClick={() => setAccount('login')}>
+          <Icon name="user" size={18}/><span>{profile?.username ?? 'Connexion'}</span>
         </button>
       </div>
     </header>
-    <div className="menu-width command-shell">
-      {tab === 'admin' && profile?.admin ? <Monitor close={() => setTab('home')}/> : tab === 'help' ? <Guide/> : tab === 'models' ? <Showcase color={color}/> :
-        lobby ? <WaitingRoom room={lobby} start={start} leave={() => leave()}/> : <>
-          <section className="banner">
-            <Horizon/>
-            <div className="banner-content">
-              <div className="eyebrow">Stratégie en temps réel</div>
-              <h2>Nouvelle partie</h2>
-              <p>Seul face à l’IA ou à 2–4 joueurs en ligne.</p>
-              <div className="hero-actions">
-                <button className="primary" disabled={busy} onClick={() => { setMode('solo'); setError(''); }}>
-                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 1 15 8 2 15Z"/></svg>
-                  Jouer en solo
-                </button>
-                <button disabled={!canConnect} onClick={create}><Icon name="plus"/> Créer un salon</button>
-              </div>
-            </div>
-          </section>
-          {error && <div className="connection-note" role="alert">{error}
-            <button aria-label="Fermer le message" onClick={() => setError('')}><Icon name="close"/></button>
-          </div>}
-          <div className="menu-grid home-grid">
-            <section className="card profile">
-              <div className="card-head"><h2><Icon name="flag"/> Votre nation</h2></div>
-              {!mode && !account && identity}
-              <button className="profile-link" disabled={busy} onClick={() => setAccount(profile ? 'login' : 'register')}>
-                {profile ? 'Gérer mon profil' : 'Créer mon profil'} <Icon name="arrow" size={16}/>
-              </button>
-            </section>
-            <Directory directory={directory} join={join} busy={busy} create={() => { setPublic(true); create(); }}>
-              <form className="join" onSubmit={(e) => { e.preventDefault(); if (canConnect) join(code); }}>
-                <label htmlFor="join-code"><Icon name="key"/> Rejoindre par code</label>
-                <input id="join-code" aria-label="Code du salon" placeholder="6 caractères" autoComplete="off" spellCheck={false} maxLength={6}
-                  value={code} onChange={(e) => setCode(e.target.value.trim().toUpperCase())}/>
-                <button type="submit" disabled={!canConnect || !roomCode(code)}>Rejoindre <Icon name="arrow" size={16}/></button>
-              </form>
-            </Directory>
+    <div className="command-shell">
+      {error && <div className="connection-note" role="alert">{error}
+        <button aria-label="Fermer le message" onClick={() => setError('')}><Icon name="close"/></button>
+      </div>}
+      {lobby ? <WaitingRoom room={lobby} start={start} leave={() => {leave(); setTab('multi');}}/> :
+        tab === 'admin' && profile?.admin ? <Monitor/> :
+        tab === 'help' ? <Guide/> : tab === 'models' ? <Showcase color={color}/> :
+        tab === 'multi' ? <section className="multiplayer">
+          <div className="section-title">
+            <h1>Multijoueur</h1>
+            <button className="primary" disabled={!canConnect} onClick={create}><Icon name="plus"/>Créer un salon</button>
           </div>
-        </>}
-      <footer className="menu-foot"><Version menu={!waiting && !mode} />
-        {tab !== 'help' && !waiting && <button onClick={() => setTab('help')}><Icon name="book" size={16}/> Comment jouer</button>}
-      </footer>
+          <Directory directory={directory} join={join} busy={busy}>
+            <form className="join" onSubmit={(e) => { e.preventDefault(); if (canConnect) join(code); }}>
+              <label htmlFor="join-code"><Icon name="key"/> Rejoindre par code</label>
+              <input id="join-code" aria-label="Code du salon" placeholder="6 caractères" autoComplete="off" spellCheck={false} maxLength={6}
+                value={code} onChange={(e) => setCode(e.target.value.trim().toUpperCase())}/>
+              <button type="submit" disabled={!canConnect || !roomCode(code)}>Rejoindre <Icon name="arrow" size={16}/></button>
+            </form>
+          </Directory>
+        </section> :
+        <TitleScreen rooms={directory.rooms.length} open={page => {setTab(page); setError('');}}
+          solo={() => {setMode('solo'); setError('');}}/>}
     </div>
+    <footer className="menu-foot">
+      <div className={'server-status ' + status} role="status">
+        {status === 'online' ? 'En ligne' : status === 'loading' ? 'Connexion…' : status === 'incompatible' ? 'Versions incompatibles' : 'Hors ligne'}
+      </div>
+      <Version menu={!waiting && !mode} />
+    </footer>
+    {editing && <Dialog close={() => setEditing(false)}>
+      <form className="setup nation-form" onSubmit={e => {e.preventDefault(); setEditing(false);}}>
+        <h2 id="setup-title">Ma nation</h2>
+        {identity}
+        <button type="submit" className="primary">Terminé <Icon name="check"/></button>
+        <button type="button" className="profile-link" onClick={() => {setEditing(false); setAccount('register');}}>Créer mon profil</button>
+      </form>
+    </Dialog>}
     {account && <Dialog close={() => { if (!saving) setAccount(undefined); }}>
       <ProfileForm initial={account} profile={profile} nation={name} color={st.colorIndex} identity={identity} pending={setSaving} done={applyProfile} />
     </Dialog>}
@@ -230,7 +237,7 @@ export function Menu({ onStart }: { onStart: (o: GameOptions, session?: Session)
               <button aria-pressed={isPublic} onClick={() => setPublic(true)}><Icon name="globe"/> Public</button>
               <button aria-pressed={!isPublic} onClick={() => setPublic(false)}><Icon name="lock"/> Privé</button>
             </div>
-            <p>{isPublic ? 'Visible sur l’accueil et ouvert à tous.' : 'Accessible uniquement avec le lien ou le code.'}</p>
+            <p>{isPublic ? 'Visible dans les salons publics et ouvert à tous.' : 'Accessible uniquement avec le lien ou le code.'}</p>
           </div>}
           <div className="field">
             <label htmlFor="opt-bots">Adversaires IA <b>{bots}</b></label>

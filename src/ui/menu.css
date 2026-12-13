@@ -8,7 +8,6 @@
   overflow-y: auto;
   background: radial-gradient(ellipse at 64% 12%, #152839, transparent 78%), #09121c;
 }
-.menu-width { width: min(1216px, 92%); margin-inline: auto }
 .command-shell { padding: clamp(20px, 3.7vh, 42px) 0 16px }
 #menu button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; font-weight: 600; min-height: 38px }
 #menu :is(button, input, select):focus-visible { outline: 3px solid #ffcf82; outline-offset: 2px }
@@ -16,15 +15,6 @@
   border: 1px solid #324855; background: #08141d; min-height: 41px; min-width: 0; padding: 8px 12px;
 }
 #menu input::placeholder { color: #90a6b3; letter-spacing: 0; font-weight: 400 }
-.command-head { background: #09141dec; border-bottom: 1px solid var(--line) }
-.command-head .menu-width, .command-head h1, .command-head nav, .server-status { display: flex; align-items: center }
-.command-head .menu-width { height: 76px; gap: 23px }
-.command-head h1 { font: 700 32px/1 var(--heading); margin: 0; letter-spacing: .6px }
-.command-head h1 svg { width: 35px; fill: var(--accent); margin-right: 11px }
-.command-head h1 span { color: var(--accent) }
-.command-head nav { height: 100%; gap: 16px; margin-inline: auto }
-.command-head button { height: 100%; border: 0; color: var(--muted); background: none; border-radius: 0; padding: 0 15px }
-.command-head button[aria-pressed=true] { color: var(--accent); box-shadow: inset 0 -3px; background: linear-gradient(transparent, #ffbf530e) }
 .server-status { gap: 9px; font-size: 13px; font-weight: 600; color: var(--muted) }
 .server-status.online { color: var(--sea) }
 .server-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor }
@@ -32,7 +22,6 @@
   isolation: isolate; position: relative; overflow: hidden; border-radius: 16px; border: 1px solid #3c5264;
   display: grid; align-items: center; min-height: clamp(296px, 27.8vw, 370px); background: #0b1a25;
 }
-.horizon { position: absolute; right: 0; width: 100%; height: 100%; top: 0; object-fit: cover; object-position: 76% 38%; z-index: -2 }
 .banner::after {
   content: ''; position: absolute; inset: 0; z-index: -1;
   background: linear-gradient(90deg, #0b1c29 1%, #0c202ff5 18%, #0c2434df 37%, #0c2434ac 46%, #0b203300 61%),
@@ -40,9 +29,6 @@
 }
 .banner-content { padding: 32px clamp(26px, 4vw, 64px) }
 .eyebrow { display: flex; align-items: center; gap: 10px; color: var(--accent); font: 700 12px/1.3 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .15em }
-.banner:not(.waiting) .eyebrow::before {
-  content: ''; width: 21px; height: 12px; background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 8px); transform: skewX(-24deg);
-}
 .banner h2 { font: 700 clamp(51px, 5.55vw, 78px)/1 var(--heading); text-transform: uppercase; margin: 8px 0 12px; letter-spacing: .005em }
 .banner p { color: #d3e2e8; margin: 0; font-size: 16px }
 .hero-actions { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px }
@@ -51,7 +37,6 @@
 #menu button.primary { color: #1f180d; background: var(--accent) }
 #menu button.primary:hover:not(:disabled) { background: #ffcf85 }
 .menu-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 31%); gap: 22px; margin-top: 24px; align-items: start }
-.home-grid { grid-template-columns: minmax(338px, 34%) minmax(0, 1fr); align-items: stretch }
 .card, #menu dialog {
   min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: #111f2c; box-shadow: 0 12px 24px #0002;
 }
@@ -68,15 +53,14 @@
     radial-gradient(#accfef12 .9px, transparent 1px) center / 16px 16px, #0e1a26;
 }
 .radar { color: var(--sea); flex: none }
-#menu .first-room { min-height: 32px; border: none; background: none; color: var(--sea); padding: 3px 0 0; font-size: 14px; gap: 4px }
-#menu .first-room:hover, #menu .menu-foot button:hover { color: white; text-decoration: underline }
+#menu .menu-foot button:hover { color: white; text-decoration: underline }
 @media (prefers-reduced-motion: no-preference) {
   .sweep { transform-origin: center; animation: sweep 10s linear infinite }
   @keyframes sweep { to { transform: rotate(360deg) } }
 }
 .empty-rooms strong { font-size: 18px }
 .empty-rooms p, .visibility p, .room-map p { color: var(--muted); margin: 0; line-height: 1.5 }
-.profile .identity, .room-map { padding: 19px 24px 23px }
+.room-map { padding: 19px 24px 23px }
 .room-map h2 { margin-bottom: 16px; font-size: 21px }
 .name-row { display: flex; align-items: center; gap: 15px }
 .name-row label { flex: 1; min-width: 0 }
@@ -182,11 +166,7 @@
 .launch { border-top: 1px solid var(--line); gap: 14px; justify-content: space-between; padding: 18px 22px; flex-wrap: wrap }
 
 @media (max-width: 1040px) {
-  .menu-width { width: 94% }
   .menu-grid { gap: 15px }
-  .command-head nav { gap: 0 }
-  .command-head .menu-width { gap: 11px }
-  .command-head nav button { padding-inline: 9px }
   .banner-content { padding-inline: 32px }
   .banner::after { background: linear-gradient(90deg,#08141eed 0%,#08141eca 38%,transparent 72%) }
   .banner p { font-size: 14px }
@@ -197,11 +177,7 @@
 }
 @media (max-width: 890px) {
   .menu-grid { grid-template-columns: minmax(0,1fr); margin-top: 16px }
-  .profile .identity { display: grid; align-items: center; gap: 0 24px; grid-template-columns: 1fr 1fr }
-  .profile .name-row { grid-row: span 2 }
-  .profile .palette-title { margin-top: 0 }
   .directory { min-height: 290px }
-  .command-head h1 { font-size: 27px }
   .card-head { padding: 10px 16px; min-height: 56px }
   .banner p, .sharing { max-width: 330px }
   #menu .hero-actions button { padding: 10px 14px }
@@ -212,17 +188,11 @@
   .room-map canvas { max-width: 440px }
 }
 @media (max-width: 750px) {
-  .menu-width { width: calc(100% - 28px) }
-  .command-head .menu-width { height: auto; flex-wrap: wrap; gap: 8px; padding-top: 10px }
-  .command-head nav { width: 100%; order: 3; height: 45px }
-  #menu .command-head nav button { flex: 1; font-size: 13px; padding: 0 5px; gap: 6px }
-  .command-head h1 svg { width: 30px; margin-right: 8px }
   .server-status { margin-left: auto; font-size: 12px }
   #menu .audio-wrap { margin-left: 0 }
   .command-shell { padding-top: 15px }
   #menu input, #menu select { font-size: 16px }
   .banner { align-items: end; min-height: 308px }
-  .horizon { height: 222px; object-position: 87% center }
   .banner::after { background: linear-gradient(0deg,#0b1924 0 32%,#0b1924c9 48%,transparent 72%),linear-gradient(90deg,#08141e99,transparent 68%) }
   .banner-content { padding: 128px 17px 19px; min-width: 0 }
   .banner h2 { font-size: clamp(37px,10.6vw,58px); margin: 8px 0 }
@@ -268,8 +238,6 @@
   .guide button { padding: 5px 3px; font-size: 13px }
 }
 @media (max-width: 625px) {
-  .profile .identity { display: block; padding: 14px 17px 19px }
-  .profile .palette-title { margin-top: 14px }
   .join { display: grid; grid-template-columns: 1fr auto }
   .join label { grid-column: 1/-1 }
   .join input { width: 100% }
@@ -277,13 +245,11 @@
 }
 @media (max-width: 375px) {
   #menu .hero-actions button { font-size: 12px }
-  #menu .banner:not(.waiting) .hero-actions button svg, .command-head nav svg { display: none }
   .banner-content { padding-inline: 12px }
   .card-head { padding-inline: 12px }
   .empty-rooms .radar { width: 48px; height: 48px }
 }
 
-.brand { flex-shrink: 0 }
 .release { font-size: 11px; color: #a4bbcb; font-variant-numeric: tabular-nums; line-height: 1.4; display: flex; flex-wrap: wrap; align-items: center; gap: 5px }
 .release b { color: #80e6d5; font: 600 11px/1.35 ui-monospace, monospace }
 #pausemenu .release { justify-content: center; margin: 15px 0 4px }

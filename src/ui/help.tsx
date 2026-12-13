@@ -96,7 +96,7 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
         <p>Dans <b>Nation → Forêts</b>, activez la coupe pour stocker jusqu’à {WOOD_CAP} bois. Elle réduit de moitié les crédits forestiers et s’arrête quand le stock est plein. Dépensez {RUSH_COST} bois pour accélérer tous vos chantiers de {RUSH_BONUS} % pendant {RUSH_SECONDS} s, y compris ceux que vous lancerez entre-temps. Aucun bâtiment n’exige de bois.</p>
         <p>Ouvrez <b>Villes</b> pour gérer plusieurs chantiers à la fois. Chaque ville évolue jusqu’au niveau VI et gagne 6 crédits/s et 1 250 places par palier. Les autres bâtiments ont trois niveaux. La production continue pendant les travaux. La capture transfère le chantier.</p>
         <p>Après avoir atteint 200 cases, perdre 35 % de votre territoire maximal débloque une réserve à usage unique. Choisissez des renforts ou de quoi reconstruire.</p>
-        <p>Rejoignez un salon public depuis l’accueil ou créez un salon privé. Dans la salle d’attente, cliquez sur le code pour le copier ou sur <b>Copier le lien</b> pour inviter directement vos amis. La partie continue dans les menus. Si vous quittez, une IA reprend votre nation.</p>
+        <p>Dans <b>Multijoueur</b>, rejoignez un salon public, saisissez un code ou créez votre propre salon. Dans la salle d’attente, cliquez sur le code pour le copier ou sur <b>Copier le lien</b> pour inviter directement vos amis. La partie continue dans les menus. Si vous quittez, une IA reprend votre nation.</p>
       </article>}
       {(!topic || topic === 'start') && <article className="h-card">
         <h3>{!topic && '🗺️ '}Conquérir</h3>
