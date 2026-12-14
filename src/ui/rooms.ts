@@ -181,7 +181,9 @@ export function useRoom(name: string, color: number, onStart: (opts: GameOptions
         const radio = 'radio' in msg && Array.isArray(msg.radio) && msg.radio.includes(msg.pid)
           && msg.radio.every(id => Number.isInteger(id) && id > 0 && id <= msg.opts.seats!.length)
           ? msg.radio : undefined;
-        onStart(msg.opts, { ws, pid: msg.pid, radio });
+        // Un serveur 0.4.8 relaie la radio mais refuserait les messages de blocage et de signalement.
+        const moderation = !!radio && 'moderation' in msg && msg.moderation === true;
+        onStart(msg.opts, { ws, pid: msg.pid, radio, moderation });
       }
     };
   }

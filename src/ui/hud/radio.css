@@ -82,3 +82,28 @@
   .radio-quick { grid-template-columns: repeat(6, 1fr) }
   .radio-quick button { flex-direction: column; gap: 1px; padding: 3px 1px; font-size: 11px }
 }
+
+/* Joueurs : blocage et signalement, dans la même fenêtre que les messages. */
+.radio-panel .radio-notice { color: var(--accent-2); padding: 0 3px; line-height: 1.35 }
+.radio-empty { margin: 6px 0; text-align: center; color: #a7c0cd; font-size: 12px }
+.radio-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px }
+.radio-people li {
+  display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 8px; border-radius: 4px; background: #010b125e;
+}
+.radio-people li b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.radio-people li small { color: var(--accent); font: 700 11px var(--heading); text-transform: uppercase; letter-spacing: .04em }
+.radio-panel .radio-people button { font-size: 12px; gap: 4px; padding: 4px 7px; min-height: 30px; white-space: nowrap }
+.radio-people button[aria-pressed=true] { color: var(--accent); border-color: #ffba623d }
+.radio-report { display: flex; flex-direction: column; gap: 7px }
+.radio-report p { margin: 0 3px; overflow-wrap: anywhere }
+.radio-report textarea {
+  resize: vertical; min-height: 54px; color: #e8f5ff; background: #040f16; padding: 6px 8px; font: inherit;
+  border: 1px solid #93cbd02b; border-radius: 4px; user-select: text; -webkit-user-select: text;
+}
+.radio-report label { display: flex; align-items: center; gap: 7px; padding-left: 3px; cursor: pointer }
+.radio-report small { color: #a7c0cd; padding-left: 3px; line-height: 1.35 }
+.radio-report small[role=alert] { color: var(--accent) }
+.radio-report-actions { display: grid; grid-template-columns: auto 1fr; gap: 6px }
+@media (pointer: coarse) {
+  .radio-report textarea { font-size: 16px }
+}

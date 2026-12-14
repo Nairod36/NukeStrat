@@ -1,4 +1,4 @@
-import type { RadioError, RadioMessage } from '../radio';
+import type { RadioError, RadioMessage, ReportAck } from '../radio';
 import { MatchRadio } from './matchRadio';
 import { MatchHistory } from './history';
 import { HOLD_SECONDS } from '../game/strategy';
@@ -91,7 +91,7 @@ export class GameController {
   ) {
     this.game = new Game(opts, session?.pid);
     this.history = new MatchHistory(this.game);
-    if (session?.radio) this.radio = new MatchRadio(this.game, session.ws, session.radio);
+    if (session?.radio) this.radio = new MatchRadio(this.game, session.ws, session.radio, session.moderation === true);
     this.renderer = new Renderer(canvas, this.game);
     const g = this.game;
     this.store = new Store<UiState>({
@@ -573,7 +573,7 @@ export class GameController {
       return this.radio.get().mode === 'pick' ? this.radio.open() : this.radio.close();
     }
     const target = e.target as HTMLElement;
-    if (target.tagName === 'SELECT') return;
+    if (target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') return;
     if (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range') return;
     // Touche maintenue : seuls le zoom, la rotation et la part de troupes se répètent (pas la pause, le marché ni les modes).
     if (e.repeat && !REPEAT_KEYS.has(e.code) && !REPEAT_CHARS.has(e.key)) return;
@@ -695,8 +695,9 @@ export class GameController {
       if (this.game.phase !== 'ended') stop('Connexion perdue. L’IA reprend votre nation.');
     };
     ws.onmessage = ({ data }) => {
-      const msg: Message | RadioMessage | RadioError = JSON.parse(data);
+      const msg: Message | RadioMessage | RadioError | ReportAck = JSON.parse(data);
       if (msg.kind === 'radio' || msg.kind === 'radioError') return this.radio?.receive(msg);
+      if (msg.kind === 'reportAck') return this.radio?.acknowledge(msg);
       if (msg.kind === 'error') return stop(msg.reason);
       if (failed || msg.kind !== 'frame') return;
       const g = this.game;

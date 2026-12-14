@@ -1,4 +1,4 @@
-# NukeStrat 0.4.8 sur un serveur Linux
+# NukeStrat 0.4.9 sur un serveur Linux
 
 Le site et les salons restent utilisables en invité. Les profils et la page Admin nécessitent un deuxième service, indépendant des parties en mémoire. Les noms de nations sont libres. Un profil enregistre un identifiant unique, une nation et sa couleur. Les parties et les victoires ne sont pas associées aux comptes.
 
@@ -62,6 +62,8 @@ Le kit inclut le binaire, les licences et la configuration. Il utilise le client
 
 ## Site et salons
 
+Les signalements de la 0.4.9 passent du serveur de salons à l’API des profils par une écoute locale séparée, `127.0.0.1:8789` (variable `NS_INTERNAL_PORT` de l’API, `NS_REPORTS_URL` du serveur de salons). Ne relayez jamais ce port dans nginx. **Recompilez et redéployez l’API** : la mise à jour automatique du site ne la reconstruit pas. Tant que l’ancienne API tourne, les signalements restent lisibles dans `journalctl -u nukestrat-salons.service` (lignes `[signalement] non transmis`). Le blocage ne dépend que du serveur de salons.
+
 La radio nécessite le client et le serveur de salons 0.4.8. La signature de simulation reste identique à celle de la 0.4.7. Un contrôle de compatibilité réussi ne garantit donc pas la présence de la radio. Vérifiez aussi la version du serveur, puis ouvrez une nouvelle partie à deux et envoyez une réponse rapide. Les anciens clients peuvent continuer à jouer sans les messages. Aucun changement du service de profils ni du proxy n’est nécessaire.
 
 1. Sauvegardez la version en service et la configuration. Attendez la fin des parties avant de redémarrer les salons. Ce redémarrage ferme toutes les parties en mémoire.
@@ -80,7 +82,7 @@ NS_ROOMS_PORT=8787
 NS_ADMIN_ID=
 ```
 
-3. Incluez **api.nginx.conf** dans le bloc HTTPS du jeu. Restez sur la même origine. Le proxy doit remplacer l’en-tête X-Real-IP par l’adresse client. Si le site est derrière un autre proxy de confiance, assurez-vous que nginx reçoit cette adresse. N’exposez jamais les ports locaux 8787 et 8788, ni la route interne de mesures. Testez la configuration avant de recharger nginx.
+3. Incluez **api.nginx.conf** dans le bloc HTTPS du jeu. Restez sur la même origine. Le proxy doit remplacer l’en-tête X-Real-IP par l’adresse client. Si le site est derrière un autre proxy de confiance, assurez-vous que nginx reçoit cette adresse. N’exposez jamais les ports locaux 8787, 8788 et 8789, ni la route interne de mesures. Testez la configuration avant de recharger nginx.
 
 ```sh
 systemctl daemon-reload

@@ -231,6 +231,21 @@
 .services dd { color: #fff; font-weight: 700; font-variant-numeric: tabular-nums }
 .services dl>div { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px dotted var(--line) }
 .services .lag svg { width: 100%; max-height: 96px; display: block; margin: 10px 0; background: #061124 }
+.reports { margin-top: 32px }
+.reports-head { display: flex; align-items: center; gap: 14px 20px; flex-wrap: wrap; margin-bottom: 16px }
+.reports-head h2 { display: flex; align-items: center; gap: 10px; margin: 0; flex: 1 }
+.reports-head h2 b { font-size: 15px; color: var(--muted) }
+.reports-head label { display: flex; align-items: center; gap: 8px; color: var(--muted); cursor: pointer }
+.reports-head button, .reports .card-head button { display: flex; align-items: center; gap: 6px }
+.reports ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px }
+.reports .card.done { opacity: .62 }
+.reports .card-head h3 { margin: 0 }
+.reports .card p, .reports blockquote, .reports ol { margin: 14px 22px; color: var(--muted); overflow-wrap: anywhere }
+.reports .card p b { color: #fff }
+.reports blockquote { color: #fff; border-left: 2px solid var(--line); padding-left: 12px }
+.reports ol { padding: 0; list-style: none }
+.reports ol li { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px dotted var(--line); color: #fff }
+.reports ol small, .reports ol span { color: var(--muted); flex: none; font-variant-numeric: tabular-nums }
 #menu .banner.waiting { background: #0c1c32 url('./art/armada.webp') center 53%/cover; min-height: 246px }
 .multiplayer { max-width: 870px; margin: 3vh auto }
 .section-title { margin: 0 0 22px; justify-content: space-between; gap: 12px; flex-wrap: wrap }

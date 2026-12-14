@@ -8,17 +8,17 @@ import { WebSocket } from 'ws';
 import type { AddressInfo } from 'node:net';
 import { fingerprint, type Message } from '../src/net/protocol';
 import { SPAWN_SECONDS, TICK_MS } from '../src/game/constants';
-import type { RadioMessage, RadioError } from '../src/radio';
+import type { RadioMessage, RadioError, ReportAck, ReportRecord } from '../src/radio';
 import { Game } from '../src/game/game';
 import { multiplayer } from './simulation';
-import { attachRooms } from './rooms';
+import { attachRooms, type RoomHooks } from './rooms';
 
-type Incoming = Message | RadioMessage | RadioError;
+type Incoming = Message | RadioMessage | RadioError | ReportAck;
 const readRoomMessage = (data: unknown) => readMessage(data, multiplayer.simulation);
 
-async function setup(t: TestContext) {
+async function setup(t: TestContext, hooks?: RoomHooks) {
   const server = createServer();
-  const rooms = attachRooms(server);
+  const rooms = attachRooms(server, hooks);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const port = (server.address() as AddressInfo).port;
@@ -260,8 +260,8 @@ test('un format de campagne mal formé ne peut pas démarrer un salon', { timeou
   assert.match((await a.next('error')).reason, /Options invalides/);
 });
 
-async function radioMatch(t: TestContext) {
-  const connect = await setup(t);
+async function radioMatch(t: TestContext, hooks?: RoomHooks) {
+  const connect = await setup(t, hooks);
   const a = await connect();
   a.send({ ...options, name: 'A', radio: true, public: true });
   const { code } = await a.next('lobby');
@@ -276,6 +276,7 @@ async function radioMatch(t: TestContext) {
   const starts = await Promise.all(peers.map(p => p.next('start')));
   const first = starts[0];
   assert.deepEqual('radio' in first && first.radio, [1, 2, 3]);
+  assert.equal('moderation' in first && first.moderation, true);
   const hash = fingerprint(new Game(first.opts));
   for (const p of peers) p.send({ kind: 'ready', hash });
   await Promise.all(peers.map(p => p.flush()));
@@ -328,4 +329,55 @@ test('radio alliée réservée aux alliés actuels, sans repli public après rup
   await Promise.all([b.flush(), c.flush()]);
   assert.deepEqual(b.radioMessages(), []);
   assert.deepEqual(c.radioMessages(), []);
+});
+
+test('blocage discret et signalement avec les seuls messages adressés à son auteur', { timeout: 10000 }, async t => {
+  const reports: ReportRecord[] = [];
+  const [a, b, c, legacy] = await radioMatch(t, { report: r => reports.push(r) });
+  b.send({ kind: 'block', target: 1, on: true });
+  b.send({ kind: 'block', target: 'A', on: true });
+  b.send({ kind: 'block', target: 2, on: true });
+  await b.flush();
+  a.send({ kind: 'radio', to: 'all', text: 'Insulte publique' });
+  assert.equal((await c.next('radio')).text, 'Insulte publique');
+  assert.equal((await a.next('radio')).text, 'Insulte publique');
+  await b.flush();
+  assert.deepEqual(b.radioMessages(), []);
+  await new Promise(resolve => setTimeout(resolve, 4100));
+  // Le joueur bloqué n'est pas prévenu : son message privé semble parti normalement.
+  a.send({ kind: 'radio', to: 2, text: 'Message privé à B' });
+  assert.equal((await a.next('radio')).text, 'Message privé à B');
+  await Promise.all([b.flush(), c.flush()]);
+  assert.deepEqual(b.radioMessages(), []);
+  assert.deepEqual(c.radioMessages(), []);
+
+  c.send({ kind: 'report', target: 1, reason: 'abuse', note: ' trop\n méchant ' });
+  assert.deepEqual(await c.next('reportAck'), { kind: 'reportAck', target: 1, ok: true });
+  assert.equal(reports.length, 1);
+  assert.deepEqual({ ...reports[0], version: '' }, {
+    version: '', reason: 'abuse', note: 'trop méchant', reporter: 'C', target: 'A', tick: reports[0].tick, players: 4,
+    evidence: [{ tick: reports[0].evidence[0].tick, channel: 'all', text: 'Insulte publique' }],
+  });
+  c.send({ kind: 'report', target: 1, reason: 'spam' });
+  assert.match((await c.next('reportAck')).reason!, /déjà signalé/);
+  for (const bad of [{ target: 3, reason: 'abuse' }, { target: 1, reason: 'inconnu' }, { target: 9, reason: 'abuse' },
+    { target: 1, reason: 'abuse', note: 'x'.repeat(281) }]) {
+    c.send({ kind: 'report', ...bad });
+    assert.equal((await c.next('reportAck')).ok, false);
+  }
+  // B a bloqué A avant de le signaler : les messages qui lui étaient adressés restent dans le dossier.
+  b.send({ kind: 'report', target: 1, reason: 'abuse' });
+  assert.equal((await b.next('reportAck')).ok, true);
+  assert.deepEqual(reports[1].evidence.map(e => [e.channel, e.text]), [['all', 'Insulte publique'], ['private', 'Message privé à B']]);
+  assert.equal(reports.length, 2);
+
+  // Débloquer rétablit la réception. Les messages de modération ne deviennent jamais des ordres.
+  b.send({ kind: 'block', target: 1, on: false });
+  await b.flush();
+  a.send({ kind: 'radio', to: 2, text: 'Paix' });
+  assert.equal((await b.next('radio')).text, 'Paix');
+  legacy.send({ kind: 'spawn', tile: 123 });
+  let frame;
+  do { frame = await a.next('frame'); } while (!frame.orders.length);
+  assert.deepEqual(frame.orders, [{ pid: 4, cmd: { kind: 'spawn', tile: 123 } }]);
 });

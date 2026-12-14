@@ -5,7 +5,7 @@ import { GameView } from './GameView';
 import { Menu } from './Menu';
 import type { DevOptions } from './options';
 
-export interface Session { ws: WebSocket; pid: number; radio?: number[] }
+export interface Session { ws: WebSocket; pid: number; radio?: number[]; moderation?: boolean }
 
 export interface Launch {
   session?: Session;

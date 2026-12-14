@@ -62,7 +62,14 @@ func openApp(path, origin, admin string) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = db.Update(func(tx *bolt.Tx) error { _, e := tx.CreateBucketIfNotExists(accounts); return e }); err != nil {
+	if err = db.Update(func(tx *bolt.Tx) error {
+		for _, name := range [][]byte{accounts, reports} {
+			if _, e := tx.CreateBucketIfNotExists(name); e != nil {
+				return e
+			}
+		}
+		return nil
+	}); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -156,7 +163,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.logout(w, r)
 		return
 	}
-	if route != "GET /api/me" && route != "POST /api/profile" && route != "GET /api/admin/monitor" {
+	if route != "GET /api/me" && route != "POST /api/profile" && route != "GET /api/admin/monitor" &&
+		route != "GET /api/admin/reports" && route != "POST /api/admin/reports" {
 		a.fail(w, 404, "Route inconnue")
 		return
 	}
@@ -179,12 +187,16 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.edit(w, r, rec)
 	case "GET /api/me":
 		jsonOut(w, 200, a.view(rec))
-	case "GET /api/admin/monitor":
+	default:
 		if a.admin == "" || rec.ID != a.admin {
 			a.fail(w, 403, "Accès réservé à l’administration.")
 			return
 		}
-		a.monitor(w, r)
+		if route == "GET /api/admin/monitor" {
+			a.monitor(w, r)
+		} else {
+			a.adminReports(w, r)
+		}
 	}
 }
 
@@ -207,6 +219,13 @@ func main() {
 	}
 	defer a.db.Close()
 	a.rooms = fmt.Sprintf("http://127.0.0.1:%d/internal/stats", p)
+	internalPort := os.Getenv("NS_INTERNAL_PORT")
+	if internalPort == "" {
+		internalPort = "8789"
+	}
+	if q, err := strconv.Atoi(internalPort); err != nil || q < 1 || q > 65535 || q == p || q == 8788 {
+		log.Fatal("NS_INTERNAL_PORT invalide")
+	}
 	a.proxy = os.Getenv("NS_TRUST_PROXY") == "1"
 	srv := &http.Server{Addr: "127.0.0.1:8788", Handler: a, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 12 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 8192}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -223,6 +242,13 @@ func main() {
 			}
 		}
 	}()
+	// Écoute locale séparée pour le serveur de salons. Le proxy public ne relaie que le port 8788.
+	inner := &http.Server{Addr: "127.0.0.1:" + internalPort, Handler: http.HandlerFunc(a.internal), ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 12 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 8192}
+	go func() {
+		if err := inner.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	}()
 	go func() {
 		log.Printf("NukeStrat API %s · %s", srv.Addr, strings.TrimPrefix(a.origin, "https://"))
 		if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
@@ -233,6 +259,9 @@ func main() {
 	end, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(end); err != nil {
+		log.Print(err)
+	}
+	if err := inner.Shutdown(end); err != nil {
 		log.Print(err)
 	}
 }

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TPS } from '../../game/constants';
-import { RADIO_LIMIT, radioText } from '../../radio';
+import { NOTE_LIMIT, RADIO_LIMIT, radioText, REPORT_REASONS } from '../../radio';
+import type { ReportReason } from '../../radio';
 import type { MatchRadio, RadioLine } from '../matchRadio';
 import { Icon } from '../MenuIcon';
 import { clock } from '../snapshot';
@@ -36,6 +37,51 @@ function Signal({ tile, color }: { tile: number; color: string }) {
   return <div className="radio-signal" ref={marker} style={{ color }} aria-hidden="true"/>;
 }
 
+/** Liste des joueurs de la partie, avec blocage et signalement. */
+function Players({ radio }: { radio: MatchRadio }) {
+  const ctl = useCtl();
+  const g = ctl.game;
+  const { blocked, reported, report } = useSelector(radio, s => ({ blocked: s.blocked, reported: s.reported, report: s.report }), deepEqual);
+  const people = radio.people().map(id => g.player(id)!);
+  if (report) {
+    const who = g.player(report.target)!;
+    return <form className="radio-report" onSubmit={e => { e.preventDefault(); radio.submitReport(); }}>
+      <p>Signaler <b style={{ color: who.cssColor }}><bdi>{who.name}</bdi></b></p>
+      <select aria-label="Motif du signalement" required value={report.reason} disabled={report.pending}
+        onChange={e => radio.editReport({ reason: e.currentTarget.value as ReportReason })}>
+        <option value="" disabled>Choisissez un motif…</option>
+        {Object.entries(REPORT_REASONS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>
+      <textarea aria-label="Précisions facultatives" placeholder="Précisions (facultatif)" maxLength={NOTE_LIMIT} rows={3}
+        value={report.note} readOnly={report.pending} onChange={e => radio.editReport({ note: e.currentTarget.value })}/>
+      <label><input type="checkbox" checked={report.block} disabled={report.pending}
+        onChange={e => radio.editReport({ block: e.currentTarget.checked })}/> Bloquer aussi ce joueur</label>
+      <small>Les derniers messages que ce joueur vous a adressés sont joints automatiquement.</small>
+      {report.error && <small role="alert">{report.error}</small>}
+      <div className="radio-report-actions">
+        <button type="button" disabled={report.pending} onClick={() => radio.set({ report: null })}>Annuler</button>
+        <button type="submit" className="primary" disabled={!report.reason || report.pending}>
+          {report.pending ? 'Envoi…' : 'Envoyer le signalement'}</button>
+      </div>
+    </form>;
+  }
+  if (!people.length) return <p className="radio-empty">Aucun autre joueur n’utilise la radio dans cette partie.</p>;
+  return <ul className="radio-people" aria-label="Joueurs de la partie">
+    {people.map(p => {
+      const off = blocked.includes(p.id);
+      const done = reported.includes(p.id);
+      return <li key={p.id}>
+        <b style={{ color: p.cssColor }}><bdi>{p.name}</bdi></b>
+        {off && <small>Bloqué</small>}
+        <button aria-pressed={off} title={off ? 'Recevoir à nouveau ses messages' : 'Ne plus recevoir ses messages'}
+          onClick={() => radio.block(p.id, !off)}><Icon name="block" size={14}/>{off ? 'Débloquer' : 'Bloquer'}</button>
+        {radio.moderation && <button disabled={done} title={done ? 'Déjà signalé pendant cette partie' : 'Signaler à l’équipe de modération'}
+          onClick={() => radio.startReport(p.id)}><Icon name="flag" size={14}/>{done ? 'Signalé' : 'Signaler'}</button>}
+      </li>;
+    })}
+  </ul>;
+}
+
 function channel(line: RadioLine, me: number) {
   return line.to === 'all' ? 'Tous' : line.to === 'allies' ? 'Alliés' : line.from === me ? 'À' : 'Privé';
 }
@@ -45,7 +91,7 @@ export function Radio({ radio }: { radio: MatchRadio }) {
   const g = ctl.game;
   const me = g.human.id;
   const state = useSelector(radio, s => s);
-  const { mode, draft, to, tile, history, unread, pending, quiet } = state;
+  const { mode, draft, to, tile, history, unread, pending, quiet, view, notice } = state;
   const open = mode === 'open';
   const connected = useUi(s => !s.connection && !s.end && g.human.alive && g.phase !== 'ended');
   const contacts = useUi(() => open ? radio.ids.filter(id => radio.contact(id)).map(id => ({
@@ -83,7 +129,7 @@ export function Radio({ radio }: { radio: MatchRadio }) {
 
   useLayoutEffect(() => {
     if (open && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [open, latest]);
+  }, [open, latest, view]);
   useLayoutEffect(() => {
     if (mode === 'closed') return;
     setPreview(undefined);
@@ -154,12 +200,16 @@ export function Radio({ radio }: { radio: MatchRadio }) {
             {contacts.map(p => <option key={p.id} value={p.id}>Privé · {p.name}</option>)}
             {typeof to === 'number' && !available && <option value={to} disabled>Privé · indisponible</option>}
           </select>
+          <button title="Joueurs : bloquer ou signaler" aria-label="Joueurs : bloquer ou signaler" aria-pressed={view === 'players'}
+            onClick={() => radio.set({ view: view === 'players' ? 'log' : 'players', report: null, notice: '' })}><Icon name="users" size={17}/></button>
           <button title={mute} aria-label={mute} aria-pressed={quiet} onClick={() => {
             radio.set({ quiet: !quiet, unread: 0 });
             setSignal(undefined);
           }}><Icon name={quiet ? 'silent' : 'bell'} size={17}/></button>
           <button aria-label="Fermer la radio" title="Fermer (Échap)" onClick={() => radio.close()}><Icon name="close" size={17}/></button>
         </header>
+        {notice && <small className="radio-notice" role="status">{notice}</small>}
+        {view === 'players' ? <Players radio={radio}/> : <>
         <div className="radio-log" role="log" aria-label="Transmissions" ref={log}>
           {!history.length && <p>Choisissez une réponse rapide ou écrivez un message.</p>}
           {history.map(line => (
@@ -194,6 +244,7 @@ export function Radio({ radio }: { radio: MatchRadio }) {
           </button>
         </form>
         {(!available || state.error) && <small role="status">{state.error || 'Aucun joueur disponible sur ce canal.'}</small>}
+        </>}
       </section>, hud)}
     {connected && mode === 'pick' && createPortal(
       <div className="radio-pick panel"><Icon name="pin" size={16}/>Choisissez un point sur la carte

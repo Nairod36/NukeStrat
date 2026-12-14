@@ -27,6 +27,7 @@ const paths = {
   globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2q-9 10 0 20 9-10 0-20Z',
   down: 'm6 9 6 6 6-6',
   exit: 'M10 4H4v16h6M10 12h12m-5-5 5 5-5 5',
+  block: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM5 5l14 14',
 };
 
 export function Icon({ name, size = 19 }: { name: keyof typeof paths; size?: number }) {

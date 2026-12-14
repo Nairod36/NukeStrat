@@ -8,8 +8,8 @@ import { advance, fingerprint, ROOM_CAPACITY, validCommand } from '../src/net/pr
 import type { Directory, Frame, Message, Order, RoomSettings } from '../src/net/protocol';
 import { isDifficulty, isMapType, isSize, sizeDims } from '../src/ui/options';
 import { multiplayer } from './simulation';
-import { readTransmission } from '../src/radio';
-import type { RadioError, RadioMessage } from '../src/radio';
+import { EVIDENCE_LIMIT, readBlock, readReport, readTransmission } from '../src/radio';
+import type { RadioError, RadioMessage, ReportAck, ReportRecord } from '../src/radio';
 
 interface Peer {
   ws: WebSocket;
@@ -19,7 +19,12 @@ interface Peer {
   ready: boolean;
   radio: boolean;
   broadcasts: number[];
+  /** Joueurs dont ce joueur ne reçoit plus les messages, pour la partie en cours. */
+  blocked: Set<number>;
+  reported: Set<number>;
 }
+/** Dernières transmissions de la partie, en mémoire seulement, pour joindre des preuves à un signalement. */
+interface Logged { from: number; tick: number; to: RadioMessage['to']; text: string; audience: number[] }
 interface Room {
   code: string;
   public: boolean;
@@ -31,10 +36,11 @@ interface Room {
   orders: Order[];
   left: number[];
   deadline: number;
+  log: Logged[];
 }
 
-type Start = Extract<Message, { kind: 'start' }> & { radio: number[] };
-function send(p: Peer, message: Message | Start | RadioMessage | RadioError) {
+type Start = Extract<Message, { kind: 'start' }> & { radio: number[]; moderation: true };
+function send(p: Peer, message: Message | Start | RadioMessage | RadioError | ReportAck) {
   if (p.ws.bufferedAmount > 256_000) p.ws.terminate();
   else if (p.ws.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify(message));
 }
@@ -49,7 +55,8 @@ function lobby(room: Room) {
 }
 
 /** Le serveur décide à chaque envoi qui peut recevoir le message, y compris après une rupture. */
-function transmit(peers: Peer[], game: Game, peer: Peer, raw: unknown) {
+function transmit(room: Room, game: Game, peer: Peer, raw: unknown) {
+  const peers = room.peers;
   if (!peer.radio || !peer.ready || game.phase === 'ended') return;
   const fail = (reason: string) => send(peer, { kind: 'radioError', reason });
   const now = performance.now();
@@ -62,8 +69,19 @@ function transmit(peers: Peer[], game: Game, peer: Peer, raw: unknown) {
     && game.player(p.id)?.alive && (tx.to === 'all' || tx.to === p.id || (tx.to === 'allies' && game.areAllied(peer.id, p.id))));
   if (!recipients.length) return fail('Aucun destinataire disponible sur ce canal.');
   const message = { ...tx, from: peer.id, tick: game.tick };
-  for (const recipient of recipients) send(recipient, message);
+  // Un joueur bloqué n'est pas prévenu : son message part normalement, sans atteindre ceux qui l'ont bloqué.
+  const delivered = recipients.filter(p => !p.blocked.has(peer.id));
+  for (const recipient of delivered) send(recipient, message);
   send(peer, message);
+  // Le journal retient les destinataires visés, blocage compris : bloquer puis signaler garde les preuves.
+  room.log.push({ from: peer.id, tick: game.tick, to: tx.to, text: tx.text, audience: recipients.map(p => p.id) });
+  if (room.log.length > 400) room.log.splice(0, room.log.length - 300);
+}
+
+/** Le dossier ne contient que les messages du joueur signalé adressés à l'auteur du signalement. */
+function evidence(room: Room, reporter: number, target: number): ReportRecord['evidence'] {
+  return room.log.filter(l => l.from === target && l.audience.includes(reporter)).slice(-EVIDENCE_LIMIT)
+    .map(l => ({ tick: l.tick, channel: l.to === 'all' ? 'all' : l.to === 'allies' ? 'allies' : 'private', text: l.text }));
 }
 
 function start(room: Room) {
@@ -76,7 +94,7 @@ function start(room: Room) {
   const radio = room.peers.flatMap((p, i) => p.radio ? [i + 1] : []);
   room.peers.forEach((p, i) => {
     p.id = i + 1;
-    send(p, { kind: 'start', ...multiplayer, opts, pid: p.id, radio });
+    send(p, { kind: 'start', ...multiplayer, opts, pid: p.id, radio, moderation: true });
   });
 }
 
@@ -94,7 +112,13 @@ function step(room: Room) {
   if (g.winner >= 0) room.deadline = Date.now() + 60_000;
 }
 
-export function attachRooms(server: HttpServer) {
+export interface RoomHooks {
+  /** Reçoit chaque signalement validé. Par défaut, il est seulement écrit dans le journal. */
+  report?: (record: ReportRecord) => void;
+}
+
+export function attachRooms(server: HttpServer, hooks: RoomHooks = {}) {
+  const report = hooks.report ?? ((record: ReportRecord) => console.log('[signalement] ' + JSON.stringify(record)));
   const rooms = new Map<string, Room>();
   const viewers = new Set<Peer>();
   function directory(): Directory {
@@ -122,7 +146,7 @@ export function attachRooms(server: HttpServer) {
   });
 
   wss.on('connection', (ws) => {
-    const peer: Peer = { ws, name: '', color: 0, id: 0, ready: false, radio: false, broadcasts: [] };
+    const peer: Peer = { ws, name: '', color: 0, id: 0, ready: false, radio: false, broadcasts: [], blocked: new Set(), reported: new Set() };
     let room: Room | undefined;
     let lastPong = Date.now();
     const timeout = setTimeout(() => { if (!room) ws.terminate(); }, 10_000);
@@ -174,7 +198,7 @@ export function attachRooms(server: HttpServer) {
           do { code = randomInt(36 ** 6).toString(36).padStart(6, '0').toUpperCase(); } while (rooms.has(code));
           const settings = { campaign: m.campaign === true, size: m.size, mapType: m.mapType, difficulty: m.difficulty, bots: m.bots };
           // Les anciens clients et les valeurs non booléennes restent privés.
-          room = { code, public: m.public === true, settings, seed: m.seed >>> 0, peers: [], orders: [], left: [], deadline: Date.now() + 900_000 };
+          room = { code, public: m.public === true, settings, seed: m.seed >>> 0, peers: [], orders: [], left: [], deadline: Date.now() + 900_000, log: [] };
           rooms.set(code, room);
         } else if (m.kind === 'join') {
           const found = rooms.get(m.code);
@@ -204,7 +228,27 @@ export function attachRooms(server: HttpServer) {
           if (room.public) publish();
         }
       } else if (m.kind === 'radio') {
-        transmit(room.peers, room.game, peer, m);
+        transmit(room, room.game, peer, m);
+      } else if (m.kind === 'block') {
+        const block = readBlock(m, room.game.players.length - 1);
+        if (!block || block.target === peer.id) return;
+        if (block.on) peer.blocked.add(block.target);
+        else peer.blocked.delete(block.target);
+      } else if (m.kind === 'report') {
+        const game = room.game;
+        const r = readReport(m, game.players.length - 1);
+        // Un joueur déjà parti peut encore être signalé : son nom reste dans la partie.
+        const name = r && game.player(r.target)?.name;
+        const ack = (ok: boolean, reason?: string) => send(peer, { kind: 'reportAck', target: Number(m.target) || 0, ok, ...(reason && { reason }) });
+        if (!r || !name || r.target === peer.id || game.player(r.target)?.isBot) return ack(false, 'Signalement non valide.');
+        if (peer.reported.has(r.target)) return ack(false, 'Vous avez déjà signalé ce joueur pendant cette partie.');
+        if (peer.reported.size >= 5) return ack(false, 'Limite de signalements atteinte pour cette partie.');
+        peer.reported.add(r.target);
+        report({
+          version: multiplayer.version, reason: r.reason, note: r.note, reporter: peer.name, target: name,
+          tick: game.tick, players: room.peers.length, evidence: evidence(room, peer.id, r.target),
+        });
+        ack(true);
       } else if (m.kind === 'ready') {
         if (peer.ready) return;
         // Aucun tick ne part avant que chaque navigateur ait généré la même carte.

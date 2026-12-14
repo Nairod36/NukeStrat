@@ -1,6 +1,11 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Icon } from './MenuIcon';
 import { api, ProfileUnavailable, type Profile } from './profiles';
+import { REPORT_REASONS, type ReportRecord } from '../radio';
+import { TPS } from '../game/constants';
+import { clock } from './snapshot';
+
+type StoredReport = ReportRecord & { id: number; received: string; done: boolean };
 
 type Metrics = {
   accounts: number; sessions: number; requests: number; denied: number; uptime: number; heapMiB: number; now: string;
@@ -141,5 +146,45 @@ export function Monitor() {
         </article>
       </div>
     </>}
+    <Reports/>
+  </section>;
+}
+
+const channels = { all: 'Tous', allies: 'Alliés', private: 'Privé' };
+
+/** Signalements de la radio, du plus récent au plus ancien. Les messages joints viennent du serveur de salons. */
+function Reports() {
+  const [data, set] = useState<{ open: number; reports: StoredReport[] }>();
+  const [error, fail] = useState('');
+  const [all, showAll] = useState(false);
+  const [busy, setBusy] = useState(0);
+  const load = () => api<{ open: number; reports: StoredReport[] }>('admin/reports').then(d => { set(d); fail(''); }, e => fail((e as Error).message));
+  useEffect(() => { void load(); }, []);
+  async function mark(id: number, done: boolean) {
+    setBusy(id);
+    try { await api('admin/reports', { id, done }); await load(); } catch (e) { fail((e as Error).message); } finally { setBusy(0); }
+  }
+  const list = data?.reports.filter(r => all || !r.done) ?? [];
+  return <section className="reports">
+    <div className="reports-head">
+      <h2><Icon name="flag"/> Signalements {data && <b>{data.open} à traiter</b>}</h2>
+      <label><input type="checkbox" checked={all} onChange={e => showAll(e.currentTarget.checked)}/> Afficher les dossiers traités</label>
+      <button onClick={() => void load()}><Icon name="refresh"/>Actualiser</button>
+    </div>
+    {error && <p role="alert">{error}</p>}
+    {!data ? !error && <p role="status">Lecture des signalements…</p> : !list.length ? <p>Aucun signalement {all ? 'enregistré' : 'à traiter'}.</p> :
+      <ul>{list.map(r => <li key={r.id} className={'card' + (r.done ? ' done' : '')}>
+        <div className="card-head">
+          <h3>{REPORT_REASONS[r.reason] ?? r.reason}</h3>
+          <button disabled={busy === r.id} onClick={() => void mark(r.id, !r.done)}>
+            <Icon name={r.done ? 'refresh' : 'check'}/>{r.done ? 'Rouvrir' : 'Marquer traité'}</button>
+        </div>
+        <p><bdi>{r.reporter}</bdi> signale <b><bdi>{r.target}</bdi></b> · {new Date(r.received).toLocaleString('fr-FR')}
+          {' '}· partie à {clock(Math.floor(r.tick / TPS))} · {r.players} joueurs · v{r.version}</p>
+        {r.note && <blockquote><bdi>{r.note}</bdi></blockquote>}
+        {r.evidence.length ? <ol aria-label="Messages joints">{r.evidence.map((e, i) => <li key={i}>
+          <small>{clock(Math.floor(e.tick / TPS))}</small><span>{channels[e.channel]}</span><bdi>{e.text}</bdi>
+        </li>)}</ol> : <p className="muted">Aucun message de ce joueur adressé à l’auteur du signalement.</p>}
+      </li>)}</ul>}
   </section>;
 }

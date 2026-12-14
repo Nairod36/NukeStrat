@@ -4,6 +4,12 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.9
+
+- Dans la radio, le bouton **Joueurs** liste les autres nations de la partie. **Bloquer** coupe tous les messages de ce joueur, publics comme privés, et retire ceux déjà affichés. Il n’en est pas averti. Le blocage est retenu sur cet appareil pour les parties suivantes contre une nation du même nom. **Débloquer** le lève.
+- **Signaler** transmet un motif et des précisions facultatives à l’administration, avec les 20 derniers messages que ce joueur vous a adressés. Le serveur joint lui-même ces messages, ce qui empêche d’en fabriquer. La case **Bloquer aussi ce joueur** est cochée par défaut. Un joueur peut être signalé une fois par partie, cinq signalements au plus par partie.
+- Le compte administrateur retrouve les signalements sous **Admin → Signalements**, du plus récent au plus ancien, et les marque comme traités. L’API conserve les 2 000 derniers.
+
 ## Version 0.4.8
 
 [Radio sur ordinateur](docs/radio-048.jpg) · [Sur mobile](docs/radio-mobile-048.jpg) · [Radio repliée](docs/radio-repliee-048.jpg)
