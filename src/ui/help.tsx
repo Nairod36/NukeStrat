@@ -256,7 +256,7 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
           Survolez la carte pour voir la trajectoire depuis chaque silo. La touche <b>U</b> ou le bouton de visée changent la courbe
           (standard, haute ou basse). La hauteur de jeu varie selon la courbe. La durée reste identique.
           Sur écran tactile, touchez la cible pour prévisualiser puis confirmez dans le bandeau.
-          Maintenez <b>Maj</b> pour viser plusieurs cases à la suite. Chaque SAM intercepte un projectile par charge. Les trois niveaux couvrent 24, 30 et 36 cases au sol avec des plafonds de 18, 25 et 32. Survolez la station pour voir son volume. Les stations se rechargent en 8, 7 et 6 secondes. Pendant la visée, les cercles cyan indiquent vos défenses et celles des alliés, les orange celles des adversaires. Les pointillés indiquent une recharge.
+          Maintenez <b>Maj</b> pour viser plusieurs cases à la suite. Chaque SAM intercepte un projectile par charge et possède autant de charges que son niveau : un SAM de niveau III arrête jusqu’à trois missiles d’une même salve. Les trois niveaux couvrent 24, 30 et 36 cases au sol avec des plafonds de 18, 25 et 32. Survolez la station pour voir son volume et ses charges. Chaque charge se recharge en 8, 7 et 6 secondes, une à la fois. Pendant la visée, les cercles cyan indiquent vos défenses et celles des alliés, les orange celles des adversaires. Les pointillés signalent une station sans charge disponible.
         </p>
         <ul className="h-list">
           {NUKE_TYPES.map((n) => {

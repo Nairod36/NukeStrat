@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/game';
-import { NUKES, Terrain, TPS, samHeight, arcHeight, samRadius, samReload, SAM_FLIGHT } from '../src/game/constants';
+import { NUKES, Terrain, TPS, samCharges, samHeight, arcHeight, samRadius, samReload, SAM_FLIGHT } from '../src/game/constants';
 import { forestBonus } from '../src/game/strategy';
 import { buildRes } from '../src/ui/snapshot';
 import { execute, fingerprint, validCommand } from '../src/net/protocol';
@@ -43,6 +43,7 @@ test('la zone en cases correspond à la portée de chaque niveau et la réponse 
     const g = setup();
     const site = station(g);
     site.level = level;
+    site.siloStock = samCharges(level);
     wave(g, 1);
     advance(g, contactTick(level) - 1);
     assert.equal(g.missiles[0].response, undefined);
@@ -56,6 +57,42 @@ test('la zone en cases correspond à la portée de chaque niveau et la réponse 
     assert.equal(g.events.filter((e) => e.kind === 'intercept').length, 1);
     assert.equal(g.events.filter((e) => e.kind === 'explosion').length, 0);
     advance(g, site.cooldown);
+    assert.equal(site.cooldown, 0);
+    assert.equal(site.siloStock, samCharges(level));
+  }
+});
+
+test('chaque niveau de SAM arrête un projectile de plus dans une même salve, puis recharge une charge à la fois', () => {
+  for (const level of [1, 2, 3]) {
+    const games = [setup(1), setup(2)];
+    for (const g of games) {
+      const site = station(g);
+      assert.equal(site.siloStock, 1);
+      for (let l = 1; l < level; l++) {
+        // Une amélioration terminée apporte sa charge supplémentaire tout de suite.
+        assert.ok(g.upgrade(1, site.id).ok);
+        advance(g, 30 * TPS);
+        assert.equal(site.level, l + 1);
+        assert.equal(site.siloStock, l + 1);
+      }
+      wave(g, 3);
+      advance(g, contactTick(level));
+      assert.equal(g.missiles.filter((m) => m.response).length, level);
+      assert.equal(site.siloStock, 0);
+      assert.equal(site.cooldown, samReload(level));
+    }
+    assert.equal(fingerprint(games[0]), fingerprint(games[1]));
+    const [g] = games;
+    const site = g.structures[0];
+    // Retirer les projectiles non interceptés, qui détruiraient la station visée.
+    g.missiles = g.missiles.filter((m) => m.response);
+    advance(g, 10);
+    assert.equal(g.events.filter((e) => e.kind === 'intercept').length, level);
+    // Les charges reviennent une par une, au rythme de la recharge du niveau.
+    for (let ready = 1; ready <= level; ready++) {
+      advance(g, site.cooldown);
+      assert.equal(site.siloStock, ready);
+    }
     assert.equal(site.cooldown, 0);
   }
 });
@@ -179,6 +216,7 @@ test('le plafond de jeu dépend du niveau et de la hauteur actuelle sur la courb
     const g = setup();
     const site = station(g);
     site.level = level;
+    site.siloStock = samCharges(level);
     wave(g, 1);
     const m = g.missiles[0];
     m.arc = arc;

@@ -115,7 +115,7 @@ export function fingerprint(g: Game): number {
     mix(Number(p.logging)); mix(p.wood); mix(p.rushUntil); mix(p.aidReadyAt);
   }
   for (const s of g.structures) {
-    if (s.type === 'amd') mix(s.cooldown);
+    if (s.type === 'amd') { mix(s.siloStock); mix(s.cooldown); }
     if (s.type === 'silo') { mix(s.siloStock); mix(s.cooldown); }
     mix(s.owner); mix(BUILDING_TYPES.indexOf(s.type)); mix(s.id); mix(s.tile); mix(s.level); mix(Math.round((s.upgrade ?? s.progress) * 100));
   }

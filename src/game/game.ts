@@ -3,7 +3,7 @@ import { CRUISER, updateNavy, type Cruiser } from './navy';
 import { Enclaves } from './enclaves';
 import { cityCapacity, cityIncome, maxLevel, upgradeCost } from './upgrades';
 import {
-  AID_COOLDOWN_SECONDS, AID_SHARE, ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, SAM_FLIGHT, samRadius, samReload, samHeight, arcHeight, BASTION_RADIUS, BATTERY_COAST_DIST,
+  AID_COOLDOWN_SECONDS, AID_SHARE, ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, SAM_FLIGHT, samCharges, samRadius, samReload, samHeight, arcHeight, BASTION_RADIUS, BATTERY_COAST_DIST,
   BOAT_MIN_TROOPS, BOAT_SPEED, BOT_NAMES, BUILDINGS, CARGO_ALLY_MUL, CARGO_BASE, CARGO_DEST_SHARE,
   CARGO_HP, CARGO_MAX_DIST, CARGO_OWN_MUL, CARGO_PER_TILE, CARGO_SPEED, ELIMINATION_LOOT, LANDING_COST_MUL, MARKET,
   MARKET_FEE, MARKET_FEE_PORT, MARKET_HISTORY, MARKET_MAX_QTY, MARKET_RES, MAX_ALLIES, MAX_BOATS, NUKES, OIL_RADIUS, OIL_YIELD,
@@ -33,6 +33,7 @@ export interface Structure {
   upgrade: number | null; // progression du niveau suivant, le niveau courant reste actif
   progress: number; // 0..1 (construction)
   cooldown: number; // ticks avant la prochaine recharge
+  /** Charges prêtes : tirs d'un silo, interceptions d'un SAM. */
   siloStock: number;
   lastLaunch: number | null;
   yieldMetal: number;
@@ -905,7 +906,7 @@ export class Game {
       upgrade: null,
       progress: 0,
       cooldown: 0,
-      siloStock: type === 'silo' ? SILO_CAPACITY : 0,
+      siloStock: type === 'silo' ? SILO_CAPACITY : type === 'amd' ? samCharges(1) : 0,
       lastLaunch: null,
       yieldMetal: 0,
       yieldUranium: 0,
@@ -1047,15 +1048,16 @@ export class Game {
       const f = m.dist > 0 ? Math.min(1, m.traveled / m.dist) : 1;
       const x = m.sx + (m.tx - m.sx) * f;
       const y = m.sy + (m.ty - m.sy) * f;
-      // Règle d’arcade : une charge neutralise un projectile. Les autres stations
-      // restent libres pour les autres membres de la salve.
+      // Règle d’arcade : une charge neutralise un projectile. Une station de niveau N
+      // arrête jusqu’à N projectiles d’une même salve, puis recharge une charge à la fois.
       if (!m.response) {
         for (const s of this.structures) {
-          if (!s.alive || s.type !== 'amd' || s.progress < 1 || s.cooldown > 0) continue;
+          if (!s.alive || s.type !== 'amd' || s.progress < 1 || s.siloStock < 1) continue;
           if (s.owner === m.owner || this.areAllied(s.owner, m.owner)) continue;
           if ((s.x - x) ** 2 + (s.y - y) ** 2 > samRadius(s.level) ** 2) continue;
           if (arcHeight(m.dist, m.arc, f) > samHeight(s.level)) continue;
-          s.cooldown = samReload(s.level);
+          s.siloStock--;
+          if (!s.cooldown) s.cooldown = samReload(s.level);
           const remaining = Math.ceil((m.dist - m.traveled) * TPS / def.speed);
           m.response = { owner: s.owner, x: s.x, y: s.y, start: this.tick, end: this.tick + Math.max(0, Math.min(remaining, SAM_FLIGHT)) };
           this.events.push({ kind: 'response', owner: s.owner, target: m.owner });
@@ -2146,6 +2148,8 @@ export class Game {
         if (s.upgrade >= 1 - 1e-9) {
           const before = this.capacity(s);
           s.level++;
+          // La charge ajoutée par l'amélioration est prête tout de suite.
+          if (s.type === 'amd') s.siloStock++;
           this.events.push({ kind: 'complete', owner: s.owner, tile: s.tile, level: s.level });
           this.addCapacity(s, this.capacity(s) - before);
           s.upgrade = null;
@@ -2157,6 +2161,9 @@ export class Game {
         if (s.type === 'silo' && s.cooldown === 0) {
           s.siloStock++;
           if (s.siloStock < SILO_CAPACITY) s.cooldown = SILO_COOLDOWN;
+        } else if (s.type === 'amd' && s.cooldown === 0) {
+          s.siloStock = Math.min(samCharges(s.level), s.siloStock + 1);
+          if (s.siloStock < samCharges(s.level)) s.cooldown = samReload(s.level);
         }
       }
     }

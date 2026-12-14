@@ -4,6 +4,12 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.10
+
+- Un SAM possède autant de charges que son niveau : il intercepte jusqu’à un, deux ou trois projectiles d’une même salve. Chaque charge se recharge à son tour, en 8, 7 ou 6 secondes selon le niveau. Une amélioration terminée apporte aussitôt sa charge supplémentaire.
+- Survolez un SAM pour voir ses charges prêtes et le délai avant la suivante. Le radar ne se replie et le cercle ne passe en pointillés que lorsqu’il ne reste aucune charge.
+- La signature multijoueur change : le site et le serveur de salons doivent être publiés ensemble.
+
 ## Version 0.4.9
 
 - Dans la radio, le bouton **Joueurs** liste les autres nations de la partie. **Bloquer** coupe tous les messages de ce joueur, publics comme privés, et retire ceux déjà affichés. Il n’en est pas averti. Le blocage est retenu sur cet appareil pour les parties suivantes contre une nation du même nom. **Débloquer** le lève.

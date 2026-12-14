@@ -523,7 +523,7 @@ export class EntityLayer implements EntityLayerApi {
               break;
             case 'radar':
               ry = Math.sin(time * 0.62 + st.phase) * 0.83;
-              oy = s.cooldown > 0 ? -0.12 : 0;
+              oy = s.siloStock < 1 ? -0.12 : 0;
               break;
             case 'hatchL':
               rz = st.open * 1.45;

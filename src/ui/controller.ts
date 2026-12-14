@@ -11,7 +11,7 @@ import type { Command, Message } from '../net/protocol';
 import { BENEFIT, CITY_RANKS, cityCapacity, cityIncome, maxLevel, upgradeCost } from '../game/upgrades';
 import { flushSync } from 'react-dom';
 import {
-  ARCS, BOAT_MIN_TROOPS, BOAT_SPEED, Terrain, samRadius, samHeight, ALLIANCE_SECONDS, batteryRange, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_COST, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
+  ARCS, BOAT_MIN_TROOPS, BOAT_SPEED, Terrain, samCharges, samRadius, samHeight, ALLIANCE_SECONDS, batteryRange, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_COST, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
 } from '../game/constants';
 import type { AidKind, Arc, BuildingType, MarketRes, NukeType } from '../game/constants';
 import { Game } from '../game/game';
@@ -1139,7 +1139,8 @@ export class GameController {
         if (s.type === 'city') {
           rows.push({ text: CITY_RANKS[s.level - 1] + ' · +' + cityIncome(s.level) + ' crédits/s de base · +' + fmt(cityCapacity(s.level)) + ' places' });
         } else if (s.type === 'amd' && s.progress >= 1) {
-          rows.push({ text: 'Rayon ' + samRadius(s.level) + ' · plafond ' + samHeight(s.level) + ' · ' + (s.cooldown ? 'recharge ' + Math.ceil(s.cooldown / TPS) + ' s' : 'prêt') });
+          rows.push({ text: 'Rayon ' + samRadius(s.level) + ' · plafond ' + samHeight(s.level) + ' · ' + s.siloStock + '/' + samCharges(s.level) + ' charges'
+            + (s.cooldown ? ' · suivante dans ' + Math.ceil(s.cooldown / TPS) + ' s' : '') });
         } else if (s.type === 'silo') {
           const next = s.cooldown ? ` · +1 dans ${Math.ceil(s.cooldown / TPS)} s` : '';
           const state = s.progress < 1 ? 'en construction' : `${s.siloStock}/${SILO_CAPACITY} tirs${next}`;

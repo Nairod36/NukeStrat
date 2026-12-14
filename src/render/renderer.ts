@@ -371,7 +371,7 @@ export class Renderer implements RendererApi {
         m.response?.x === s.x && m.response.y === s.y || (m.tx - s.x) ** 2 + (m.ty - s.y) ** 2 <= samRadius(s.level) ** 2))) {
         const friendly = s.owner === me || g.areAllied(s.owner, me);
         if (hover && !this.ceiling.visible) showCeiling(s.x, s.y, s.level, friendly);
-        zones.push({ s, distance, radius: samRadius(s.level), code: s.cooldown ? 5 : friendly ? 3 : 4 });
+        zones.push({ s, distance, radius: samRadius(s.level), code: !s.siloStock ? 5 : friendly ? 3 : 4 });
       } else if (s.type === 'battery' && hover) zones.push({ s, distance, radius: batteryRange(s.level), code: 2 });
       else if (s.type === 'shelter' && (hover || this.preview.kind === 'build' && this.preview.type === 'shelter' && s.owner === me))
         zones.push({ s, distance, radius: SHELTER_RADIUS, code: 1 });

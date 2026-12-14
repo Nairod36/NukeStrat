@@ -51,6 +51,8 @@ export function validSalvo(n: number): boolean {
 export const samRadius = (level: number) => 24 + 6 * (level - 1);
 export const samHeight = (level: number) => 18 + 7 * (level - 1);
 export const samReload = (level: number) => (9 - level) * TPS;
+/** Interceptions prêtes en même temps : une charge par niveau, rechargées une à une. */
+export const samCharges = (level: number) => level;
 export const SAM_FLIGHT = 6;
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
@@ -68,7 +70,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   amd: {
     type: 'amd', name: 'Défense SAM', icon: '🛡️', credits: 2500, metal: 150, escalation: 0.4, time: 10,
-    key: 'Digit7', hotkey: '7', desc: 'Intercepte un projectile par charge. Portée de 24 à 36 cases, plafond de 18 à 32 selon le niveau.', radius: samRadius(1),
+    key: 'Digit7', hotkey: '7', desc: 'Intercepte un projectile par charge, avec 1 à 3 charges selon le niveau. Portée de 24 à 36 cases, plafond de 18 à 32.', radius: samRadius(1),
   },
   silo: {
     type: 'silo', name: 'Silo nucléaire', icon: '🚀', credits: 3500, metal: 200, escalation: 0.5, time: 15,
