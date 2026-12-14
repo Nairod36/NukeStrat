@@ -17,7 +17,7 @@ import type { GameOptions, Result } from '../game/game';
 import { buildingIconUrl, miscIconUrl, nukeIconUrl } from '../render/icons';
 import type { RendererApi } from '../render/api';
 import { Renderer, fmt } from '../render/renderer';
-import { bindMapPinch } from './mapPinch';
+import { bindMapGestures, DRAG_PX } from './mapGestures';
 import { RESTART_KEY } from './options';
 import type { DevOptions } from './options';
 import {
@@ -32,8 +32,6 @@ export const ZOOM_STEP = 1.25;
 const ROTATE_YAW = 0.006;
 const ROTATE_PITCH = 0.004;
 const ROTATE_KEY = 0.12;
-/** Distance (pixels) au-delà de laquelle un glisser devient un déplacement ou une rotation. */
-const DRAG_PX = 6;
 const ROTATE_PX = 4;
 
 const GOLD = '#ffd24a';
@@ -514,11 +512,15 @@ export class GameController {
       e.preventDefault();
       this.onWheel(e);
     }, { passive: false });
-    this.cleanups.push(bindMapPinch(c, document.getElementById('hud'), this.renderer));
-    this.listen(c, 'mouseleave', () => {
+    const clearHover = () => {
       this.renderer.hoverTile = -1;
       if (this.store.get().tip) this.set({ tip: null });
-    });
+    };
+    this.cleanups.push(bindMapGestures(c, document.getElementById('hud'), this.renderer, () => {
+      this.hideCtx();
+      clearHover();
+    }));
+    this.listen(c, 'mouseleave', clearHover);
     this.listen(window, 'keydown', (e: KeyboardEvent) => this.onKey(e));
     // Fenêtre qui perd le focus pendant un glisser : on n'attend pas un mouseup qui ne viendra pas.
     this.listen(window, 'blur', () => {
