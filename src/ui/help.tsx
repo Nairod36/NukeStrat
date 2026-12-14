@@ -20,7 +20,7 @@ function controls(): [ReactNode, string][] {
   return [
     [kbd('Clic gauche'), 'Attaquer, ou débarquer sur une côte sans frontière'],
     [kbd('Clic droit'), 'Menu d’actions : construire, bombarder, alliance'],
-    [kbd('Glisser'), 'Déplacer la carte (ou deux doigts au pavé tactile)'],
+    [kbd('Glisser'), 'Déplacer la carte avec un doigt sur mobile, à la souris ou avec deux doigts sur le pavé tactile'],
     [[...kbd('Clic droit'), ' + ', ...kbd('glisser')], 'Faire pivoter la caméra (lacet et inclinaison)'],
     [[...kbd('Alt'), ' + ', ...kbd('glisser')], 'Idem, sans clic droit'],
     [[...kbd('Q'), ' ', ...kbd('E'), ' ', ...kbd('←'), ' ', ...kbd('→')], 'Pivoter la caméra'],

@@ -4,6 +4,10 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.7
+
+Sur mobile, faites glisser un doigt pour déplacer la carte dès le placement. Pincez à deux doigts pour zoomer, puis continuez avec le doigt restant. Un appui bref garde son action habituelle.
+
 ## Version 0.4.6
 
 [Voir la bande-annonce de NukeStrat](src/ui/art/gameplay.mp4) · 27 secondes · 1080p
@@ -162,12 +166,12 @@ location = /play {
 | --- | --- |
 | Attaquer / s'étendre / débarquer | clic gauche |
 | Menu d'actions (construire, bombarder, alliance) | clic droit |
-| Déplacer | glisser, pavé tactile à deux doigts (geste horizontal) |
+| Déplacer | glisser avec un doigt sur mobile, à la souris ou horizontalement à deux doigts sur le pavé tactile |
 | Tourner et incliner la caméra | clic droit + glisser, `Alt` + glisser, `Q` / `E` ou `←` / `→` ; `N` remet le nord en haut (comme la boussole) |
 | Carte étendue et retour aux panneaux | `G` |
 | Préparer une traversée | `B` ou Flotte |
 | Couper ou rétablir le son | `V` |
-| Zoomer | molette, pincement au pavé tactile, `+` / `-`, boutons en bas à droite |
+| Zoomer | molette, pincement à deux doigts sur écran ou pavé tactile, `+` / `-`, boutons en bas à droite |
 | Constructions | `1`…`9` |
 | Bombes | `A` (A), `Z` (H), `U` pour faire défiler les paraboles |
 | Ratio de troupes | curseur, `↑` / `↓` |
