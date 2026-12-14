@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 func signup(t *testing.T, a *app, name string) *http.Cookie {
@@ -70,7 +72,7 @@ func TestAdministration(t *testing.T) {
 	call(t, a, "admin/catalog", `{"id":"skin-or","kind":"skin","name":"Drapeau d’or","price":299,"active":true}`, boss, 200)
 	call(t, a, "admin/catalog", `{"id":"vip","kind":"grade","name":"VIP","price":499,"days":30,"color":"#ffb74d","includes":["skin-or"],"active":true}`, boss, 200)
 	call(t, a, "admin/catalog", `{"id":"vip","kind":"skin","name":"VIP"}`, boss, 400)
-	if n := len(decode[[]item](t, call(t, a, "admin/catalog", "", mod, 200).Body.Bytes())); n != 2 {
+	if n := len(decode[[]item](t, call(t, a, "admin/catalog", "", mod, 200).Body.Bytes())); n != len(starter)+1 {
 		t.Fatal(n)
 	}
 
@@ -113,7 +115,69 @@ func TestAdministration(t *testing.T) {
 	call(t, a, "admin/account?u=joueur", "", boss, 404)
 	call(t, a, "admin/audit", "", mod, 403)
 	log := decode[[]entry](t, call(t, a, "admin/audit", "", boss, 200).Body.Bytes())
-	if len(log) != 12 || log[0].Action != "delete" || log[len(log)-1].Detail != "Nommé modérateur" {
+	if len(log) != 13 || log[0].Action != "delete" || log[len(log)-2].Detail != "Nommé modérateur" || log[len(log)-1].By != "système" {
 		t.Fatal(len(log), log[0], log[len(log)-1])
+	}
+}
+
+func TestShop(t *testing.T) {
+	a := testApp(t)
+	// Catalogue de départ : grades valides, objets compris existants, ajouté une seule fois.
+	all := map[string]item{}
+	a.db.View(func(tx *bolt.Tx) error { all = items(tx); return nil })
+	if len(all) != len(starter) || all["fondateur"].Days != 0 || len(all["commandant"].Includes) != 4 {
+		t.Fatal(len(all))
+	}
+	a.db.Update(func(tx *bolt.Tx) error {
+		tx.Bucket(catalog).Delete([]byte("vip"))
+		return seedShop(tx)
+	})
+	a.db.View(func(tx *bolt.Tx) error { all = items(tx); return nil })
+	if _, back := all["vip"]; back {
+		t.Fatal("objet supprimé recréé")
+	}
+
+	// Fermée par défaut : rien pour les joueurs, aperçu pour l'équipe.
+	if body := call(t, a, "shop", "", nil, 200).Body.String(); body != `{"enabled":false}`+"\n" {
+		t.Fatal(body)
+	}
+	boss := signup(t, a, "patron")
+	mod := signup(t, a, "modo")
+	player := signup(t, a, "joueur")
+	rec, _ := a.lookup("patron")
+	a.admin = rec.ID
+	call(t, a, "admin/account", `{"username":"modo","action":"role","role":"moderator"}`, boss, 200)
+	type view struct {
+		Enabled  bool         `json:"enabled"`
+		Preview  bool         `json:"preview"`
+		Notice   string       `json:"notice"`
+		Items    []publicItem `json:"items"`
+		Included []publicItem `json:"included"`
+	}
+	if v := decode[view](t, call(t, a, "shop", "", player, 200).Body.Bytes()); v.Enabled || v.Items != nil {
+		t.Fatal(v)
+	}
+	v := decode[view](t, call(t, a, "shop", "", mod, 200).Body.Bytes())
+	if v.Enabled || !v.Preview || len(v.Items) == 0 || v.Items[0].Kind != "grade" || len(v.Included) == 0 {
+		t.Fatal(v)
+	}
+	for _, it := range v.Items {
+		if it.ID == "insigne-vip" {
+			t.Fatal("objet hors vente affiché")
+		}
+	}
+
+	// Seul un administrateur ouvre la boutique ; l'ouverture est journalisée.
+	call(t, a, "admin/shop", `{"enabled":true}`, mod, 403)
+	call(t, a, "admin/shop", `{"enabled":true,"notice":"`+strings.Repeat("x", 201)+`"}`, boss, 400)
+	call(t, a, "admin/shop", `{"enabled":true,"notice":"Ouverture ce soir"}`, boss, 200)
+	v = decode[view](t, call(t, a, "shop", "", nil, 200).Body.Bytes())
+	if !v.Enabled || v.Preview || v.Notice != "Ouverture ce soir" || len(v.Items) == 0 {
+		t.Fatal(v)
+	}
+	call(t, a, "admin/shop", `{"enabled":false,"notice":""}`, boss, 200)
+	log := decode[[]entry](t, call(t, a, "admin/audit", "", boss, 200).Body.Bytes())
+	if log[0].Detail != "Boutique fermée aux joueurs" || log[1].Detail != "Boutique ouverte aux joueurs" {
+		t.Fatal(log[0], log[1])
 	}
 }

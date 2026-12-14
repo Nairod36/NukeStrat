@@ -1,0 +1,23 @@
+/* Boutique des joueurs, dans le style des pages du menu. */
+.shop { max-width: 1100px; margin: 3vh auto }
+.shop-grade { color: var(--muted) }
+.shop-grade b { color: var(--accent) }
+.shop-preview, .shop-notice, .shop-soon { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; line-height: 1.45 }
+.shop-preview { background: #3a2a10; color: #ffd38f }
+.shop-notice { background: #10303a; color: #b9f3e8; font-weight: 600 }
+.shop-soon { color: var(--muted); padding: 0 }
+.shop-section { margin-top: 28px }
+.shop-section > h2 { margin: 0; font-size: 26px; text-transform: uppercase; letter-spacing: .03em }
+.shop-section > p { margin: 4px 0 14px; color: var(--muted) }
+.shop-section > ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px }
+.shop-section.grade > ul { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)) }
+.shop-section li.card { display: flex; flex-direction: column; gap: 8px; padding: 18px; border-top: 3px solid var(--line) }
+.shop-section h3 { margin: 0; font-size: 20px }
+.shop-section li.card > p { margin: 0; color: var(--muted); line-height: 1.45; flex: 1 }
+.shop-includes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px }
+.shop-includes li { display: flex; align-items: center; gap: 6px }
+.shop-includes svg { color: var(--sea); flex: none }
+.shop-buy { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; padding-top: 10px; border-top: 1px dotted var(--line) }
+.shop-buy b { font-size: 20px; color: #fff }
+.shop-buy span { color: var(--muted) }
+#menu .shop-buy button { padding: 6px 12px; font-size: 13px }

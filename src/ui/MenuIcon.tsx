@@ -28,6 +28,7 @@ const paths = {
   down: 'm6 9 6 6 6-6',
   exit: 'M10 4H4v16h6M10 12h12m-5-5 5 5-5 5',
   block: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM5 5l14 14',
+  bag: 'M5 8h14l-1 13H6ZM9 8V6a3 3 0 0 1 6 0v2',
 };
 
 export function Icon({ name, size = 19 }: { name: keyof typeof paths; size?: number }) {

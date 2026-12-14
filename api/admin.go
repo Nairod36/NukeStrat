@@ -564,6 +564,8 @@ func (a *app) adminAPI(w http.ResponseWriter, r *http.Request, rec account, rout
 		a.actOnAccount(w, r, rec)
 	case "GET /api/admin/catalog", "POST /api/admin/catalog":
 		a.adminCatalog(w, r, rec)
+	case "GET /api/admin/shop", "POST /api/admin/shop":
+		a.adminShop(w, r, rec)
 	case "GET /api/admin/audit":
 		if !admin {
 			a.fail(w, 403, "Action réservée aux administrateurs.")

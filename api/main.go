@@ -63,12 +63,12 @@ func openApp(path, origin, admin string) (*app, error) {
 		return nil, err
 	}
 	if err = db.Update(func(tx *bolt.Tx) error {
-		for _, name := range [][]byte{accounts, reports, catalog, audit} {
+		for _, name := range [][]byte{accounts, reports, catalog, audit, settings} {
 			if _, e := tx.CreateBucketIfNotExists(name); e != nil {
 				return e
 			}
 		}
-		return nil
+		return seedShop(tx)
 	}); err != nil {
 		db.Close()
 		return nil, err
@@ -161,6 +161,10 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if route == "POST /api/logout" {
 		a.logout(w, r)
+		return
+	}
+	if route == "GET /api/shop" {
+		a.shop(w, r)
 		return
 	}
 	if route != "GET /api/me" && route != "POST /api/profile" && !strings.HasPrefix(r.URL.Path, "/api/admin/") {

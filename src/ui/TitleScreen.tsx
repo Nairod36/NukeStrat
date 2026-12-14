@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Icon } from './MenuIcon';
 
-export type Page = 'home' | 'multi' | 'models' | 'help' | 'admin';
+export type Page = 'home' | 'multi' | 'models' | 'help' | 'admin' | 'shop';
 
 export function Crest({ color }: { color: string }) {
   return <svg className="crest" viewBox="0 0 64 72" aria-hidden="true">
@@ -84,9 +84,11 @@ const Wordmark = memo(function Wordmark() {
   </h1>;
 });
 
-export function TitleScreen({ solo, open, rooms, tutorial }: {
+export function TitleScreen({ solo, open, rooms, tutorial, shop }: {
   tutorial: () => void;
   solo: () => void; open: (tab: Page) => void; rooms: number;
+  /** Boutique ouverte, ou aperçu pour l'équipe. */
+  shop: boolean;
 }) {
   const actions = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -128,6 +130,7 @@ export function TitleScreen({ solo, open, rooms, tutorial }: {
       </button>
       <button className="extra" onClick={() => open('models')}><Icon name="city" size={23}/>Bâtiments</button>
       <button className="extra" onClick={() => open('help')}><Icon name="book" size={22}/>Guide</button>
+      {shop && <button className="extra" onClick={() => open('shop')}><Icon name="bag" size={22}/>Boutique</button>}
     </nav>
   </section>;
 }

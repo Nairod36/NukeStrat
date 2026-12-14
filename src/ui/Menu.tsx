@@ -1,6 +1,7 @@
 import { CAMPAIGN_MINUTES, HOLD_SECONDS } from '../game/strategy';
 import { ProfileForm } from './Account';
 import { AdminPanel } from './Admin';
+import { Shop, type ShopInfo } from './Shop';
 import { api, type Profile } from './profiles';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -59,6 +60,7 @@ export function Menu({ onStart, onTutorial }: { onTutorial: (o: GameOptions) => 
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<'solo' | 'create'>();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [shop, setShop] = useState<ShopInfo>({ enabled: false });
   const [account, setAccount] = useState<'login' | 'register'>();
   const [saving, setSaving] = useState(false);
   const [botsOnline, setBotsOnline] = useState(0);
@@ -98,6 +100,12 @@ export function Menu({ onStart, onTutorial }: { onTutorial: (o: GameOptions) => 
     store(SETTINGS_KEY, JSON.stringify(n));
     setSt(n);
   }
+
+  // Recharger la boutique quand le profil change : l'équipe en garde un aperçu même fermée.
+  const reloadShop = () => { if (location.protocol !== 'file:') void api<ShopInfo>('shop').then(setShop, () => setShop({ enabled: false })); };
+  useEffect(reloadShop, [profile?.username, profile?.role]);
+  const shopVisible = !!shop.items;
+  useEffect(() => { if (tab === 'shop' && !shopVisible) setTab('home'); }, [tab, shopVisible]);
 
   function applyProfile(p: Profile | null) {
     setProfile(p);
@@ -195,7 +203,8 @@ export function Menu({ onStart, onTutorial }: { onTutorial: (o: GameOptions) => 
         <button aria-label="Fermer le message" onClick={() => setError('')}><Icon name="close"/></button>
       </div>}
       {lobby ? <WaitingRoom room={lobby} start={start} leave={() => {leave(); setTab('multi');}}/> :
-        tab === 'admin' && profile?.admin ? <AdminPanel profile={profile}/> :
+        tab === 'admin' && profile?.admin ? <AdminPanel profile={profile} shopChanged={reloadShop} openShop={() => setTab('shop')}/> :
+        tab === 'shop' && shopVisible ? <Shop info={shop} profile={profile}/> :
         tab === 'help' ? <Guide/> : tab === 'models' ? <Showcase color={color}/> :
         tab === 'multi' ? <section className="multiplayer">
           <div className="section-title">
@@ -211,7 +220,7 @@ export function Menu({ onStart, onTutorial }: { onTutorial: (o: GameOptions) => 
             </form>
           </Directory>
         </section> :
-        <TitleScreen rooms={directory.rooms.length} open={page => {setTab(page); setError('');}}
+        <TitleScreen rooms={directory.rooms.length} shop={shopVisible} open={page => {setTab(page); setError('');}}
           tutorial={() => onTutorial({ ...sizeDims('small'), seed: 42, bots: 3, difficulty: 'easy',
             mapType: 'mixed', campaign: true, playerName: name.trim() || 'Vous', colorIndex: st.colorIndex })}
           solo={() => {setMode('solo'); setError('');}}/>}

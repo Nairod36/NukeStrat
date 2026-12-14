@@ -141,7 +141,7 @@ const ROLES: Record<Role, string> = { '': 'Joueur', moderator: 'Modérateur', ad
 const KINDS: Record<Kind, string> = { grade: 'Grade', skin: 'Skin', emblem: 'Insigne' };
 const ACTIONS: Record<string, string> = {
   role: 'Rôle', ban: 'Suspension', unban: 'Levée', note: 'Note', logout: 'Déconnexion', grade: 'Grade', ungrade: 'Grade retiré',
-  give: 'Objet', take: 'Objet retiré', password: 'Mot de passe', delete: 'Suppression', catalog: 'Catalogue', report: 'Signalement',
+  give: 'Objet', take: 'Objet retiré', password: 'Mot de passe', delete: 'Suppression', catalog: 'Catalogue', report: 'Signalement', shop: 'Boutique',
 };
 const date = (iso?: string) => !iso || iso.startsWith('0001') ? 'jamais' : new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 const euros = (cents: number) => (cents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
@@ -333,7 +333,43 @@ function PlayerCard({ username, viewer, catalog, close, changed }: {
 
 const blank: Item = { id: '', kind: 'grade', name: '', description: '', price: 0, days: 30, color: '#ffb74d', includes: [], active: false };
 
-function Shop({ catalog, reload }: { catalog: Map<string, Item>; reload: () => void }) {
+type ShopState = { enabled: boolean; notice: string; updated?: string; by?: string };
+
+/** Interrupteur de la boutique des joueurs et annonce affichée en tête. */
+function ShopSwitch({ changed, open }: { changed: () => void; open: () => void }) {
+  const [st, set] = useState<ShopState>();
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState('');
+  useEffect(() => { api<ShopState>('admin/shop').then(x => { set(x); setNotice(x.notice); }, e => fail((e as Error).message)); }, []);
+  async function save(enabled: boolean) {
+    setBusy(true); fail('');
+    try { const x = await api<ShopState>('admin/shop', { enabled, notice }); set(x); setNotice(x.notice); changed(); }
+    catch (e) { fail((e as Error).message); } finally { setBusy(false); }
+  }
+  if (!st) return <p role="status">{error || 'Lecture de l’état de la boutique…'}</p>;
+  return <div className={'card shop-switch' + (st.enabled ? ' on' : '')}>
+    <div className="card-head">
+      <h3><Icon name="bag"/> Boutique des joueurs · <b>{st.enabled ? 'Ouverte' : 'Fermée'}</b></h3>
+      <div className="row">
+        <button onClick={open}>Voir la boutique</button>
+        <button className={st.enabled ? 'danger' : 'primary'} disabled={busy} onClick={() => void save(!st.enabled)}>
+          {st.enabled ? 'Fermer la boutique' : 'Ouvrir la boutique'}</button>
+      </div>
+    </div>
+    <p>{st.enabled ? 'Les joueurs voient le bouton Boutique dans le menu et les articles en vente.' :
+      'Les joueurs ne voient ni le bouton ni les articles. L’équipe garde un aperçu pour préparer l’ouverture.'}
+      {st.by && <> Dernier changement par {st.by} le {date(st.updated)}.</>}</p>
+    <form className="row" onSubmit={(e: FormEvent) => { e.preventDefault(); void save(st.enabled); }}>
+      <input aria-label="Annonce en tête de la boutique" maxLength={200} placeholder="Annonce en tête de la boutique (facultatif)"
+        value={notice} onChange={e => setNotice(e.currentTarget.value)}/>
+      <button type="submit" disabled={busy || notice === st.notice}>Enregistrer l’annonce</button>
+    </form>
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
+function Catalog({ catalog, reload, changed, open }: { catalog: Map<string, Item>; reload: () => void; changed: () => void; open: () => void }) {
   const [form, setForm] = useState<Item | null>(null);
   const [isNew, setNew] = useState(false);
   const [error, fail] = useState('');
@@ -345,10 +381,11 @@ function Shop({ catalog, reload }: { catalog: Map<string, Item>; reload: () => v
     setBusy(true); fail('');
     try {
       await api('admin/catalog', { ...form, updated: undefined, color: form.kind === 'grade' ? form.color : '', includes: form.kind === 'grade' ? form.includes : [] });
-      setForm(null); reload();
+      setForm(null); reload(); changed();
     } catch (x) { fail((x as Error).message); } finally { setBusy(false); }
   }
   return <section className="admin-shop">
+    <ShopSwitch changed={changed} open={open}/>
     <p className="notice">Le paiement n’est pas encore branché. Les prix préparent la future boutique : en attendant,
       les grades et objets s’attribuent à la main depuis la fiche d’un joueur. Un objet retiré de la vente reste chez ceux qui l’ont.</p>
     <div className="admin-toolbar">
@@ -417,7 +454,7 @@ function Journal() {
 type AdminTab = 'dashboard' | 'players' | 'reports' | 'shop' | 'journal';
 
 /** Panneau de l'équipe. Les modérateurs voient le suivi, les joueurs et les signalements. */
-export function AdminPanel({ profile }: { profile: Profile }) {
+export function AdminPanel({ profile, shopChanged, openShop }: { profile: Profile; shopChanged: () => void; openShop: () => void }) {
   const admin = profile.role === 'admin';
   const [tab, setTab] = useState<AdminTab>('dashboard');
   const [items, setItems] = useState<Item[]>([]);
@@ -434,6 +471,6 @@ export function AdminPanel({ profile }: { profile: Profile }) {
       {tabs.filter(t => t[2]).map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
     </nav>
     {tab === 'dashboard' ? <Dashboard/> : tab === 'players' ? <Players viewer={profile} catalog={catalog}/> :
-      tab === 'reports' ? <Reports/> : tab === 'shop' ? <Shop catalog={catalog} reload={() => reload(n => n + 1)}/> : <Journal/>}
+      tab === 'reports' ? <Reports/> : tab === 'shop' ? <Catalog catalog={catalog} reload={() => reload(n => n + 1)} changed={shopChanged} open={openShop}/> : <Journal/>}
   </section>;
 }

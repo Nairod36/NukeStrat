@@ -4,6 +4,12 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.12
+
+- La **Boutique** est prête mais **fermée par défaut**. Un administrateur l’ouvre ou la ferme depuis **Admin → Boutique**, avec une annonce facultative en tête de page. Ouverte, elle apparaît dans le menu principal. Fermée, seule l’équipe en garde un aperçu.
+- Catalogue de départ, ajouté une seule fois au premier démarrage de l’API : quatre grades (Soutien 2,99 €, VIP 4,99 € et Commandant suprême 9,99 € pour 30 jours, Fondateur 19,99 € à vie), six skins et trois insignes en vente, plus les insignes compris dans les grades. Tout reste modifiable dans le catalogue.
+- Le paiement n’est pas encore branché : les articles affichent « Bientôt disponible ». Les objets sont purement esthétiques et ne sont pas encore dessinés en jeu.
+
 ## Version 0.4.11
 
 - Le panneau **Admin** s’organise en onglets : tableau de bord, joueurs, signalements, boutique et journal. Il est ouvert aux administrateurs et aux modérateurs.
