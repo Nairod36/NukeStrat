@@ -172,6 +172,11 @@ export const ALLIANCE_RENEW_SECONDS = 60;
 /** Durée pendant laquelle celui qui rompt une alliance est marqué comme traître. */
 export const TRAITOR_SECONDS = 120;
 export const MAX_ALLIES = 2;
+/** Aide entre alliés : part du stock envoyée à chaque fois, délai entre deux envois d'une nation, ressources concernées. */
+export const AID_SHARE = 0.2;
+export const AID_COOLDOWN_SECONDS = 60;
+export const AID_KINDS = ['troops', 'credits', 'metal'] as const;
+export type AidKind = (typeof AID_KINDS)[number];
 
 // Débarquements
 export const BOAT_SPEED = 4; // cases de trajet par seconde

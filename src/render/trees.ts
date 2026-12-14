@@ -1,17 +1,10 @@
 import * as THREE from 'three';
 import { Terrain } from '../game/constants';
 import type { GameMap } from '../game/map';
+import { treeHash as hash, treeSlots } from '../game/forestry';
 import type { HeightField } from './terrain';
 
 const CHUNK = 32;
-
-function hash(i: number, k: number): number {
-  let h = Math.imul(i * 2 + k * 7919 + 0x9e3779b9, 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
 
 /** Forêts : petits conifères en instances, un bloc par carré de 32×32 tuiles (élagage par la caméra). */
 export class Trees {
@@ -21,7 +14,8 @@ export class Trees {
   private distant: THREE.BufferGeometry;
   private geo: THREE.BufferGeometry;
   private mat: THREE.MeshLambertMaterial;
-  private chunks: { mesh: THREE.InstancedMesh; cx: number; cz: number; tiles: number[]; first: Uint32Array }[] = [];
+  /** `base` garde les matrices d'origine pour faire repousser les arbres abattus ; un impact y met l'échelle à 0 pour de bon. */
+  private chunks: { mesh: THREE.InstancedMesh; cx: number; cz: number; tiles: number[]; first: Uint32Array; base: Float32Array }[] = [];
   private cols: number;
   private chunkAt = new Map<number, number>();
 
@@ -92,7 +86,7 @@ export class Trees {
           const x = i % w;
           const z = (i / w) | 0;
           for (let k = 0; k < 2; k++) {
-            if (k === 1 && hash(i, 9) < 0.25) continue;
+            if (k >= treeSlots(i)) continue;
             const px = x + 0.18 + hash(i, k * 3 + 1) * 0.64;
             const pz = z + 0.18 + hash(i, k * 3 + 2) * 0.64;
             const s = 0.85 + hash(i, k * 3 + 3) * 0.7;
@@ -117,7 +111,8 @@ export class Trees {
         mesh.matrixAutoUpdate = false;
         this.group.add(mesh);
         this.chunkAt.set((cz / CHUNK) * this.cols + cx / CHUNK, this.chunks.length);
-        this.chunks.push({ mesh, cx: cx + CHUNK / 2, cz: cz + CHUNK / 2, tiles: list, first });
+        this.chunks.push({ mesh, cx: cx + CHUNK / 2, cz: cz + CHUNK / 2, tiles: list, first,
+          base: (mesh.instanceMatrix.array as Float32Array).slice(0, n * 16) });
       }
     }
   }
@@ -132,37 +127,54 @@ export class Trees {
     const touched = new Set<number>();
     for (let tz = tz0; tz <= tz1; tz++) {
       for (let tx = tx0; tx <= tx1; tx++) {
-        const ci = this.chunkAt.get(Math.floor(tz / CHUNK) * this.cols + Math.floor(tx / CHUNK));
-        if (ci === undefined) continue;
+        const found = this.find(tz * this.w + tx);
+        if (!found) continue;
+        const { ci, k } = found;
         const c = this.chunks[ci];
-        // Recherche dichotomique de la tuile dans la liste triée du bloc.
-        const id = tz * this.w + tx;
-        let lo = 0;
-        let hi = c.tiles.length - 1;
-        let k = -1;
-        while (lo <= hi) {
-          const mid = (lo + hi) >> 1;
-          const v = c.tiles[mid];
-          if (v === id) {
-            k = mid;
-            break;
-          }
-          if (v < id) lo = mid + 1;
-          else hi = mid - 1;
-        }
-        if (k < 0) continue;
         const a = c.mesh.instanceMatrix.array as Float32Array;
         for (let n = c.first[k]; n < c.first[k + 1]; n++) {
           const o = n * 16;
-          const dx = a[o + 12] - x;
-          const dz = a[o + 14] - z;
+          const dx = c.base[o + 12] - x;
+          const dz = c.base[o + 14] - z;
           if (dx * dx + dz * dz > r2) continue;
-          a[o] = a[o + 1] = a[o + 2] = a[o + 4] = a[o + 5] = a[o + 6] = a[o + 8] = a[o + 9] = a[o + 10] = 0;
+          flatten(a, o);
+          flatten(c.base, o);
           touched.add(ci);
         }
       }
     }
     for (const ci of touched) this.chunks[ci].mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Laisse debout les `standing` premiers arbres de la tuile, abat les suivants (coupe et repousse). */
+  setStanding(tile: number, standing: number): void {
+    const found = this.find(tile);
+    if (!found) return;
+    const c = this.chunks[found.ci];
+    const a = c.mesh.instanceMatrix.array as Float32Array;
+    for (let n = c.first[found.k], j = 0; n < c.first[found.k + 1]; n++, j++) {
+      const o = n * 16;
+      if (j < standing) a.set(c.base.subarray(o, o + 16), o);
+      else flatten(a, o);
+    }
+    c.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Bloc et rang d'une tuile boisée (recherche dichotomique dans la liste triée du bloc). */
+  private find(id: number): { ci: number; k: number } | null {
+    const ci = this.chunkAt.get(Math.floor(Math.floor(id / this.w) / CHUNK) * this.cols + Math.floor((id % this.w) / CHUNK));
+    if (ci === undefined) return null;
+    const tiles = this.chunks[ci].tiles;
+    let lo = 0;
+    let hi = tiles.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const v = tiles[mid];
+      if (v === id) return { ci, k: mid };
+      if (v < id) lo = mid + 1;
+      else hi = mid - 1;
+    }
+    return null;
   }
 
   /** Visible seulement de près : de loin, la teinte du terrain suffit. */
@@ -183,6 +195,11 @@ export class Trees {
     this.geo.dispose();
     this.mat.dispose();
   }
+}
+
+/** Échelle nulle : l'instance disparaît sans changer l'ordre des autres. */
+function flatten(a: Float32Array, o: number): void {
+  a[o] = a[o + 1] = a[o + 2] = a[o + 4] = a[o + 5] = a[o + 6] = a[o + 8] = a[o + 9] = a[o + 10] = 0;
 }
 
 /** Fusionne des géométries non indexées avec attribut `color`. */

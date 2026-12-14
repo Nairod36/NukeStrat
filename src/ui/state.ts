@@ -79,6 +79,8 @@ export interface DiploCard {
   soon: boolean;
   /** Boutons d'une alliance : prolonger (« can »), prolongation en attente, rien. */
   renew: 'can' | 'pending' | 'none';
+  /** Aide à un allié : quantités qu'un envoi transférerait (0 : impossible) et attente avant le prochain envoi. */
+  aid?: { wait: number; troops: number; credits: number; metal: number; full: boolean };
 }
 
 export interface SpawnSlice {

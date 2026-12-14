@@ -26,7 +26,7 @@ export function Strategy({ closeDrawer }: { closeDrawer: () => void }) {
     {woods && <div className="timber">
       <b>Bois {s.wood}/{WOOD_CAP} · Travaux +{s.bonus} %</b>
       <span>{!s.forests ? 'Aucune forêt productive.' : s.wood >= WOOD_CAP ? 'Stock plein. Coupe en pause.' :
-        'La coupe réduit de moitié les crédits des forêts.'}</span>
+        'La coupe abat vos arbres et réduit de moitié les crédits des forêts. Ils repoussent lentement.'}</span>
       <button aria-pressed={s.logging} onClick={() => ctl.order({ kind: 'logging', enabled: !s.logging })}>
         {s.logging ? 'Arrêter la coupe' : 'Exploiter le bois'}
       </button>

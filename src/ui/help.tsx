@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
-  ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, BATTERY_RANGE, BOAT_MIN_TROOPS, BUILDINGS, BUILDING_TYPES,
+  AID_COOLDOWN_SECONDS, AID_SHARE, ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, BATTERY_RANGE, BOAT_MIN_TROOPS, BUILDINGS, BUILDING_TYPES,
   CARGO_LOOT, ELIMINATION_LOOT, MARKET_FEE, MARKET_FEE_PORT, MAP_TYPES, MAX_ALLIES, MAX_BOATS, NUKES, NUKE_TYPES, SHELTER_RADIUS,
   SILO_CAPACITY, SILO_COOLDOWN, TPS, TRAITOR_SECONDS,
 } from '../game/constants';
@@ -96,7 +96,7 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
       {(!topic || topic === 'start') && <article className="h-card">
         <h3>Développer sa nation</h3>
         <p>Les forêts saines et non bâties produisent des crédits. Toutes les dix cases forestières, vos chantiers accélèrent de 2 %, jusqu’à 30 %. Les cratères ne produisent rien.</p>
-        <p>Dans <b>Nation → Forêts</b>, activez la coupe pour stocker jusqu’à {WOOD_CAP} bois. Elle réduit de moitié les crédits forestiers et s’arrête quand le stock est plein. Dépensez {RUSH_COST} bois pour accélérer tous vos chantiers de {RUSH_BONUS} % pendant {RUSH_SECONDS} s, y compris ceux que vous lancerez entre-temps. Aucun bâtiment n’exige de bois.</p>
+        <p>Dans <b>Nation → Forêts</b>, activez la coupe pour stocker jusqu’à {WOOD_CAP} bois. Chaque bois récolté abat un arbre sur votre territoire : les clairières s’étendent, une parcelle rasée ne compte plus comme forêt, et les arbres repoussent en deux minutes environ. La coupe réduit de moitié les crédits forestiers et s’arrête quand le stock est plein. Dépensez {RUSH_COST} bois pour accélérer tous vos chantiers de {RUSH_BONUS} % pendant {RUSH_SECONDS} s, y compris ceux que vous lancerez entre-temps. Aucun bâtiment n’exige de bois.</p>
         <p>Les fanions à votre couleur signalent vos bâtiments. Ouvrez <b>Mes bâtiments</b> avec {kbd('I')} pour les retrouver, filtrer les améliorations disponibles et lancer plusieurs chantiers. Cliquez sur la flèche dorée dans la liste ou sur la carte. Chaque ville évolue jusqu’au niveau VI et gagne 6 crédits/s et 1 250 places par palier. Les autres bâtiments ont trois niveaux. La production continue pendant les travaux. La capture transfère le chantier.</p>
         <p>Après avoir atteint 200 cases, perdre 35 % de votre territoire maximal débloque une réserve à usage unique. Choisissez des renforts ou de quoi reconstruire.</p>
         <p>Dans <b>Multijoueur</b>, rejoignez un salon public, saisissez un code ou créez votre propre salon. Dans la salle d’attente, cliquez sur le code pour le copier ou sur <b>Copier le lien</b> pour inviter directement vos amis. La partie continue dans les menus. Si vous quittez, une IA reprend votre nation.</p>
@@ -156,6 +156,10 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
           Une alliance dure <b>{min(ALLIANCE_SECONDS)} min</b>, se prolonge dans la dernière minute
           {ALLIANCE_RENEW_SECONDS === 60 ? '' : ` (${ALLIANCE_RENEW_SECONDS} s)`}, et vous en avez <b>{MAX_ALLIES} au plus</b>. On ne peut ni
           attaquer ni bombarder un allié, et les cargos d’un allié rapportent plus.
+        </p>
+        <p>
+          Dans la carte de l’allié, <b>Aide</b> lui envoie {Math.round(AID_SHARE * 100)} % de vos troupes, crédits ou métal. Un seul envoi toutes
+          les {AID_COOLDOWN_SECONDS} s, toutes ressources confondues. Il ne reçoit pas plus de troupes que son armée ne peut en loger, et l’uranium ne se donne pas.
         </p>
         <p>
           La <b>rompre</b> fait de vous un traître pendant {min(TRAITOR_SECONDS)} min : plus personne ne s’allie avec vous, et la victime s’en

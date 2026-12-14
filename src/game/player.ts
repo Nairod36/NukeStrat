@@ -12,6 +12,11 @@ export interface Conquest {
 export class Player {
   forests = 0;
   logging = false;
+  /** Parcelle en cours de coupe (−1 : en choisir une) et curseur de recherche dans tileList. */
+  fellTile = -1;
+  fellCursor = 0;
+  /** Tick à partir duquel la nation peut de nouveau aider un allié. */
+  aidReadyAt = 0;
   wood = 0;
   rushUntil = 0;
   incomeForests = 0;

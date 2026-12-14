@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BUILDINGS, Terrain, TPS } from '../src/game/constants';
 import { Game } from '../src/game/game';
+import { REGROW_CHANCE, treeSlots } from '../src/game/forestry';
 import { harvest, RUSH_COST, RUSH_SECONDS, WOOD_CAP, workBonus, workSeconds } from '../src/game/strategy';
 import { execute, fingerprint, validCommand } from '../src/net/protocol';
 import { buildBoard, buildRes } from '../src/ui/snapshot';
@@ -64,7 +65,9 @@ test('exploitation facultative, stock plafonné, arrêt et restauration du reven
   p.wood = WOOD_CAP - 1;
   advance(g, 2 * TPS);
   assert.equal(p.wood, WOOD_CAP);
-  assert.equal(p.incomeForests, income);
+  // Les parcelles rasées ne comptent plus : le revenu revient au plein tarif des forêts restantes.
+  assert.ok(p.incomeForests <= income);
+  assert.equal(p.incomeForests, 0.4 * Math.sqrt(p.forests) * g.growthFactor(p));
   assert.equal(buildRes(g).strategy.harvest, 0);
   assert.ok(execute(g, 1, { kind: 'logging', enabled: false }).ok);
   p.wood = 0;
@@ -116,4 +119,31 @@ test('le classement inclut toutes les nations et signale les positions disponibl
   assert.equal(rows.length, 16);
   assert.ok(rows.every(row => row.placed));
   assert.equal(rows.filter(row => row.me).length, 1);
+});
+
+test('la coupe abat un arbre par bois, rase des parcelles voisines, puis les arbres repoussent', () => {
+  const views = [match(1), match(2)];
+  for (const g of views) {
+    const p = g.players[1]!;
+    for (const i of p.tileList) g.map.terrain[i] = Terrain.Forest;
+    advance(g, TPS);
+    const standing = () => p.tileList.reduce((n, i) => n + treeSlots(i) - g.felled[i], 0);
+    const before = standing(), forests = p.forests;
+    assert.ok(execute(g, 1, { kind: 'logging', enabled: true }).ok);
+    advance(g, 20 * TPS);
+    // Un arbre abattu par bois, moins les rares repousses de ces 20 secondes.
+    const cut = before - standing();
+    assert.ok(cut <= p.wood && cut >= p.wood - 4, cut + ' arbres abattus pour ' + p.wood + ' bois');
+    assert.ok(p.forests < forests);
+    const cleared = p.tileList.filter(i => !g.hasTrees(i));
+    assert.ok(cleared.some(i => cleared.includes(i + 1) || cleared.includes(i + g.w)), 'clairières contiguës');
+    assert.ok(execute(g, 1, { kind: 'logging', enabled: false }).ok);
+    const version = g.fellVersion;
+    advance(g, Math.ceil(4 / REGROW_CHANCE) * TPS);
+    assert.ok(g.fellVersion > version);
+    assert.ok(standing() > before - p.wood);
+  }
+  assert.equal(fingerprint(views[0]), fingerprint(views[1]));
+  views[0].felled[views[0].players[1]!.tileList[0]] ^= 1;
+  assert.notEqual(fingerprint(views[0]), fingerprint(views[1]));
 });

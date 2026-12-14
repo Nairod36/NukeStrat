@@ -3,19 +3,20 @@ import { CRUISER, updateNavy, type Cruiser } from './navy';
 import { Enclaves } from './enclaves';
 import { cityCapacity, cityIncome, maxLevel, upgradeCost } from './upgrades';
 import {
-  ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, SAM_FLIGHT, samRadius, samReload, samHeight, arcHeight, BASTION_RADIUS, BATTERY_COAST_DIST,
+  AID_COOLDOWN_SECONDS, AID_SHARE, ALLIANCE_RENEW_SECONDS, ALLIANCE_REQUEST_SECONDS, ALLIANCE_SECONDS, SAM_FLIGHT, samRadius, samReload, samHeight, arcHeight, BASTION_RADIUS, BATTERY_COAST_DIST,
   BOAT_MIN_TROOPS, BOAT_SPEED, BOT_NAMES, BUILDINGS, CARGO_ALLY_MUL, CARGO_BASE, CARGO_DEST_SHARE,
   CARGO_HP, CARGO_MAX_DIST, CARGO_OWN_MUL, CARGO_PER_TILE, CARGO_SPEED, ELIMINATION_LOOT, LANDING_COST_MUL, MARKET,
   MARKET_FEE, MARKET_FEE_PORT, MARKET_HISTORY, MARKET_MAX_QTY, MARKET_RES, MAX_ALLIES, MAX_BOATS, NUKES, OIL_RADIUS, OIL_YIELD,
   PLAYER_COLORS, PORT_COAST_DIST, PORT_INTERVAL, PORT_MIN_SEA, Res, SHELTER_HARDNESS, SHELTER_RADIUS, SILO_CAPACITY, SILO_COOLDOWN,
   SPAWN_RADIUS, SPAWN_SECONDS, TERRAIN_COST, TPS, TRAITOR_SECONDS, Terrain, nukeCost, validSalvo,
 } from './constants';
-import type { Arc, BuildingType, Difficulty, MapType, MarketRes, NukeType } from './constants';
+import type { AidKind, Arc, BuildingType, Difficulty, MapType, MarketRes, NukeType } from './constants';
 import { generateMap, landRegions } from './map';
 import type { GameMap } from './map';
 import { CAMPAIGN_MINUTES, harvest, HOLD_TICKS, relaySites, RUSH_COST, RUSH_SECONDS, workBonus } from './strategy';
 import type { Reserve } from './strategy';
 import { Player } from './player';
+import { REGROW_CHANCE, treeHash, treeSlots } from './forestry';
 import { MinHeap, RNG } from './rng';
 import { botDiplomacy, botThink } from './ai';
 
@@ -186,6 +187,10 @@ export class Game {
   /** Empreinte durable du relief. Le bord surélevé et la cuvette restent des terres jouables. */
   scars: Uint8Array;
   scarVersion = 0;
+  /** Arbres abattus par tuile de forêt (0 à treeSlots), tuiles concernées et compteur de changements pour le rendu. */
+  felled: Uint8Array;
+  felledTiles = new Set<number>();
+  fellVersion = 0;
   private coastChanged = false;
   radTiles = new Set<number>();
   surfStruct: Int32Array;
@@ -241,6 +246,7 @@ export class Game {
     this.owner = new Uint8Array(this.N);
     this.enclaves = new Enclaves(this.N);
     this.scars = new Uint8Array(this.N);
+    this.felled = new Uint8Array(this.N);
     this.rad = new Float32Array(this.N);
     this.surfStruct = new Int32Array(this.N).fill(-1);
     this.dirtyFlag = new Uint8Array(this.N);
@@ -1339,6 +1345,57 @@ export class Game {
     return OK;
   }
 
+  /** Quantité qu'un envoi transférerait maintenant : une part du stock, et pas plus de troupes que l'allié ne peut en loger. */
+  aidAmount(pid: number, other: number, kind: AidKind): number {
+    const p = this.players[pid];
+    const o = this.players[other];
+    if (!p || !o) return 0;
+    if (kind === 'troops') return Math.floor(Math.min(p.troops * AID_SHARE, Math.max(0, o.maxTroops - this.totalTroops(other))));
+    return Math.floor((kind === 'credits' ? p.credits : p.metal) * AID_SHARE);
+  }
+
+  /** Secondes avant le prochain envoi possible (0 : prêt). */
+  aidWait(pid: number): number {
+    const p = this.players[pid];
+    return p ? Math.max(0, Math.ceil((p.aidReadyAt - this.tick) / TPS)) : 0;
+  }
+
+  canAid(pid: number, other: number, kind: AidKind): Result {
+    const p = this.players[pid];
+    const o = this.players[other];
+    if (this.phase !== 'play' || !p?.alive || !o?.alive) return fail('Aide indisponible');
+    if (!this.areAllied(pid, other)) return fail('Réservé à vos alliés');
+    const wait = this.aidWait(pid);
+    if (wait) return fail(`Prochain envoi dans ${wait} s`);
+    if (this.aidAmount(pid, other, kind) < 1)
+      return fail(kind === 'troops' && p.troops >= 5 ? `L'armée de ${o.name} est au complet` : 'Rien à envoyer');
+    return OK;
+  }
+
+  /** Envoie à un allié une part de ses troupes, crédits ou métal. Un envoi par minute, quelle que soit la ressource. */
+  aidAlly(pid: number, other: number, kind: AidKind): Result {
+    const r = this.canAid(pid, other, kind);
+    if (!r.ok) return r;
+    const p = this.players[pid]!;
+    const o = this.players[other]!;
+    const n = this.aidAmount(pid, other, kind);
+    if (kind === 'troops') {
+      p.troops -= n;
+      o.troops += n;
+    } else if (kind === 'credits') {
+      p.credits -= n;
+      o.credits += n;
+    } else {
+      p.metal -= n;
+      o.metal += n;
+    }
+    p.aidReadyAt = this.tick + AID_COOLDOWN_SECONDS * TPS;
+    const what = `${n.toLocaleString('fr-FR')} ${kind === 'troops' ? 'troupes' : kind === 'credits' ? 'crédits' : 'métal'}`;
+    this.log(`🎁 ${what} envoyés à ${o.name}`, { to: pid, color: '#80deea' });
+    this.log(`🎁 ${p.name} vous envoie ${what}`, { to: other, important: true, color: '#80deea' });
+    return OK;
+  }
+
   private formAlliance(a: number, b: number): void {
     const pa = this.players[a]!;
     const pb = this.players[b]!;
@@ -1933,6 +1990,65 @@ export class Game {
     return 1 - penalty * (1 - mitigation);
   }
 
+  /** Il reste au moins un arbre debout sur la tuile. */
+  hasTrees(i: number): boolean {
+    return this.felled[i] === 0 || this.felled[i] < treeSlots(i);
+  }
+
+  /** Forêt saine où la coupe peut encore abattre un arbre. */
+  private loggable(i: number, pid: number): boolean {
+    return this.owner[i] === pid && this.map.terrain[i] === Terrain.Forest && this.surfStruct[i] < 0 && !this.scars[i] &&
+      this.rad[i] <= 0.3 && this.hasTrees(i);
+  }
+
+  /** Abat un arbre par unité de bois récoltée. La coupe vide une parcelle puis gagne une parcelle voisine : les clairières s'étendent. */
+  private fell(p: Player, trees: number): void {
+    const list = p.tileList;
+    const n = list.length;
+    const wanted = trees;
+    let tries = 0;
+    while (trees > 0 && tries < n) {
+      let i = p.fellTile;
+      if (i < 0 || !this.loggable(i, p.id)) {
+        p.fellCursor = (p.fellCursor + 7919) % n;
+        i = list[p.fellCursor];
+        tries++;
+        if (!this.loggable(i, p.id)) {
+          p.fellTile = -1;
+          continue;
+        }
+      }
+      this.felled[i]++;
+      this.felledTiles.add(i);
+      trees--;
+      p.fellTile = i;
+      if (this.hasTrees(i)) continue;
+      p.fellTile = -1;
+      const x = i % this.w;
+      for (const j of [i - this.w, i + 1, i + this.w, i - 1]) {
+        if (j < 0 || j >= this.N || (j === i + 1 && x === this.w - 1) || (j === i - 1 && x === 0)) continue;
+        if (this.loggable(j, p.id)) {
+          p.fellTile = j;
+          break;
+        }
+      }
+    }
+    if (trees < wanted) this.fellVersion++;
+  }
+
+  /** Repousse lente et déterministe des arbres abattus. */
+  private regrow(): void {
+    let changed = false;
+    for (const i of this.felledTiles) {
+      if (this.map.terrain[i] !== Terrain.Forest) this.felled[i] = 0;
+      else if (treeHash(i, this.tick) < REGROW_CHANCE) this.felled[i]--;
+      else continue;
+      changed = true;
+      if (!this.felled[i]) this.felledTiles.delete(i);
+    }
+    if (changed) this.fellVersion++;
+  }
+
   setLogging(pid: number, enabled: boolean): Result {
     const p = this.player(pid);
     if (this.phase !== 'play' || !p?.alive) return fail('Exploitation indisponible');
@@ -2075,6 +2191,8 @@ export class Game {
     }
     this.winter *= 0.996;
 
+    this.regrow();
+
     // Passe de statistiques.
     const players = this.players;
     for (const p of players) {
@@ -2099,7 +2217,7 @@ export class Game {
         p.cx += x;
         p.cy += (i / w) | 0;
         if (rad[i] > 0.3) p.irradiated++;
-        else if (terrain[i] === Terrain.Forest && this.surfStruct[i] < 0 && !this.scars[i]) p.forests++;
+        else if (terrain[i] === Terrain.Forest && this.surfStruct[i] < 0 && !this.scars[i] && this.hasTrees(i)) p.forests++;
         if (rad[i] > 0.05) p.radSum += rad[i];
       }
       if (x < w - 1) {
@@ -2161,6 +2279,7 @@ export class Game {
       p.incomeCities = e.cities * growth;
       const timber = harvest(p);
       p.wood += timber;
+      this.fell(p, timber);
       p.incomeForests = (timber ? 0.2 : 0.4) * Math.sqrt(p.forests) * growth;
       p.incomeOil = e.oil;
       // Le commerce est crédité à chaque livraison : on n'en affiche qu'une moyenne lissée.

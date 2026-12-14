@@ -1,5 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { ALLIANCE_SECONDS, TRAITOR_SECONDS } from '../../game/constants';
+import { AID_COOLDOWN_SECONDS, AID_SHARE, ALLIANCE_SECONDS, TRAITOR_SECONDS } from '../../game/constants';
+import type { AidKind } from '../../game/constants';
+import { fmt } from '../../render/renderer';
 import { miscIconUrl } from '../../render/icons';
 import { Ico } from '../icons';
 import type { BoardRow, DiploCard } from '../state';
@@ -85,6 +87,31 @@ function BreakButton({ pid }: { pid: number }) {
   );
 }
 
+const AID_LABEL: Record<AidKind, string> = { troops: 'troupes', credits: 'crédits', metal: 'métal' };
+
+/** Envoi d'une part de ses troupes ou de ses ressources à un allié, limité à un envoi par minute. */
+function AidButtons({ c }: { c: DiploCard }) {
+  const ctl = useCtl();
+  const aid = c.aid;
+  if (!aid) return null;
+  const share = Math.round(AID_SHARE * 100);
+  return (
+    <div className="diplo-aid">
+      <span>{aid.wait ? `Aide · prochain envoi dans ${aid.wait} s` : `Aide · ${share} % de votre stock, un envoi par ${AID_COOLDOWN_SECONDS} s`}</span>
+      <div className="diplo-btns">
+        {(['troops', 'credits', 'metal'] as const).map((k) => (
+          <button key={k} className="ok" disabled={aid.wait > 0 || aid[k] < 1}
+            title={k === 'troops' && aid.full ? `L'armée de ${c.name} est au complet` :
+              `Envoyer ${fmt(aid[k])} ${AID_LABEL[k]} à ${c.name}`}
+            onClick={() => ctl.aidAlly(c.pid, k)}>
+            {fmt(aid[k])} {AID_LABEL[k]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const Card = memo(function Card({ c }: { c: DiploCard }) {
   const ctl = useCtl();
   const min = Math.round(ALLIANCE_SECONDS / 60);
@@ -125,6 +152,7 @@ const Card = memo(function Card({ c }: { c: DiploCard }) {
           </>
         ) : null}
       </div>
+      {c.kind === 'ally' ? <AidButtons c={c} /> : null}
     </div>
   );
 });

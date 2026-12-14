@@ -219,6 +219,22 @@
 .diplo-btns:empty {
   display: none;
 }
+.diplo-aid {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.diplo-aid > span {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.diplo-aid .diplo-btns {
+  margin-top: 4px;
+}
+.diplo-aid .diplo-btns button {
+  padding: 4px 4px;
+  font-size: 11px;
+}
 .diplo-btns button {
   flex: 1;
   padding: 4px 8px;

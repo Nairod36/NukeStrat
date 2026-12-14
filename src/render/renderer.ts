@@ -15,6 +15,7 @@ import { applyScars, HeightField, SUN_DIR, buildGeometry, buildTextures } from '
 import type { TerrainTextures } from './terrain';
 import { TerritoryTexture } from './territory';
 import { Trees } from './trees';
+import { treeSlots } from '../game/forestry';
 
 export type { Preview } from './api';
 export { fmt } from './labels';
@@ -69,6 +70,9 @@ export class Renderer implements RendererApi {
   private fogSrgb = new THREE.Color();
   /** Structures dont on a déjà dégagé les arbres, et horloge du dernier balayage. */
   private clearedStructs = new Set<number>();
+  /** Arbres abattus déjà répercutés sur les instances, par tuile. */
+  private shownFelled = new Map<number, number>();
+  private fellVersion = -1;
   private structScan = 0;
   private structLen = -1;
 
@@ -318,6 +322,7 @@ export class Renderer implements RendererApi {
     this.scarVersion = -1;
     this.structLen = -1;
     this.clearedStructs.clear();
+    this.fellVersion = -1;
     this.seaPreview = null;
   }
 
@@ -385,6 +390,24 @@ export class Renderer implements RendererApi {
       z[i].set(s.x + 0.5, s.y + 0.5, radius, code);
     }
     this.uni.uZoneN.value = n;
+  }
+
+  /** Reporte la coupe et la repousse sur les arbres : seules les tuiles dont le compte a changé sont touchées. */
+  private syncFelled(): void {
+    const g = this.game;
+    if (this.fellVersion === g.fellVersion) return;
+    this.fellVersion = g.fellVersion;
+    for (const [i, shown] of this.shownFelled) {
+      if (g.felled[i] === shown) continue;
+      this.trees.setStanding(i, treeSlots(i) - g.felled[i]);
+      if (g.felled[i]) this.shownFelled.set(i, g.felled[i]);
+      else this.shownFelled.delete(i);
+    }
+    for (const i of g.felledTiles) {
+      if (this.shownFelled.has(i)) continue;
+      this.trees.setStanding(i, treeSlots(i) - g.felled[i]);
+      this.shownFelled.set(i, g.felled[i]);
+    }
   }
 
   /** Dégage les arbres autour des structures nouvelles : balayage toutes les 0.4 s ou quand la liste change de taille. */
@@ -466,6 +489,7 @@ export class Renderer implements RendererApi {
       }
     }
     this.clearForStructures(now);
+    this.syncFelled();
     this.trees.update(rig.zoom, t.x, t.z, rig.dist);
     this.labels.update(rig.zoom, rig.height, cam, (id) => this.territory.isAlly(id),
       this.preview.kind !== 'none' ? this.preview.tile : this.hoverTile, this.markerBoxes);

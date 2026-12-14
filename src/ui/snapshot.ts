@@ -181,6 +181,10 @@ export function buildDiplo(g: Game): DiploCard[] {
       key: 'ally:' + a, kind: 'ally', pid: a, name: p.name, color: p.cssColor, sub: 'Alliance en cours',
       timer: clock(left), pct: pct(left, ALLIANCE_SECONDS * TPS), soon: left <= 60,
       renew: pending ? 'pending' : g.canRenewAlliance(me, a) && !asked ? 'can' : 'none',
+      aid: {
+        wait: g.aidWait(me), troops: g.aidAmount(me, a, 'troops'), credits: g.aidAmount(me, a, 'credits'), metal: g.aidAmount(me, a, 'metal'),
+        full: p.maxTroops <= g.totalTroops(a),
+      },
     });
   }
   for (const r of outgoing) {

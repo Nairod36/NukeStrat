@@ -13,7 +13,7 @@ import { flushSync } from 'react-dom';
 import {
   ARCS, BOAT_MIN_TROOPS, BOAT_SPEED, Terrain, samRadius, samHeight, ALLIANCE_SECONDS, batteryRange, BUILDINGS, BUILDING_TYPES, MARKET, NUKES, NUKE_TYPES, Res, SILO_CAPACITY, TERRAIN_COST, TERRAIN_NAMES, TICK_MS, TPS, TRAITOR_SECONDS, validSalvo,
 } from '../game/constants';
-import type { Arc, BuildingType, MarketRes, NukeType } from '../game/constants';
+import type { AidKind, Arc, BuildingType, MarketRes, NukeType } from '../game/constants';
 import { Game } from '../game/game';
 import type { GameOptions, Result } from '../game/game';
 import { buildingIconUrl, miscIconUrl, nukeIconUrl } from '../render/icons';
@@ -893,6 +893,10 @@ export class GameController {
     this.order({ kind: 'break', other });
   }
 
+  aidAlly(other: number, res: AidKind): void {
+    this.order({ kind: 'aid', other, res });
+  }
+
   toggleSites(): void {
     this.set({ manage: !this.store.get().manage });
   }
@@ -1112,7 +1116,8 @@ export class GameController {
     if (g.map.terrain[tile] === Terrain.Mountains)
       rows.push({ text: 'Coût de conquête × ' + TERRAIN_COST[Terrain.Mountains].toLocaleString('fr-FR') + ' par rapport à la plaine' });
     if (g.map.terrain[tile] === Terrain.Forest && g.rad[tile] <= 0.3 && !g.scars[tile] && g.surfStruct[tile] < 0)
-      rows.push({ text: 'Forêt productive · crédits, bois et chantiers accélérés' });
+      rows.push({ text: !g.hasTrees(tile) ? 'Parcelle rasée · les arbres repoussent' :
+        g.felled[tile] ? 'Forêt éclaircie par la coupe · encore productive' : 'Forêt productive · crédits, bois et chantiers accélérés' });
     const sr = g.map.surfRes[tile];
     if (sr === Res.Metal) rows.push({ emo: '⚙', text: 'Gisement de métal' });
     else if (sr === Res.Uranium) rows.push({ emo: '☢', text: "Gisement d'uranium" });
