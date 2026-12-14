@@ -4,6 +4,14 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.8
+
+[Radio sur ordinateur](docs/radio-048.jpg) · [Sur mobile](docs/radio-mobile-048.jpg) · [Radio repliée](docs/radio-repliee-048.jpg)
+
+- Dans une partie multijoueur, ouvrez **Radio** depuis la barre du haut. Choisissez **Tous les joueurs**, **Alliés** ou une nation en privé. Sur ordinateur, survolez une nation et appuyez sur **R** pour lui écrire directement.
+- Touchez une réponse rapide pour l’envoyer en un geste. Pour un message personnalisé, saisissez jusqu’à 140 caractères. L’épingle permet de joindre une position sur la carte. Sélectionnez un repère reçu pour y centrer la caméra.
+- La cloche coupe les notifications. Les 40 derniers messages reçus ou envoyés restent en mémoire sur votre appareil pendant la partie. Le serveur relaie les messages aux joueurs concernés, sans les enregistrer. Il limite les envois à trois messages par joueur en quatre secondes.
+
 ## Version 0.4.7
 
 Sur mobile, faites glisser un doigt pour déplacer la carte dès le placement. Pincez à deux doigts pour zoomer, puis continuez avec le doigt restant. Un appui bref garde son action habituelle.
@@ -168,6 +176,7 @@ location = /play {
 | Menu d'actions (construire, bombarder, alliance) | clic droit |
 | Déplacer | glisser avec un doigt sur mobile, à la souris ou horizontalement à deux doigts sur le pavé tactile |
 | Tourner et incliner la caméra | clic droit + glisser, `Alt` + glisser, `Q` / `E` ou `←` / `→` ; `N` remet le nord en haut (comme la boussole) |
+| Radio multijoueur | `R` pour ouvrir ou fermer, survoler une nation puis `R` pour un message privé |
 | Carte étendue et retour aux panneaux | `G` |
 | Préparer une traversée | `B` ou Flotte |
 | Couper ou rétablir le son | `V` |

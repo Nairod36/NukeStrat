@@ -1,3 +1,5 @@
+import type { RadioError, RadioMessage } from '../radio';
+import { MatchRadio } from './matchRadio';
 import { MatchHistory } from './history';
 import { HOLD_SECONDS } from '../game/strategy';
 import { CRUISER } from '../game/navy';
@@ -48,6 +50,7 @@ const REPEAT_CHARS = new Set(['+', '=', '-', '_']);
 export class GameController {
   readonly game: Game;
   readonly history: MatchHistory;
+  readonly radio?: MatchRadio;
   readonly renderer: RendererApi;
   readonly store: Store<UiState>;
   /** Dernière position de la souris (pixels écran). */
@@ -88,6 +91,7 @@ export class GameController {
   ) {
     this.game = new Game(opts, session?.pid);
     this.history = new MatchHistory(this.game);
+    if (session?.radio) this.radio = new MatchRadio(this.game, session.ws, session.radio);
     this.renderer = new Renderer(canvas, this.game);
     const g = this.game;
     this.store = new Store<UiState>({
@@ -370,6 +374,7 @@ export class GameController {
       this.history.record(true);
       sound.play(end.win ? 'win' : 'loss');
       this.setMode({ kind: 'none' });
+      this.radio?.close();
       this.set({ end });
     }
   }
@@ -446,7 +451,9 @@ export class GameController {
     this.listen(c, 'pointerdown', (e: PointerEvent) => { this.touch = e.pointerType === 'touch'; });
     this.listen(c, 'mousedown', (e: MouseEvent) => {
       // Le clic gauche qui ferme le menu contextuel ne fait que le fermer : pas d'attaque sur la tuile dessous.
-      this.swallowClick = e.button === 0 && !!this.store.get().ctx;
+      const dismissRadio = this.radio?.get().mode === 'open';
+      this.swallowClick = e.button === 0 && (!!this.store.get().ctx || dismissRadio);
+      if (dismissRadio) this.radio?.close();
       this.hideCtx();
       const d = this.drag;
       if (e.button === 2) {
@@ -518,6 +525,7 @@ export class GameController {
     };
     this.cleanups.push(bindMapGestures(c, document.getElementById('hud'), this.renderer, () => {
       this.hideCtx();
+      if (this.radio?.get().mode === 'open') this.radio.close();
       clearHover();
     }));
     this.listen(c, 'mouseleave', clearHover);
@@ -530,6 +538,7 @@ export class GameController {
 
   /** Clic droit sans déplacement : annule l'action en cours, sinon ouvre le menu contextuel. */
   private rightClick(x: number, y: number): void {
+    if (this.radio?.get().mode === 'pick') return this.radio.open();
     if (this.mode.kind !== 'none') {
       this.setMode({ kind: 'none' });
       return;
@@ -558,7 +567,11 @@ export class GameController {
   }
 
   private onKey(e: KeyboardEvent): void {
-    if (this.store.get().end) return;
+    if (this.store.get().end || e.isComposing) return;
+    if (this.radio && this.radio.get().mode !== 'closed' && e.key === 'Escape') {
+      e.preventDefault();
+      return this.radio.get().mode === 'pick' ? this.radio.open() : this.radio.close();
+    }
     const target = e.target as HTMLElement;
     if (target.tagName === 'SELECT') return;
     if (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range') return;
@@ -583,6 +596,15 @@ export class GameController {
       return;
     }
     if (ov === 'pause') return;
+    if (this.radio && !e.altKey && k === 'r' && !this.store.get().connection) {
+      e.preventDefault();
+      if (!this.game.human.alive || this.game.phase === 'ended') return;
+      if (this.radio.get().mode !== 'closed') return this.radio.close();
+      const owner = this.game.owner[this.renderer.hoverTile];
+      this.hideCtx();
+      return this.radio.open(this.radio.contact(owner) ? owner : undefined);
+    }
+    if (this.radio && this.radio.get().mode !== 'closed') return;
     if (k === 'u' && !e.altKey && this.mode.kind === 'nuke') {
       e.preventDefault();
       return this.cycleArc();
@@ -665,6 +687,7 @@ export class GameController {
     const stop = (reason: string) => {
       if (failed || this.disposed) return;
       failed = true;
+      this.radio?.close();
       this.set({ connection: reason });
       ws.close();
     };
@@ -672,7 +695,8 @@ export class GameController {
       if (this.game.phase !== 'ended') stop('Connexion perdue. L’IA reprend votre nation.');
     };
     ws.onmessage = ({ data }) => {
-      const msg: Message = JSON.parse(data);
+      const msg: Message | RadioMessage | RadioError = JSON.parse(data);
+      if (msg.kind === 'radio' || msg.kind === 'radioError') return this.radio?.receive(msg);
       if (msg.kind === 'error') return stop(msg.reason);
       if (failed || msg.kind !== 'frame') return;
       const g = this.game;
@@ -751,6 +775,7 @@ export class GameController {
     const was = this.overlayOpen();
     const now = o !== 'none';
     if (!was && now) {
+      this.radio?.close();
       this.pausedSpeed = this._speed;
       this.setSpeed(0);
       this.setMode({ kind: 'none' });
@@ -883,6 +908,10 @@ export class GameController {
   }
 
   private onClick(tile: number, shift: boolean): void {
+    if (this.radio?.get().mode === 'pick') {
+      if (tile >= 0) this.radio.set({ mode: 'open', tile, unread: 0 });
+      return;
+    }
     const g = this.game;
     if (tile < 0) return;
     if (g.phase === 'spawn') return this.order({ kind: 'spawn', tile });
@@ -1143,6 +1172,7 @@ export class GameController {
 
   private currentTip(): TileInfo | null {
     const tile = this.renderer.hoverTile;
+    if (this.radio && this.radio.get().mode !== 'closed') return null;
     if (this.mode.kind === 'nuke' || this.mode.kind === 'fleet' || tile < 0 || this.drag.dragging || this.drag.rotating || this.store.get().ctx || this.overlayOpen()) return null;
     return this.tileInfo(tile);
   }

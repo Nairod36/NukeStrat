@@ -146,7 +146,7 @@ export function useRoom(name: string, color: number, onStart: (opts: GameOptions
     // Vérifier sur la connexion qui va jouer, y compris pour un lien direct et un salon privé.
     let checking = true;
     let admitted = false;
-    const sendRequest = () => ws.send(JSON.stringify({ ...request, name: playerName, color, simulation: __RELEASE__.simulation }));
+    const sendRequest = () => ws.send(JSON.stringify({ ...request, name: playerName, color, radio: true, simulation: __RELEASE__.simulation }));
     timeout.current = window.setTimeout(() => leave('Aucune réponse du serveur de salons.'), 12000);
     ws.onopen = () => {
       if (socket.current !== ws) return;
@@ -178,7 +178,10 @@ export function useRoom(name: string, color: number, onStart: (opts: GameOptions
         clearTimeout(timeout.current);
         socket.current = null;
         ws.onclose = ws.onmessage = null;
-        onStart(msg.opts, { ws, pid: msg.pid });
+        const radio = 'radio' in msg && Array.isArray(msg.radio) && msg.radio.includes(msg.pid)
+          && msg.radio.every(id => Number.isInteger(id) && id > 0 && id <= msg.opts.seats!.length)
+          ? msg.radio : undefined;
+        onStart(msg.opts, { ws, pid: msg.pid, radio });
       }
     };
   }

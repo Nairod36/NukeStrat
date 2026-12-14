@@ -8,6 +8,8 @@ import { advance, fingerprint, ROOM_CAPACITY, validCommand } from '../src/net/pr
 import type { Directory, Frame, Message, Order, RoomSettings } from '../src/net/protocol';
 import { isDifficulty, isMapType, isSize, sizeDims } from '../src/ui/options';
 import { multiplayer } from './simulation';
+import { readTransmission } from '../src/radio';
+import type { RadioError, RadioMessage } from '../src/radio';
 
 interface Peer {
   ws: WebSocket;
@@ -15,6 +17,8 @@ interface Peer {
   color: number;
   id: number;
   ready: boolean;
+  radio: boolean;
+  broadcasts: number[];
 }
 interface Room {
   code: string;
@@ -29,7 +33,8 @@ interface Room {
   deadline: number;
 }
 
-function send(p: Peer, message: Message) {
+type Start = Extract<Message, { kind: 'start' }> & { radio: number[] };
+function send(p: Peer, message: Message | Start | RadioMessage | RadioError) {
   if (p.ws.bufferedAmount > 256_000) p.ws.terminate();
   else if (p.ws.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify(message));
 }
@@ -43,6 +48,24 @@ function lobby(room: Room) {
   }));
 }
 
+/** Le serveur décide à chaque envoi qui peut recevoir le message, y compris après une rupture. */
+function transmit(peers: Peer[], game: Game, peer: Peer, raw: unknown) {
+  if (!peer.radio || !peer.ready || game.phase === 'ended') return;
+  const fail = (reason: string) => send(peer, { kind: 'radioError', reason });
+  const now = performance.now();
+  peer.broadcasts = peer.broadcasts.filter(t => now - t < 4000);
+  if (peer.broadcasts.length >= 3) return fail('Radio occupée. Patientez quelques secondes.');
+  peer.broadcasts.push(now);
+  const tx = readTransmission(raw, game.N);
+  if (!tx || !game.player(peer.id)?.alive) return fail('Message radio non valide.');
+  const recipients = peers.filter(p => p !== peer && p.radio && p.ready && p.ws.readyState === WebSocket.OPEN
+    && game.player(p.id)?.alive && (tx.to === 'all' || tx.to === p.id || (tx.to === 'allies' && game.areAllied(peer.id, p.id))));
+  if (!recipients.length) return fail('Aucun destinataire disponible sur ce canal.');
+  const message = { ...tx, from: peer.id, tick: game.tick };
+  for (const recipient of recipients) send(recipient, message);
+  send(peer, message);
+}
+
 function start(room: Room) {
   const seats = room.peers.map(({ name, color }) => ({ name, color }));
   const { size, ...settings } = room.settings;
@@ -50,9 +73,10 @@ function start(room: Room) {
   room.game = new Game(opts);
   room.initialHash = fingerprint(room.game);
   room.deadline = Date.now() + 60_000;
+  const radio = room.peers.flatMap((p, i) => p.radio ? [i + 1] : []);
   room.peers.forEach((p, i) => {
     p.id = i + 1;
-    send(p, { kind: 'start', ...multiplayer, opts, pid: p.id });
+    send(p, { kind: 'start', ...multiplayer, opts, pid: p.id, radio });
   });
 }
 
@@ -98,7 +122,7 @@ export function attachRooms(server: HttpServer) {
   });
 
   wss.on('connection', (ws) => {
-    const peer: Peer = { ws, name: '', color: 0, id: 0, ready: false };
+    const peer: Peer = { ws, name: '', color: 0, id: 0, ready: false, radio: false, broadcasts: [] };
     let room: Room | undefined;
     let lastPong = Date.now();
     const timeout = setTimeout(() => { if (!room) ws.terminate(); }, 10_000);
@@ -140,6 +164,7 @@ export function attachRooms(server: HttpServer) {
           return reject('Version du jeu incompatible avec le serveur v' + multiplayer.version + '. Actualisez le site avant de rejoindre un salon.');
         }
         if (typeof m.name !== 'string' || !m.name.trim()) return reject('Choisissez un nom de nation');
+        peer.radio = m.radio === true;
         peer.name = m.name.trim().slice(0, 20);
         if (m.kind === 'create') {
           if (rooms.size >= 24) return reject('Serveur complet');
@@ -178,6 +203,8 @@ export function attachRooms(server: HttpServer) {
           start(room);
           if (room.public) publish();
         }
+      } else if (m.kind === 'radio') {
+        transmit(room.peers, room.game, peer, m);
       } else if (m.kind === 'ready') {
         if (peer.ready) return;
         // Aucun tick ne part avant que chaque navigateur ait généré la même carte.

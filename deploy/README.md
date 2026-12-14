@@ -1,4 +1,4 @@
-# NukeStrat 0.4.6 sur un serveur Linux
+# NukeStrat 0.4.8 sur un serveur Linux
 
 Le site et les salons restent utilisables en invité. Les profils et la page Admin nécessitent un deuxième service, indépendant des parties en mémoire. Les noms de nations sont libres. Un profil enregistre un identifiant unique, une nation et sa couleur. Les parties et les victoires ne sont pas associées aux comptes.
 
@@ -61,6 +61,8 @@ sh dist-api/profils.sh
 Le kit inclut le binaire, les licences et la configuration. Il utilise le client SSH local avec sa vérification habituelle de la clé hôte. Aucun mot de passe n’est enregistré. Vérifiez le destinataire et la provenance du kit avant de l’exécuter. Le serveur vérifie l’intégrité du transfert avec SHA-256, puis exécute la procédure ci-dessus dans un répertoire temporaire privé. Après installation, vérifiez également la réponse publique depuis votre poste avec `curl -fsSi https://jeu.example/api/me`.
 
 ## Site et salons
+
+La radio nécessite le client et le serveur de salons 0.4.8. La signature de simulation reste identique à celle de la 0.4.7. Un contrôle de compatibilité réussi ne garantit donc pas la présence de la radio. Vérifiez aussi la version du serveur, puis ouvrez une nouvelle partie à deux et envoyez une réponse rapide. Les anciens clients peuvent continuer à jouer sans les messages. Aucun changement du service de profils ni du proxy n’est nécessaire.
 
 1. Sauvegardez la version en service et la configuration. Attendez la fin des parties avant de redémarrer les salons. Ce redémarrage ferme toutes les parties en mémoire.
 2. Pour une unité qui lance `/opt/node24/bin/node /opt/nukestrat/server.cjs`, installez **dist-server/server.cjs** à cet emplacement. Ce fichier est autonome. Pour une unité ESM qui lance déjà `server.mjs`, choisissez **dist-server/server.mjs**. Copiez également les licences hors de la racine publique.
