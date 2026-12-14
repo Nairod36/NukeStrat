@@ -1,5 +1,11 @@
 export type Profile = {
-  id: string; username: string; nation: string; color: number; admin: boolean; created: string;
+  id: string; username: string; nation: string; color: number; created: string;
+  /** Membre de l'équipe (administrateur ou modérateur). */
+  admin: boolean;
+  role?: '' | 'moderator' | 'admin';
+  /** Grade actif et objets possédés, y compris ceux compris dans le grade. */
+  grade?: { id: string; until?: string } | null;
+  items?: string[];
 };
 
 const offline = 'Le service de profils ne répond pas. Réessayez dans un instant.';

@@ -1,0 +1,77 @@
+/* Panneau d'administration : mêmes cartes et couleurs que le menu. */
+#menu .admin-panel { max-width: 1180px; margin: 0 auto }
+#menu .admin-panel > h2 { display: flex; align-items: baseline; gap: 14px }
+.admin-panel > h2 small { font: 600 14px var(--heading, inherit); color: var(--muted); text-transform: uppercase; letter-spacing: .08em }
+.admin-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 22px; border-bottom: 1px solid var(--line) }
+#menu .admin-tabs button { background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: 8px 14px }
+#menu .admin-tabs button[aria-selected=true] { color: #fff; border-bottom-color: var(--accent) }
+.admin-panel [role=alert] { color: #ff9a7a }
+.admin-panel code { font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+
+.admin-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; color: var(--muted) }
+.admin-toolbar input[type=search] { flex: 1; max-width: 460px }
+.admin-split { display: grid; gap: 18px; align-items: start }
+.admin-split.with-card { grid-template-columns: minmax(0, 1fr) minmax(340px, 440px) }
+
+.admin-table { width: 100%; border-collapse: collapse; font-size: 14px }
+.admin-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line) }
+.admin-table td { padding: 8px 10px; border-bottom: 1px dotted var(--line); vertical-align: middle }
+.admin-players tbody tr { cursor: pointer }
+.admin-players tbody tr:hover, .admin-players tbody tr[aria-selected=true] { background: #16293a }
+#menu .admin-table button.link { min-height: 0; padding: 0; background: none; border: 0; gap: 8px; color: #fff; text-align: left }
+.admin-table button.link small { color: var(--muted); font-weight: 400 }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px #0008 }
+
+.badge {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px solid var(--accent); border-radius: 10px;
+  color: var(--accent); font-size: 12px; font-weight: 700; white-space: nowrap; vertical-align: middle;
+}
+.badge.danger { border-color: #ff8466; color: #ff8466 }
+.badge.expired, .owned .expired, .ban.expired { opacity: .5 }
+
+.player-card { padding-bottom: 8px }
+.player-card .card-head h3 { display: flex; align-items: center; gap: 8px; margin: 0; overflow-wrap: anywhere }
+.player-card .card-head button { background: none; border: 0; color: var(--muted) }
+.player-card > p, .player-card fieldset, .player-card .facts { margin: 12px 18px }
+.player-card .facts div { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dotted var(--line) }
+.player-card dt { color: var(--muted) }
+.player-card dd { margin: 0; text-align: right; overflow-wrap: anywhere }
+.player-card fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px }
+.player-card legend { color: var(--sea); font-weight: 700; padding: 0 6px }
+.player-card fieldset p { margin: 0; color: var(--muted); line-height: 1.45 }
+.player-card small { color: var(--muted) }
+.player-card .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 }
+.player-card .row input, .player-card .row select { flex: 1 1 140px }
+.player-card textarea, .item-form textarea {
+  width: 100%; box-sizing: border-box; border: 1px solid #324855; background: #08141d; color: inherit; padding: 8px 12px; font: inherit; resize: vertical;
+}
+#menu .player-card button.danger, #menu .item-form button.danger { color: #ffb19d; border-color: #ff846680 }
+.player-card .secret { color: #fff; background: #1d3245; border-radius: 6px; padding: 8px 10px }
+.player-card .secret code { color: var(--accent); font-size: 15px; user-select: all }
+.owned, .history { list-style: none; margin: 0; padding: 0 }
+.owned li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dotted var(--line) }
+.owned li span { flex: 1 }
+#menu .owned button { min-height: 28px; padding: 2px 6px; background: none; color: var(--muted) }
+.history li { padding: 5px 0; border-bottom: 1px dotted var(--line); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere }
+.history small { margin-right: 8px }
+
+.admin-shop .notice { color: var(--muted); border-left: 3px solid var(--accent); padding: 4px 12px; margin: 0 0 16px; line-height: 1.5 }
+.item-form { margin-bottom: 20px; padding-bottom: 16px }
+.item-form fieldset { border: 0; margin: 14px 20px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 16px }
+.item-form label { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: 13px }
+.item-form label.check { flex-direction: row; align-items: center; gap: 8px; color: #fff }
+.item-form .wide { grid-column: 1 / -1 }
+.item-form .includes { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); font-size: 13px }
+.item-form .includes > span { width: 100% }
+.item-form input[type=color] { padding: 2px; height: 41px; width: 80px }
+.item-form > [role=alert], .item-form > button { margin: 0 20px }
+.catalog-group h3 { color: var(--sea); margin: 22px 0 10px }
+.catalog-group ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px }
+.catalog-group li { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start }
+.catalog-group li small, .catalog-group li p { color: var(--muted); margin: 0; line-height: 1.45 }
+.journal td:last-child { color: var(--muted) }
+
+@media (max-width: 900px) {
+  .admin-split.with-card { grid-template-columns: 1fr }
+  .admin-table th:nth-child(4), .admin-table td:nth-child(4) { display: none }
+}

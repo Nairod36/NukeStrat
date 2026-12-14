@@ -4,6 +4,14 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.11
+
+- Le panneau **Admin** s’organise en onglets : tableau de bord, joueurs, signalements, boutique et journal. Il est ouvert aux administrateurs et aux modérateurs.
+- **Joueurs** : recherche par identifiant ou nation, puis fiche du compte avec rôle, grade, objets, suspension (motif et durée), notes internes, déconnexion de toutes les sessions, mot de passe temporaire et suppression. Une suspension bloque la connexion et affiche son motif au joueur.
+- **Boutique** : catalogue des grades, skins et insignes, avec prix, durée, couleur du badge, objets compris dans un grade et mise en vente. Le paiement n’est pas encore branché ; les attributions se font depuis la fiche d’un joueur. Un grade apporte au joueur les objets qu’il comprend.
+- **Journal** : chaque action de l’équipe est conservée (20 000 dernières lignes).
+- Les modérateurs suspendent, annotent et traitent les signalements. Seuls les administrateurs nomment l’équipe, gèrent le catalogue, les grades, les mots de passe et les suppressions. Le compte défini par `NS_ADMIN_ID` reste administrateur principal et ne peut pas être modifié depuis le panneau.
+
 ## Version 0.4.10
 
 - Un SAM possède autant de charges que son niveau : il intercepte jusqu’à un, deux ou trois projectiles d’une même salve. Chaque charge se recharge à son tour, en 8, 7 ou 6 secondes selon le niveau. Une amélioration terminée apporte aussitôt sa charge supplémentaire.

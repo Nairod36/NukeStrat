@@ -63,7 +63,7 @@ func openApp(path, origin, admin string) (*app, error) {
 		return nil, err
 	}
 	if err = db.Update(func(tx *bolt.Tx) error {
-		for _, name := range [][]byte{accounts, reports} {
+		for _, name := range [][]byte{accounts, reports, catalog, audit} {
 			if _, e := tx.CreateBucketIfNotExists(name); e != nil {
 				return e
 			}
@@ -163,8 +163,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.logout(w, r)
 		return
 	}
-	if route != "GET /api/me" && route != "POST /api/profile" && route != "GET /api/admin/monitor" &&
-		route != "GET /api/admin/reports" && route != "POST /api/admin/reports" {
+	if route != "GET /api/me" && route != "POST /api/profile" && !strings.HasPrefix(r.URL.Path, "/api/admin/") {
 		a.fail(w, 404, "Route inconnue")
 		return
 	}
@@ -178,6 +177,16 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec, err := a.lookup(name)
+	// Compte supprimé ou suspendu depuis l'ouverture de la session : la session tombe.
+	if errors.Is(err, missing) || (err == nil && rec.Ban.active(time.Now())) {
+		a.dropSessions(name)
+		if route == "GET /api/me" {
+			jsonOut(w, 200, nil)
+			return
+		}
+		a.fail(w, 401, "Connectez-vous pour continuer.")
+		return
+	}
 	if err != nil {
 		a.fail(w, 500, "Lecture du profil impossible.")
 		return
@@ -188,15 +197,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/me":
 		jsonOut(w, 200, a.view(rec))
 	default:
-		if a.admin == "" || rec.ID != a.admin {
-			a.fail(w, 403, "Accès réservé à l’administration.")
-			return
-		}
-		if route == "GET /api/admin/monitor" {
-			a.monitor(w, r)
-		} else {
-			a.adminReports(w, r)
-		}
+		a.adminAPI(w, r, rec, route)
 	}
 }
 

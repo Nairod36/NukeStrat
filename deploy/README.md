@@ -1,4 +1,4 @@
-# NukeStrat 0.4.9 sur un serveur Linux
+# NukeStrat 0.4.11 sur un serveur Linux
 
 Le site et les salons restent utilisables en invité. Les profils et la page Admin nécessitent un deuxième service, indépendant des parties en mémoire. Les noms de nations sont libres. Un profil enregistre un identifiant unique, une nation et sa couleur. Les parties et les victoires ne sont pas associées aux comptes.
 
@@ -91,7 +91,7 @@ nginx -t && systemctl reload nginx
 ```
 
 4. Créez votre propre profil depuis le site. Ouvrez le profil, dépliez **Identifiant technique du profil**, puis recopiez ses 32 caractères dans `NS_ADMIN_ID` sur le serveur. Seul cet identifiant, attribué aléatoirement à l’inscription, ouvre le suivi. Vérifiez le compte avant de lui attribuer le rôle. La première inscription ne donne aucun privilège.
-5. Exécutez `systemctl restart nukestrat-api.service` et reconnectez-vous. **Admin** apparaît dans la navigation. Vérifiez le nombre de visiteurs, la compatibilité des salons et la mise à jour automatique toutes les cinq secondes. Pour révoquer cet accès, videz la variable et redémarrez l’API.
+5. Exécutez `systemctl restart nukestrat-api.service` et reconnectez-vous. **Admin** apparaît dans la navigation. Ce compte est l’administrateur principal : depuis **Admin → Joueurs**, il nomme d’autres administrateurs ou des modérateurs, sans toucher au serveur. La version 0.4.11 de l’API est nécessaire pour ces onglets ; la mise à jour automatique du site ne la reconstruit pas. Vérifiez le nombre de visiteurs, la compatibilité des salons et la mise à jour automatique toutes les cinq secondes. Pour révoquer cet accès, videz la variable et redémarrez l’API.
 
 L’API utilise Argon2id avec 32 Mio, deux passes et un sel aléatoire par mot de passe. Le cookie de session est limité à l’hôte, Secure, HttpOnly et SameSite=Strict. Les écritures exigent une origine conforme et du JSON. Les tentatives sont limitées par adresse et identifiant. Une nouvelle connexion invalide la session précédente du même compte. La session expire au bout de 12 heures ou au redémarrage de l’API. Il n’y a pas de récupération par courriel.
 

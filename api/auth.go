@@ -36,6 +36,13 @@ type profile struct {
 type account struct {
 	profile
 	Salt, Hash []byte
+	// Champs réservés à l'équipe : jamais renvoyés tels quels au joueur.
+	Role      string    `json:"role,omitempty"`
+	Ban       *ban      `json:"ban,omitempty"`
+	Grade     *grant    `json:"grade,omitempty"`
+	Items     []grant   `json:"items,omitempty"`
+	Notes     string    `json:"notes,omitempty"`
+	LastLogin time.Time `json:"lastLogin,omitzero"`
 }
 type credentials struct {
 	Username string `json:"username"`
@@ -58,11 +65,22 @@ func validNation(name string, color int) bool {
 func derive(password string, salt []byte) []byte {
 	return argon2.IDKey([]byte(password), salt, 2, 32*1024, 1, 32)
 }
+
+// view est la seule forme du compte envoyée au joueur : ni notes, ni sanction, ni historique.
 func (a *app) view(rec account) any {
+	now := time.Now()
+	var grade *publicGrant
+	if rec.Grade.active(now) {
+		grade = &publicGrant{ID: rec.Grade.ID, Until: rec.Grade.Until}
+	}
+	items := a.entitlements(rec, now)
 	return struct {
 		profile
-		Admin bool `json:"admin"`
-	}{rec.profile, a.admin != "" && rec.ID == a.admin}
+		Admin bool         `json:"admin"`
+		Role  string       `json:"role"`
+		Grade *publicGrant `json:"grade"`
+		Items []string     `json:"items"`
+	}{rec.profile, a.staff(rec), a.role(rec), grade, items}
 }
 func (a *app) lookup(name string) (account, error) {
 	var rec account
@@ -123,7 +141,7 @@ func (a *app) auth(w http.ResponseWriter, r *http.Request, ip string, create boo
 		salt, id := make([]byte, 16), make([]byte, 16)
 		rand.Read(salt)
 		rand.Read(id)
-		rec = account{profile: profile{hex.EncodeToString(id), v.Username, v.Nation, v.Color, time.Now().UTC()}, Salt: salt, Hash: derive(v.Password, salt)}
+		rec = account{profile: profile{hex.EncodeToString(id), v.Username, v.Nation, v.Color, time.Now().UTC()}, Salt: salt, Hash: derive(v.Password, salt), LastLogin: time.Now().UTC()}
 		err := a.save(rec, true)
 		if errors.Is(err, taken) {
 			a.fail(w, 409, "Cet identifiant est indisponible.")
@@ -147,6 +165,16 @@ func (a *app) auth(w http.ResponseWriter, r *http.Request, ip string, create boo
 		ok := subtle.ConstantTimeCompare(derive(v.Password, rec.Salt), rec.Hash)
 		if ok != 1 || err != nil {
 			a.fail(w, 401, "Identifiant ou mot de passe incorrect.")
+			return
+		}
+		// La sanction n'est annoncée qu'après un mot de passe correct.
+		if rec.Ban.active(time.Now()) {
+			a.fail(w, 403, rec.Ban.message())
+			return
+		}
+		rec.LastLogin = time.Now().UTC()
+		if err := a.save(rec, false); err != nil {
+			a.fail(w, 500, "Connexion impossible.")
 			return
 		}
 	}

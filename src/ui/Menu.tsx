@@ -1,5 +1,6 @@
 import { CAMPAIGN_MINUTES, HOLD_SECONDS } from '../game/strategy';
-import { ProfileForm, Monitor } from './Account';
+import { ProfileForm } from './Account';
+import { AdminPanel } from './Admin';
 import { api, type Profile } from './profiles';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -194,7 +195,7 @@ export function Menu({ onStart, onTutorial }: { onTutorial: (o: GameOptions) => 
         <button aria-label="Fermer le message" onClick={() => setError('')}><Icon name="close"/></button>
       </div>}
       {lobby ? <WaitingRoom room={lobby} start={start} leave={() => {leave(); setTab('multi');}}/> :
-        tab === 'admin' && profile?.admin ? <Monitor/> :
+        tab === 'admin' && profile?.admin ? <AdminPanel profile={profile}/> :
         tab === 'help' ? <Guide/> : tab === 'models' ? <Showcase color={color}/> :
         tab === 'multi' ? <section className="multiplayer">
           <div className="section-title">

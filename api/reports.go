@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -117,7 +118,7 @@ func (a *app) internal(w http.ResponseWriter, r *http.Request) {
 }
 
 // adminReports liste les 200 signalements les plus récents, ou change l'état de l'un d'eux.
-func (a *app) adminReports(w http.ResponseWriter, r *http.Request) {
+func (a *app) adminReports(w http.ResponseWriter, r *http.Request, by string) {
 	if r.Method == "POST" {
 		var v struct {
 			ID   uint64 `json:"id"`
@@ -142,7 +143,11 @@ func (a *app) adminReports(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			return b.Put(key(v.ID), data)
+			if err := b.Put(key(v.ID), data); err != nil {
+				return err
+			}
+			what := map[bool]string{true: "Signalement traité", false: "Signalement rouvert"}[found.Done]
+			return record(tx, by, "report", found.Target, what+" · n° "+strconv.FormatUint(found.ID, 10))
 		})
 		if err == missing {
 			a.fail(w, 404, "Signalement introuvable.")
