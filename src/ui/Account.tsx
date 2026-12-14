@@ -53,11 +53,11 @@ export function ProfileForm({ profile, initial, identity, nation, color, done, p
     <h2 id="setup-title">{profile ? profile.username : signup ? 'Créer mon profil' : 'Connexion'}</h2>
     {!profile && <>
       <label>Identifiant
-        <input name="username" required autoComplete="username" placeholder="3 à 20 lettres, chiffres ou _"
+        <input id="profile-username" name="username" type="text" required autoComplete="username" placeholder="3 à 20 lettres, chiffres ou _"
           pattern="[A-Za-z0-9_]{3,20}" maxLength={20} autoCapitalize="none" spellCheck={false} />
       </label>
       <label>Mot de passe
-        <input name="password" type="password" required minLength={signup ? 15 : 1} maxLength={128}
+        <input id="profile-password" name="password" type="password" required minLength={signup ? 15 : 1} maxLength={128}
           autoComplete={signup ? 'new-password' : 'current-password'} placeholder={signup ? '15 caractères minimum' : 'Votre mot de passe'} />
       </label>
     </>}

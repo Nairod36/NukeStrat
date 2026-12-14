@@ -32,6 +32,13 @@ body {
   -webkit-user-select: none;
   -webkit-font-smoothing: antialiased;
 }
+/* Les champs restent éditables malgré la règle de la page : sans cela, Safari et le trousseau
+   ne peuvent ni remplir automatiquement les identifiants, ni coller du texte. */
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
 canvas#game {
   position: fixed;
   inset: 0;

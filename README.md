@@ -4,6 +4,10 @@ Jeu de stratégie en temps réel sur carte procédurale. Jouez en solo ou rejoig
 
 Le menu permet de faire tourner les neuf maquettes Blender affichées par Three.js et de comparer leurs niveaux. Sur la carte, cliquez sur un bâtiment de votre nation pour voir ses améliorations ou l’inspecter en 3D.
 
+## Version 0.4.13
+
+Le trousseau de Safari et les gestionnaires de mots de passe remplissent de nouveau l’identifiant et le mot de passe dans la fenêtre de connexion. Les champs de saisie acceptent aussi le copier-coller partout dans le menu.
+
 ## Version 0.4.12
 
 - La **Boutique** est prête mais **fermée par défaut**. Un administrateur l’ouvre ou la ferme depuis **Admin → Boutique**, avec une annonce facultative en tête de page. Ouverte, elle apparaît dans le menu principal. Fermée, seule l’équipe en garde un aperçu.
