@@ -1,3 +1,4 @@
+import { Radio } from './Radio';
 import { SoundControl } from '../SoundControl';
 import { memo } from 'react';
 import { useCtl, useUi } from './context';
@@ -39,7 +40,7 @@ function SysBar() {
   const marketOpen = useUi((s) => s.marketOpen);
   return (
     <div id="sysbar" className="panel">
-      <div id="speed">
+      {ctl.radio ? <Radio radio={ctl.radio}/> : <div id="speed">
         {ctl.session ? <b className="live">EN LIGNE</b> : SPEEDS.map((s) => (
           <button key={s.v} aria-label={s.title} className={speed === s.v ? 'on' : ''} title={s.title} onClick={() => ctl.setSpeed(s.v)}>
             {s.v === 0 ? <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true">
@@ -47,7 +48,7 @@ function SysBar() {
             </svg> : s.label}
           </button>
         ))}
-      </div>
+      </div>}
       <button type="button" id="btn-market" className={marketOpen ? 'on' : ''} title="Marché mondial (M)" onClick={() => ctl.setMarket(!marketOpen)}>
         <Glyph shape="M3 4v16h18M6 14l5-6 4 3 6-7m-5 0h5v5"/> Marché
       </button>

@@ -31,6 +31,7 @@ function controls(): [ReactNode, string][] {
     [kbd('I'), 'Retrouver ses bâtiments et les améliorer depuis la carte ou la liste'],
     [kbd('U'), 'Améliorer le bâtiment survolé ou changer la parabole pendant la visée'],
     [[...kbd('↑'), ' ', ...kbd('↓')], 'Troupes envoyées ± 10 %'],
+    [kbd('R'), 'Radio multijoueur. Survolez une nation pour lui écrire en privé.'],
     [kbd('G'), 'Carte étendue, masquer ou afficher les panneaux latéraux'],
     [kbd('B'), 'Flotte et aperçu du trajet'],
     [kbd('V'), 'Couper ou rétablir le son'],
@@ -99,6 +100,7 @@ export function HelpBody({ topic }: { topic?: Chapter }) {
         <p>Les fanions à votre couleur signalent vos bâtiments. Ouvrez <b>Mes bâtiments</b> avec {kbd('I')} pour les retrouver, filtrer les améliorations disponibles et lancer plusieurs chantiers. Cliquez sur la flèche dorée dans la liste ou sur la carte. Chaque ville évolue jusqu’au niveau VI et gagne 6 crédits/s et 1 250 places par palier. Les autres bâtiments ont trois niveaux. La production continue pendant les travaux. La capture transfère le chantier.</p>
         <p>Après avoir atteint 200 cases, perdre 35 % de votre territoire maximal débloque une réserve à usage unique. Choisissez des renforts ou de quoi reconstruire.</p>
         <p>Dans <b>Multijoueur</b>, rejoignez un salon public, saisissez un code ou créez votre propre salon. Dans la salle d’attente, cliquez sur le code pour le copier ou sur <b>Copier le lien</b> pour inviter directement vos amis. La partie continue dans les menus. Si vous quittez, une IA reprend votre nation.</p>
+        <p>En partie, ouvrez <b>Radio</b> ou appuyez sur {kbd('R')}. Choisissez tous les joueurs, vos alliés ou une nation. Touchez une réponse rapide pour l’envoyer, ou écrivez votre message. L’épingle permet de joindre une position. Touchez un repère reçu pour le retrouver sur la carte. La cloche coupe les notifications.</p>
       </article>}
       {(!topic || topic === 'start') && <article className="h-card">
         <h3>{!topic && '🗺️ '}Conquérir</h3>

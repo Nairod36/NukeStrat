@@ -1,0 +1,84 @@
+/* La radio occupe la place de l’indicateur en ligne. La fenêtre ne modifie pas le cadrage. */
+#sysbar .radio-toggle, .radio-panel button, .radio-panel header, .radio-panel form,
+.radio-pick, #topcenter .radio-preview {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+#sysbar .radio-toggle {
+  position: relative; color: var(--accent-2); background: #69e2d50d; border-color: transparent;
+  font: 700 15px/1 var(--heading); text-transform: uppercase; letter-spacing: .06em; padding: 6px 9px;
+}
+#sysbar .radio-toggle:is(:hover,[aria-expanded=true]) { border-color: #69e2d559; background: #69e2d51a }
+.radio-toggle b {
+  position: absolute; right: -5px; top: -5px; padding: 2px 4px; min-width: 16px; border-radius: 9px;
+  background: var(--accent); color: #191208; font: 700 11px/1.1 system-ui;
+}
+.radio-panel, .radio-pick {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 24;
+  width: min(332px, calc(100vw - 16px)); font-size: 13px;
+  background: linear-gradient(150deg,#122e3bfa,#07141dfc 62%); border-top-color: #78ebda88;
+}
+.radio-panel { padding: 9px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; overscroll-behavior: contain }
+.radio-panel > * { flex: none }
+.radio-panel button { min-height: 32px; padding: 5px 7px; touch-action: manipulation }
+.radio-panel header { color: var(--accent-2); padding-left: 3px }
+.radio-panel header button { color: var(--muted); background: transparent; border-color: transparent }
+.radio-panel header button[aria-pressed=true] { color: var(--accent) }
+.radio-panel select, .radio-panel input { flex: 1; min-width: 0; color: #e8f5ff; padding: 6px 8px }
+.radio-panel select { font-weight: 600; background: #0e2430; border-color: #93cbd02b }
+.radio-panel .radio-log {
+  max-height: min(135px, 21dvh); min-height: 40px; flex: 0 1 auto; overflow-y: auto; scrollbar-width: thin;
+  background: #010b125e; border-radius: 4px; padding: 2px 8px; overscroll-behavior: contain;
+}
+.radio-log p { margin: 7px 0; text-align: center; color: #a7c0cd; font-size: 12px }
+.radio-line { padding: 5px 0; line-height: 1.4; overflow-wrap: anywhere }
+.radio-line + .radio-line { border-top: 1px solid #abcde412 }
+.radio-line small, .radio-line b, .radio-channel { margin-right: 6px }
+.radio-line small { color: #9bb2be; font-size: 10px; font-variant-numeric: tabular-nums }
+.radio-line .radio-channel, .radio-preview small { font: 700 12px var(--heading); text-transform: uppercase; color: #b4cbd4; letter-spacing: .04em }
+.radio-line button { display: inline-flex; color: var(--accent); font-size: 11px; min-height: 24px; margin-left: 6px; padding: 2px 5px }
+.radio-panel form .radio-tile { width: auto; font-size: 11px; white-space: nowrap; color: var(--accent); background: #ffba620d; border-color: #ffba623d }
+.radio-quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px }
+.radio-quick button { background: #8ddfeb0a; font-size: 12px; font-weight: 600; white-space: nowrap; padding: 4px }
+.radio-quick svg { color: #78d9cc }
+.radio-quick button:first-child svg { color: #ff956e }
+.radio-quick button:last-child svg { color: var(--accent) }
+.radio-panel form input { background: #040f16; height: 35px; user-select: text; -webkit-user-select: text }
+.radio-panel form button { width: 35px; min-height: 35px }
+.radio-panel [role=status] { color: var(--accent) }
+.radio-pick { top: 100px; padding: 6px; font-size: 12px; color: var(--accent); text-align: center }
+.radio-pick button { font-size: 12px; padding: 5px; color: var(--text) }
+#topcenter .radio-preview {
+  position: absolute; top: calc(100% + 6px); width: max-content; max-width: min(324px, calc(100vw - 20px));
+  background: #081a24f0; border-left: 2px solid var(--accent-2); padding: 7px 10px; font-size: 12px;
+}
+.radio-preview svg { color: var(--accent-2); flex: none }
+.radio-preview b, .radio-preview > bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.radio-preview b { max-width: 100px; flex: none }
+.radio-signal {
+  position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; width: 20px; height: 20px;
+  border-radius: 50%; border: 3px solid; box-shadow: 0 0 0 2px #07111b, inset 0 0 0 1px #07111b;
+}
+.radio-signal::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: currentColor }
+@media (prefers-reduced-motion: no-preference) {
+  .radio-signal::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid; animation: radio-wave 1.5s ease-out infinite }
+  @keyframes radio-wave { to { opacity: 0; transform: scale(2.6) } }
+}
+@media (pointer: coarse) {
+  .radio-panel input, .radio-panel select { font-size: 16px }
+  .radio-panel button { min-height: 37px }
+}
+@media (max-width: 375px) {
+  #sysbar .radio-toggle { padding-inline: 5px; font-size: 13px; gap: 3px }
+  .radio-quick button { font-size: 11px; gap: 4px }
+}
+@media (max-height: 480px) {
+  .radio-panel { gap: 5px; padding: 6px }
+  .radio-panel button { min-height: 30px }
+  .radio-panel .radio-log { max-height: 63px }
+  .radio-pick { top: 51px }
+}
+@media (min-width: 620px) and (max-height: 480px) {
+  .radio-panel { width: min(440px, calc(100vw - 200px)) }
+  .radio-quick { grid-template-columns: repeat(6, 1fr) }
+  .radio-quick button { flex-direction: column; gap: 1px; padding: 3px 1px; font-size: 11px }
+}

@@ -7,10 +7,13 @@ import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
 import type { AddressInfo } from 'node:net';
 import { fingerprint, type Message } from '../src/net/protocol';
+import { SPAWN_SECONDS, TICK_MS } from '../src/game/constants';
+import type { RadioMessage, RadioError } from '../src/radio';
 import { Game } from '../src/game/game';
 import { multiplayer } from './simulation';
 import { attachRooms } from './rooms';
 
+type Incoming = Message | RadioMessage | RadioError;
 const readRoomMessage = (data: unknown) => readMessage(data, multiplayer.simulation);
 
 async function setup(t: TestContext) {
@@ -20,25 +23,30 @@ async function setup(t: TestContext) {
   await once(server, 'listening');
   const port = (server.address() as AddressInfo).port;
   const clients: WebSocket[] = [];
-  t.after(() => {
-    for (const ws of [...clients, ...rooms.clients]) ws.terminate();
-    server.close();
+  t.after(async () => {
+    // Fermer les sockets et leurs intervalles avant le prochain changement d’horloge.
+    const pending = [...clients, ...rooms.clients].filter(ws => ws.readyState !== WebSocket.CLOSED);
+    const closed = pending.map(ws => once(ws, 'close'));
+    for (const ws of pending) ws.terminate();
+    await Promise.all([...closed, new Promise<void>(resolve => server.close(() => resolve()))]);
   });
   async function connect() {
     const ws = new WebSocket('ws://127.0.0.1:' + port + '/play');
     clients.push(ws);
-    const queue: Message[] = [];
+    const queue: Incoming[] = [];
     ws.on('message', (raw) => queue.push(JSON.parse(raw.toString())));
     await once(ws, 'open');
     return {
       send(value: object) { ws.send(JSON.stringify(value)); },
       close() { ws.close(); },
-      async next<K extends Message['kind']>(kind: K) {
+      async flush() { ws.ping(); await once(ws, 'pong'); },
+      radioMessages() { return queue.filter(m => m.kind === 'radio'); },
+      async next<K extends Incoming['kind']>(kind: K) {
         while (true) {
           const value = queue.shift();
           if (!value) {
             await once(ws, 'message');
-          } else if (value.kind === kind) return value as Extract<Message, { kind: K }>;
+          } else if (value.kind === kind) return value as Extract<Incoming, { kind: K }>;
           else if (value.kind === 'error') throw new Error(value.reason);
         }
       },
@@ -250,4 +258,74 @@ test('un format de campagne mal formé ne peut pas démarrer un salon', { timeou
   const a = await connect();
   a.send({ ...options, name: 'A', campaign: 'false' });
   assert.match((await a.next('error')).reason, /Options invalides/);
+});
+
+async function radioMatch(t: TestContext) {
+  const connect = await setup(t);
+  const a = await connect();
+  a.send({ ...options, name: 'A', radio: true, public: true });
+  const { code } = await a.next('lobby');
+  const peers = [a];
+  for (const name of ['B', 'C', 'Ancien']) {
+    const p = await connect();
+    p.send({ ...multiplayer, kind: 'join', code, name, radio: name !== 'Ancien' });
+    await p.next('lobby');
+    peers.push(p);
+  }
+  a.send({ kind: 'start' });
+  const starts = await Promise.all(peers.map(p => p.next('start')));
+  const first = starts[0];
+  assert.deepEqual('radio' in first && first.radio, [1, 2, 3]);
+  const hash = fingerprint(new Game(first.opts));
+  for (const p of peers) p.send({ kind: 'ready', hash });
+  await Promise.all(peers.map(p => p.flush()));
+  return peers;
+}
+
+test('radio privée, annonce publique et ancien client restent hors des ordres de simulation', { timeout: 10000 }, async t => {
+  const [a, b, c, legacy] = await radioMatch(t);
+  a.send({ kind: 'radio', from: 3, tick: -1, to: 2, text: '  Salut\nB ', tile: 0, extra: 'ignoré' });
+  const msg = await b.next('radio');
+  assert.deepEqual(msg, { kind: 'radio', from: 1, tick: msg.tick, to: 2, text: 'Salut B', tile: 0 });
+  assert.ok(msg.tick >= 0);
+  assert.deepEqual(await a.next('radio'), msg);
+  a.send({ kind: 'radio', to: 'all', text: 'Bonjour' });
+  assert.equal((await c.next('radio')).text, 'Bonjour');
+  assert.equal((await b.next('radio')).text, 'Bonjour');
+  a.send({ kind: 'radio', to: 4, text: 'Ancien client' });
+  assert.match((await a.next('radioError')).reason, /destinataire/);
+  a.send({ kind: 'radio', to: 2, text: 'Trop vite' });
+  assert.match((await a.next('radioError')).reason, /Patientez/);
+  await legacy.flush();
+  assert.deepEqual(legacy.radioMessages(), []);
+  await b.flush();
+  assert.deepEqual(b.radioMessages(), []);
+  legacy.send({ kind: 'spawn', tile: 123 });
+  for (const p of [a, b, c, legacy]) {
+    let frame;
+    do { frame = await p.next('frame'); } while (!frame.orders.length);
+    assert.deepEqual(frame.orders, [{ pid: 4, cmd: { kind: 'spawn', tile: 123 } }]);
+  }
+});
+
+test('radio alliée réservée aux alliés actuels, sans repli public après rupture', { timeout: 15000 }, async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const [a, b, c] = await radioMatch(t);
+  t.mock.timers.tick(SPAWN_SECONDS * 1000);
+  a.send({ kind: 'request', other: 2 });
+  await a.flush();
+  t.mock.timers.tick(TICK_MS);
+  b.send({ kind: 'respond', other: 1, accept: true });
+  await b.flush();
+  t.mock.timers.tick(TICK_MS);
+  a.send({ kind: 'radio', to: 'allies', text: 'Ensemble' });
+  assert.equal((await b.next('radio')).text, 'Ensemble');
+  b.send({ kind: 'break', other: 1 });
+  await b.flush();
+  t.mock.timers.tick(TICK_MS);
+  a.send({ kind: 'radio', to: 'allies', text: 'Après rupture' });
+  assert.match((await a.next('radioError')).reason, /destinataire/);
+  await Promise.all([b.flush(), c.flush()]);
+  assert.deepEqual(b.radioMessages(), []);
+  assert.deepEqual(c.radioMessages(), []);
 });
